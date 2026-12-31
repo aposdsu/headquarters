@@ -1,7 +1,7 @@
 /* The system admin's area as one plan: what a system admin comes to do, the page that does each job, and every page
    at desktop and phone width with realistic amounts (all 48 feature switches, four system admins, ten services, a
-   long log), plus a new copy of the app. The area holds no chapter screens: no Admins page, and its Logs has only the
-   app's own record. Drawn from sysadmin.js with frames' own state (noAdmins, logRows); the links from each service's
+   long log), plus a new copy of the app. Its one chapter screen is Admins, a backstop, and its Logs has only the app's
+   own record. Drawn from sysadmin.js with frames' own state (backstop, logRows); the links from each service's
    page, Help's words and the signed-out pages it doesn't draw are drawn here. Every name, number and date is placeholder data. */
 (function () {
   if (!window.CATALOG || !window.SCR || !window.SAM) return;
@@ -10,6 +10,8 @@
 
   // The approved shorter words, where the area's drawings still have the longer ones.
   var WORDS = [
+    ['Admins run the chapter: they can change every member’s permissions, with or without a position, until the role is removed. People who look after the app itself are on <a href="#" data-go="sam:sysadmins">System admins</a>.',
+      'Admins can change every member’s permissions until the role is removed. They’re normally chosen in the app, by anyone with Assign roles. Use this page for a new copy’s first admin, or when nobody in the chapter can give roles.'],
     ['System admins look after the app itself: its limits, features and settings. They sign in separately and aren’t members of the chapter. People who run the chapter are on <a href="#" data-go="sam:admins">Admins</a>. Keep at least two, so one can let the other back in.',
       'System admins manage the app itself and sign in separately from members. Keep at least two, so one can let the other back in.'],
     ['>the app: Version<', '>The app: Version<'],
@@ -99,7 +101,7 @@
     return SIZES.filter(function (w) { return !o.only || o.only.indexOf(w[0]) >= 0; }).map(function (w) {
       return { name: w[2], size: w[0], w: w[1], viewport: !!o.viewport, placeholder: true, render: function (theme) {
         var c = { size: w[0], theme: theme, viewport: !!o.viewport, role: 'officer' };
-        var own = { noAdmins: true }; for (var k in st) own[k] = st[k]; for (var k2 in LOG) if (own[k2] == null) own[k2] = LOG[k2];
+        var own = { backstop: true }; for (var k in st) own[k] = st[k]; for (var k2 in LOG) if (own[k2] == null) own[k2] = LOG[k2];
         var h = words(SCR.render(c, 'sam', own));
         return o.post ? o.post(h, w[0]) : h;
       } };
@@ -115,7 +117,7 @@
     ['Fix a problem', 'The problem’s own steps on System, then the service’s page', 'The steps are on System. A service’s page links to its dashboard, status page and guide, says which account opens it, and links to everything it holds or runs here, such as Stored files from Cloudflare’s page.'],
     ['Turn features on or off', 'Feature switches', 'All 48 on one page, by area. Tick several and change them together; nothing changes for members until Save changes.'],
     ['Let system admins in or out', 'System admins', 'Add, reset or remove a system admin, after a code from your own authenticator app.'],
-    ['Make the first admin of a new copy', 'Get started on System', 'The only time the system area touches the chapter. After that, the chapter chooses its admins in the app.'],
+    ['Make or remove an admin when the chapter can’t', 'Admins, also from Get started on System', 'A backstop: a new copy’s first admin, or when nobody in the chapter can give roles. Admins are normally chosen in the app, by anyone with Assign roles.'],
     ['Find out what went wrong, or what changed in the app', 'Logs', 'Changes to the app itself, errors, system admins’ sign-ins, backups and alerts, in one table, so a new version at 4:58 and the first error at 5:02 line up. What happens in the chapter is in the app’s Audit log.'],
     ['Change a setting', 'Settings', 'Name and logo, Alerts, Uploads, Two-step sign-in, and Messages while it’s on. One subject a page, one Save.'],
     ['Fix their own login', 'Your account, or Forgot password', 'Signed in: their name, email, password, two-step sign-in and backup codes, from their name in the menu. Signed out: Forgot password, or another system admin resets them.'],
@@ -126,6 +128,7 @@
     ['System', 'gauge', 'Is anything wrong, and what do I do?', 'Bar'],
     ['Services', 'server', 'Which service is it, and how do I get into it? Each service has its own page under it.', 'Bar'],
     ['Feature switches', 'toggle-right', 'Who has each feature?', 'Bar'],
+    ['Admins', 'shield', 'Who are the chapter’s admins, when the chapter can’t choose them?', 'Drawer'],
     ['System admins', 'key-round', 'Who runs the app?', 'Drawer'],
     ['Logs', 'scroll-text', 'What happened to the app, and when?', 'Bar'],
     ['Settings', 'settings', 'How the app is named, warns, takes uploads, signs people in and limits messages.', 'Bar'],
@@ -144,9 +147,9 @@
   }
   function planDoc() {
     return '<div class="doc"><h1 class="doc-h1">System admin: the plan</h1>' +
-      '<p class="doc-lead">A system admin keeps the app itself running: its services, features, settings, logs, backups, alerts and system admins. The system area holds no chapter screens. Admin is a member role, chosen in the app; the system area only makes the very first admin, when a new copy is set up. Every page is drawn below at desktop and phone width, with as many features, people, services and log entries as a busy copy has, and as a new copy with no members.</p>' +
+      '<p class="doc-lead">A system admin keeps the app itself running: its services, features, settings, logs, backups, alerts and system admins. Admin is a member role, chosen in the app by anyone with Assign roles. The system area’s one chapter screen is Admins, a backstop for a new copy’s first admin and for when nobody in the chapter can give roles; it does nothing else in the chapter. Every page is drawn below at desktop and phone width, with as many features, people, services and log entries as a busy copy has, and as a new copy with no members.</p>' +
       '<h2 class="doc-h2">What a system admin comes to do</h2>' + table(['Job', 'Where', 'How'], JOBS) +
-      '<h2 class="doc-h2">The pages, one job each</h2><p class="doc-lead">The menu, in this order. Help and your name sit at the foot. On a phone, the five most needed away from a computer are in the bar, and the drawer has all six.</p>' +
+      '<h2 class="doc-h2">The pages, one job each</h2><p class="doc-lead">The menu, in this order. Help and your name sit at the foot. On a phone, the five most needed away from a computer are in the bar, and the drawer has all seven.</p>' +
       table(['Page', 'Its one job', 'Phone'], PAGES.map(function (p) { return [I(p[1], 16) + ' ' + p[0], p[2], p[3]]; })) +
       '<p class="doc-lead" style="margin-top:24px !important">Pages with no menu item, because they’re reached from where the need comes up:</p>' +
       table(['Page', 'Its one job', 'Reached from'], OFF_MENU) +
@@ -163,7 +166,7 @@
     grp('1. System', 'Is anything wrong, and what do I do?', [
       row('A problem, the limits closest first, open errors and the latest changes to the app', { page: 'system' }),
       row('A new copy of the app: Get started tells them what to do first', { page: 'system', fresh: true }),
-      row('A new copy, features on: Invite the first admin opens here', { page: 'system', fresh: true, featuresOn: true, overlay: 'first' }, { viewport: true })]),
+      row('A new copy, features on: Get started’s third step opens Admins', { page: 'system', fresh: true, featuresOn: true })]),
     grp('2. Services', 'Which service is it, and how do I get into it? Each links to what it holds or runs here', [
       row('All ten services: a table on a computer, boxes on a phone', { page: 'services' }),
       row('Vercel: new versions in Logs', { page: 'svc.vercel' }, { post: holds('Vercel') }),
@@ -178,17 +181,22 @@
       row('A feature chosen: who has it and its history in the summary column', { page: 'switches', panel: 'blog' }, { only: ['desktop'] }),
       row('A feature’s own page on a phone', { page: 'sw.blog' }, { only: ['phone'] }),
       row('A new copy: every feature off', { page: 'switches', fresh: true })]),
-    grp('4. System admins', 'Who runs the app?', [
+    grp('4. Admins', 'Who are the chapter’s admins, when the chapter can’t choose them?', [
+      row('Three admins: see, invite and remove; nothing else in the chapter', { page: 'admins' }),
+      row('An admin’s menu: only Remove admin role', { page: 'admins', overlay: 'amenu', who: 'df' }, { viewport: true }),
+      row('A new copy: Invite the first admin', { page: 'admins', fresh: true }),
+      row('Invite the first admin', { page: 'admins', fresh: true, overlay: 'first' }, { viewport: true })]),
+    grp('5. System admins', 'Who runs the app?', [
       row('Four system admins, one not set up yet', { page: 'sysadmins' }),
       row('Confirm your identity before changing another system admin', { page: 'sysadmins', overlay: 'sudo', who: 'so', sudoNext: 'sreset' }, { viewport: true }),
       row('A new copy: you’re the only one', { page: 'sysadmins', fresh: true })]),
-    grp('5. Logs', 'What happened to the app, and when? Only the app’s own record', [
+    grp('6. Logs', 'What happened to the app, and when? Only the app’s own record', [
       row('All 789 entries, newest first', { page: 'log' }),
       row('Changes to the app', { page: 'log', rs: { audit: { tab: 'changes' } } }),
       row('Errors', { page: 'log', rs: { audit: { tab: 'errors' } } }),
       row('System admins’ sign-ins', { page: 'log', rs: { audit: { tab: 'signins' } } }),
       row('Backups and alerts', { page: 'log', rs: { audit: { tab: 'jobs' } } })]),
-    grp('6. Settings', 'How the app is named, warns, takes uploads, signs people in and limits messages', [
+    grp('7. Settings', 'How the app is named, warns, takes uploads, signs people in and limits messages', [
       row('Settings: the list on a phone, Name and logo on a computer', { page: 'settings' }),
       row('Name and logo', { page: 'set.name' }, { only: ['phone'] }),
       row('Alerts: always on; the only choice is who gets them', { page: 'set.alerts' }),

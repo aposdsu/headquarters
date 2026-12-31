@@ -80,7 +80,7 @@
   }
   function wrap(ctx, p, cur) {
     var r = R();
-    p.sys = true; p.sysNav = NAV.filter(function (t) { return !(r.noAdmins && t[0] === 'sam:admins'); }).map(function (t) { // noAdmins: a frame without the Admins page
+    p.sys = true; p.sysNav = NAV.map(function (t) {
       if (t[0] !== 'sam:services') return t;
       return [t[0], t[1], t[2], 0, { open: r.svcNav != null ? r.svcNav : cur === t[0], act: 'sa:svcnav', cur: p.sysSub || '', items: Object.keys(SVCS).map(function (k) { return ['sam:svc.' + k, SVCS[k][0], LIVE[SVCS[k][0]].ic]; }) }];
     }); p.sysTabs = TABS; p.nav = cur; p.sysMe = ME; p.sysHome = 'sam:system'; p.sysHelp = 'sam:help';
@@ -120,7 +120,6 @@
     st.readAt = r.readAt; st.reading = r.reading;
     if (fresh()) st.start = getStarted(ctx); else st.recent = (isD(ctx) ? '<div class="stack">' : '') + errorsBox() + recentBox(ctx) + (isD(ctx) ? '</div>' : '');
     try { p = reuse(SCR.S.system(ctx, st)); } finally { D.meters[0].items = keep; }
-    if (r.noAdmins && r.overlay === 'first') p.overlay = peopleOverlay(ctx, r); // without an Admins page, the first admin is invited from System
     return wrap(ctx, p, 'sam:system');
   }
   // The latest changes to the app itself: when something breaks, what changed last is the first thing to rule out.
@@ -143,11 +142,11 @@
       ['name', 'Give the app its name and logo', 'Members see it in the menu, on the sign-in page and in emails.', 'sam:set.name', 'image'],
       ['switches', 'Turn features on', 'All 49 are off in a new copy, so members see nothing yet. Start with Invitations and Roles and grants, so the first admin can join.', 'sam:switches', 'toggle-right'],
       // Until both are on for everyone, an invitation couldn't be sent or accepted, so the invite step sends the system admin to Feature switches.
-      r.featuresOn ? ['admin', 'Invite the first admin', 'An admin sets up the chapter: its terms, members and permissions.', r.noAdmins ? '' : 'sam:admins', 'shield', r.noAdmins ? 'sa:ov:first' : ''] : ['admin', 'Invite the first admin', 'Turn on Invitations and Roles and grants first. Until then, an invitation can’t be accepted.', 'sam:switches', 'shield'],
+      r.featuresOn ? ['admin', 'Invite the first admin', 'An admin sets up the chapter: its terms, members and permissions.', 'sam:admins', 'shield'] : ['admin', 'Invite the first admin', 'Turn on Invitations and Roles and grants first. Until then, an invitation can’t be accepted.', 'sam:switches', 'shield'],
       ['sysadmin', 'Add a second system admin', 'So someone else can sign in if you can’t.', 'sam:sysadmins', 'key-round']
     ];
     return '<div style="margin:16px 0 24px">' + U.box({ title: 'Get started', aside: '<span class="t-small muted">' + Object.keys(done).length + ' of 4 done</span>', body: steps.map(function (s, i) {
-      return U.row({ lead: '<span class="set-ic">' + I(done[s[0]] ? 'circle-check' : s[4], 16) + '</span>', title: (i + 1) + '. ' + esc(s[1]), meta: esc(s[2]), link: true, go: s[3] || null, act: s[5] || null });
+      return U.row({ lead: '<span class="set-ic">' + I(done[s[0]] ? 'circle-check' : s[4], 16) + '</span>', title: (i + 1) + '. ' + esc(s[1]), meta: esc(s[2]), link: true, go: s[3] });
     }).join('') }) + '</div>';
   }
   function files(ctx, r) {
@@ -169,14 +168,15 @@
     var rows = list.map(function (a) {
       var m = who(a[0]), open = r.overlay === 'amenu' && r.who === a[0];
       return '<div class="row ad-row">' + U.av(m, d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' +
-        menuAt(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(m), size: d ? 'md' : 'lg', act: open ? 'sa:ov:' : 'sa:ov:amenu:' + a[0] }), 'More for ' + U.name(m), [['Force password reset…', 'sa:ov:force:' + a[0]]].concat(a[0] === 'hp' ? [] : [['Reset two-step sign-in…', 'sa:ov:reset2:' + a[0]]], noRole ? [] : ['-', ['Remove admin role…', 'sa:ov:aremove:' + a[0], true]]), open) + '</div>';
+        menuAt(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(m), size: d ? 'md' : 'lg', act: open ? 'sa:ov:' : 'sa:ov:amenu:' + a[0] }), 'More for ' + U.name(m), r.backstop ? (noRole ? [] : [['Remove admin role…', 'sa:ov:aremove:' + a[0], true]]) : [['Force password reset…', 'sa:ov:force:' + a[0]]].concat(a[0] === 'hp' ? [] : [['Reset two-step sign-in…', 'sa:ov:reset2:' + a[0]]], noRole ? [] : ['-', ['Remove admin role…', 'sa:ov:aremove:' + a[0], true]]), open) + '</div>';
     }).join('');
     var box1 = list.length ? U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (r.overlay === 'amenu' ? ' ad-open' : ''), body: rows })
       : U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'Invite the first admin by email to set up the chapter.', btn: OFF ? '' : U.btn('Invite the first admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:first' }) }) });
     if (fresh()) return h.replace(U.btn('Add an admin', { v: 'primary', size: 'lg', act: 'sa:ov:add' }), '') + box1;
     var others = U.box({ title: 'Permission managers', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but their position lets them change permissions. Admins can’t reset two-step sign-in for them, so you do it here.</p></div>' +
       [['am', 'President'], ['mb', 'Treasurer']].map(function (x) { var id = x[0]; var b = U.btn('Reset two-step sign-in…', { size: isP(ctx) ? 'md' : 'sm', act: 'sa:ov:reset2:' + id }); return U.row({ lead: U.av(who(id), d ? 32 : 40), title: esc(U.name(who(id))), meta: 'Their role comes from being ' + x[1], extra: isP(ctx) ? '<div style="margin-top:8px">' + b + '</div>' : '', right: isP(ctx) ? '' : b }); }).join('') });
-    return h + box1 + gap + others;
+    // backstop: the page only sees, invites and removes admins; sign-ins are reset in the app.
+    return r.backstop ? h + box1 : h + box1 + gap + others;
   }
   function sysadminsBody(ctx, r) {
     var d = isD(ctx), list = fresh() ? SYSADMINS.slice(0, 1) : SYSADMINS;
