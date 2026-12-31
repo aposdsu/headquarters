@@ -457,7 +457,7 @@ export const addDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Add a system admin" });
 
 export const setupLinkDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Send them their setup link" });
+  page.getByRole("dialog", { name: "Send setup link" });
 
 /**
  * Opens "Add a system admin" for a session that has already confirmed its

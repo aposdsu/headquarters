@@ -199,9 +199,7 @@ test("Confirm cancelling on Google's screen connects nothing and says so", async
   await throughGoogle(page, m.address, "Cancel");
 
   await expect(page).toHaveURL(new RegExp(ACCOUNT));
-  await expect(
-    page.getByText("Google wasn't connected. Connect it when you're ready."),
-  ).toBeVisible();
+  await expect(page.getByText("Google wasn't connected.")).toBeVisible();
   await expect(googleBox(page).getByText("Not connected")).toBeVisible();
   await shot(page, info, "google-cancelled");
   expect(await googleRows(m.userId)).toHaveLength(0);

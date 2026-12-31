@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import type { ShownLink } from "./actions";
 
 /**
- * "Send them their setup link", after adding, a reset or a new link: shown
+ * "Send setup link", after adding, a reset or a new link: shown
  * this once, since the app sends no email with it.
  */
 export function SendSetupLink({
@@ -21,7 +21,7 @@ export function SendSetupLink({
   return (
     <Dialog open onOpenChange={(open) => !open && onDone()}>
       <DialogContent
-        title="Send them their setup link"
+        title="Send setup link"
         description={`Send this link to ${shown.email}. They choose their name and password with it, then set up two-step sign-in.`}
         changed={false}
         footer={

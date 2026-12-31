@@ -81,7 +81,7 @@ const DEAD_LINK =
   /expired|already used|already been used|no longer|can't be used/i;
 
 const setupLinkDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Send them their setup link" });
+  page.getByRole("dialog", { name: "Send setup link" });
 
 const addressOf = async (email: string) =>
   (

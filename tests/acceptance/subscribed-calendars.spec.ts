@@ -143,7 +143,7 @@ test("Confirm a calendar HQ can't read says Can't read with when it last worked,
       main.getByText("Its events come from Google, so nobody edits them here."),
     ).toBeVisible();
     await expect(
-      main.getByRole("heading", { name: "Who can edit" }),
+      main.getByRole("heading", { name: "Edit access" }),
     ).toHaveCount(0);
     await shot(page, testInfo, "cant-read");
 

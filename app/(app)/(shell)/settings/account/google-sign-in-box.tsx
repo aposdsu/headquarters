@@ -46,9 +46,7 @@ export function GoogleFlashes({
   return (
     <>
       {cameBack?.kind === "cancelled" && (
-        <Flash variant="attention">
-          Google wasn&apos;t connected. Connect it when you&apos;re ready.
-        </Flash>
+        <Flash variant="attention">Google wasn&apos;t connected.</Flash>
       )}
       {cameBack?.kind === "taken" && (
         <Flash variant="danger">

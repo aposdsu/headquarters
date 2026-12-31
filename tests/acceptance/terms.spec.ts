@@ -185,7 +185,7 @@ test("Confirm an admin creates a term with a start and end date, sees it listed 
   ).toBeVisible();
   await expect(
     page.getByText(
-      "Officers have their permissions from the first day to the end of the last, unless a hand-over moves them sooner. Between terms, only admins have theirs.",
+      "Officers have permissions between these dates, unless a hand-over moves them sooner. Between terms, only admins do.",
     ),
   ).toBeVisible();
   await expect(

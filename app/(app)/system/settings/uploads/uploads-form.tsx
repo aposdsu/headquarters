@@ -153,7 +153,7 @@ function OpenUploadsForm({
           }}
           className="flex min-h-11 items-center text-link lg:min-h-8"
         >
-          Put back the defaults
+          Restore defaults
         </button>
       </div>
       <FormButtons

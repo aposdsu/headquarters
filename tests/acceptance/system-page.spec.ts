@@ -478,7 +478,7 @@ test("Confirm Refresh says Checking now. and Refreshing… while it rechecks the
   });
 });
 
-test("Confirm the Limits box sits beside Recent changes on a computer and above it elsewhere, which lists the newest five changes (three on a phone) and See all changes", async ({
+test("Confirm the Limits box sits beside Recent changes on a computer and above it elsewhere, which lists the newest five changes (three on a phone) and See all", async ({
   page,
   shared,
 }, testInfo) => {
@@ -520,7 +520,7 @@ test("Confirm the Limits box sits beside Recent changes on a computer and above 
           visible: i < shown,
         });
       await expect(
-        recent.getByRole("link", { name: "See all changes" }),
+        recent.getByRole("link", { name: "See all", exact: true }),
       ).toBeVisible();
       await shot(page, testInfo, "limits-beside-recent-changes");
     });

@@ -253,7 +253,7 @@ test("Confirm a calendar whose only choice was deleted shows nothing chosen, and
     await page.goto(`${CALENDARS}/${c.id}`);
     const m = main(page);
     await expect(
-      m.getByRole("combobox", { name: "Who can see it" }).first(),
+      m.getByRole("combobox", { name: "Visibility" }).first(),
     ).toContainText("Something else…");
     await expect(m.getByRole("button", { name: /^Remove / })).toHaveCount(0);
     await expect(m.getByText(/^Covers /)).toHaveCount(0);
@@ -273,7 +273,7 @@ test("Confirm a calendar whose only choice was deleted shows nothing chosen, and
     const option = page.getByRole("option", { name: new RegExp(`Live ${t}`) });
     if (isPhone(page)) {
       await click(search);
-      const sheet = page.getByRole("dialog", { name: "Who can see it" });
+      const sheet = page.getByRole("dialog", { name: "Visibility" });
       await sheet.getByRole("combobox").fill(`Live ${t}`);
       await click(option);
       await click(sheet.getByRole("button", { name: "Done" }));
@@ -358,9 +358,7 @@ const NEVER_IN_GOOGLE = "Google calendars are switched off in this run.";
 async function openToEveryone(page: Page, id: string, name?: string) {
   await page.goto(`${CALENDARS}/${id}`);
   if (name) await page.getByLabel("Name").fill(name);
-  await click(
-    main(page).getByRole("combobox", { name: "Who can see it" }).first(),
-  );
+  await click(main(page).getByRole("combobox", { name: "Visibility" }).first());
   await click(
     page.getByRole("option", { name: "Everyone in the chapter" }).first(),
   );

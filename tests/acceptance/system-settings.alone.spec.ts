@@ -26,7 +26,7 @@ import { holdUploadSettings } from "./upload-settings-helpers";
 //   and a "Remove ..." button per chosen person. "First alert at" has an info
 //   button "About alert levels".
 // - Uploads: "Quality" and "Longest side" for photos, then the same two labels
-//   for graphics, "Images", "Documents", and "Put back the defaults".
+//   for graphics, "Images", "Documents", and "Restore defaults".
 // - Both save with "Save changes", through a Server Action.
 // - A fifth meter, "Messages", shows while the messages switch is on for
 //   anyone. While it's off there are four meters and no "Messages" row.
@@ -362,7 +362,7 @@ test("Confirm a new photo quality is used for the next photo prepared for upload
       } finally {
         if (saved) {
           await page.goto(UPLOADS);
-          await click(page.getByText("Put back the defaults"));
+          await click(page.getByText("Restore defaults"));
           await expect(quality(page).nth(0)).toHaveValue("80");
           await save(page);
         }

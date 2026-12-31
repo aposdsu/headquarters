@@ -288,7 +288,7 @@ function OpenFieldForm({
 
         <Field
           id="visibility"
-          label="Who can see it"
+          label="Visibility"
           hint={locked ? "Every member always sees names." : undefined}
         >
           {(props) => (
@@ -321,8 +321,7 @@ function OpenFieldForm({
           />
         )}
         <p className={cn("-mt-2 text-fg-muted", TYPE.small)}>
-          Officers who manage the roster always see every field, because they
-          keep the roster.
+          Officers who manage the roster always see every field.
         </p>
 
         <Radios
@@ -335,20 +334,19 @@ function OpenFieldForm({
             {
               value: "chapter",
               label: "The chapter",
-              detail:
-                "Everyone's answer shows to the people chosen above. Use this for what the roster needs, like phone and email.",
+              detail: "The visibility above applies to every member.",
             },
             {
               value: "member",
               label: "Each member",
               detail:
-                "What's chosen above is where everyone starts. Each member can change who sees their own answer on Edit profile.",
+                "Members can change it for their own answer in Edit profile.",
             },
           ]}
         />
 
         <Radios
-          legend="Who can edit it"
+          legend="Edit access"
           name="whoEdits"
           value={whoEdits}
           disabled={locked || importOnly}
@@ -371,7 +369,7 @@ function OpenFieldForm({
           detail={
             ALWAYS_ASKED.includes(editing?.key ?? "")
               ? "The app always asks for this."
-              : "New members fill it in during onboarding. Officers see who's missing it in Reports."
+              : "Missing answers show in Reports."
           }
         >
           Ask for it during onboarding
