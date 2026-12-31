@@ -538,7 +538,8 @@ export function Ledger({
           row={shown.id}
           title={shown.note}
           fullPage={null}
-          position={`${v.offset + at + 1} of ${v.count}`}
+          // Up and Down go through the page shown, so the position does too.
+          position={`${at + 1} of ${v.entries.length}`}
           previous={at > 0 ? withEntry(v.entries[at - 1]!.id) : null}
           next={
             at < v.entries.length - 1 ? withEntry(v.entries[at + 1]!.id) : null
@@ -549,9 +550,7 @@ export function Ledger({
             rows={[
               { label: "Date", value: dayDate(shown.date) },
               { label: "Category", value: shown.category },
-              ...(shown.budgetName
-                ? [{ label: "Budget", value: shown.budgetName }]
-                : []),
+              { label: "Budget", value: shown.budgetName ?? "–" },
               {
                 label: shown.direction === "out" ? "Out" : "In",
                 value: money(shown.amountCents),
@@ -586,6 +585,8 @@ export function Ledger({
           key={`${dialog.id}/${opening}`}
           open
           deleting={opening === "delete"}
+          // A deleted entry leaves the address with the panel.
+          onDeleted={() => router.replace(withEntry(null), { scroll: false })}
           onOpenChange={(o) => {
             if (o) return;
             setOpen(null);
