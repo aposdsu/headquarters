@@ -28,7 +28,7 @@ import type { CancelledBefore } from "../../lib/cancelled-before.ts";
 import { onlineOnly } from "../../lib/locations.ts";
 import { parseDuration } from "../../lib/duration.ts";
 import { CHANGED_MEANWHILE, RELOAD_TO_SEE } from "../../lib/event-changes.ts";
-import { lostCreditWords } from "../../lib/closing-words.ts";
+import { lostCreditRow, lostCreditWords } from "../../lib/closing-words.ts";
 import { ALREADY_LISTED, requirementTwice } from "../../lib/event-credit.ts";
 import { EVENT_REMINDERS } from "../../lib/event-reminder.ts";
 import {
@@ -2230,10 +2230,7 @@ export const cancelEvent = defineAction({
  * The credit cancelling these dates takes back, for the "Cancel this event?"
  * confirmation, or null when they gave none.
  */
-async function creditTakenBack(
-  db: Database,
-  ids: string[],
-): Promise<string | null> {
+async function creditGiven(db: Database, ids: string[]) {
   if (!ids.length) return null;
   const given = await db
     .select({
@@ -2252,12 +2249,18 @@ async function creditTakenBack(
   const reqs = await requirementsById(db, [
     ...new Set(given.map((g) => g.requirementId)),
   ]);
-  const lost = lostCreditWords(
-    given,
-    [...new Set([...inOrder.map((r) => r.id), ...reqs.keys()])].flatMap(
-      (id) => reqs.get(id) ?? [],
-    ),
-  );
+  const requirements = [
+    ...new Set([...inOrder.map((r) => r.id), ...reqs.keys()]),
+  ].flatMap((id) => reqs.get(id) ?? []);
+  return { given, requirements };
+}
+
+async function creditTakenBack(
+  db: Database,
+  ids: string[],
+): Promise<string | null> {
+  const found = await creditGiven(db, ids);
+  const lost = found && lostCreditWords(found.given, found.requirements);
   if (!lost) return null;
   return ids.length > 1
     ? `Credit from the dates that have already started is taken back: ${lost}`
@@ -2349,9 +2352,19 @@ export const describeEventDelete = defineRead({
       members: new Set(signUps.map((s) => s.memberId)).size,
       files: files.length,
       googleCalendars,
+      credit: await creditLostByDeleting(
+        db,
+        dates.map((d) => d.id),
+      ),
     };
   },
 });
+
+/** The credit closing gave that deleting these events takes back; left out when they gave none. */
+async function creditLostByDeleting(db: Database, ids: string[]) {
+  const found = await creditGiven(db, ids);
+  return (found && lostCreditRow(found.given, found.requirements)) ?? undefined;
+}
 
 export const deleteEvent = defineAction({
   name: "events.delete",
