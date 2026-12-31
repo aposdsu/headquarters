@@ -380,3 +380,73 @@ test("Confirm Forgot password starts 48px from the top on a phone", async ({
   const c = await content(page);
   expect(Math.abs(c.top - 48)).toBeLessThanOrEqual(2);
 });
+
+/** The heading's visible lines, top to bottom, found by where each character is drawn. */
+async function headingLines(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const h = document.querySelector("h1")!;
+    const walker = document.createTreeWalker(h, NodeFilter.SHOW_TEXT);
+    const lines: { top: number; text: string }[] = [];
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const text = n.textContent ?? "";
+      for (let i = 0; i < text.length; i++) {
+        const range = document.createRange();
+        range.setStart(n, i);
+        range.setEnd(n, i + 1);
+        const rect = range.getClientRects()[0];
+        if (!rect || rect.width === 0) continue;
+        const line = lines.find((l) => Math.abs(l.top - rect.top) < 4);
+        if (line) line.text += text[i];
+        else lines.push({ top: rect.top, text: text[i]! });
+      }
+    }
+    return lines.sort((a, b) => a.top - b.top).map((l) => l.text.trim());
+  });
+}
+
+for (const [width, height] of [
+  [1024, 768],
+  [1280, 800],
+  [2200, 1000],
+] as const) {
+  test(`Confirm at ${width}px wide the sign-in heading breaks after "Sign in to" with the app name on a second line, still one heading @desktop`, async ({
+    page,
+  }) => {
+    await open(page, "/", width, height);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await expect(
+      page.getByRole("heading", { level: 1, name: /^Sign in to\s*\S/ }),
+    ).toBeVisible();
+    const lines = await headingLines(page);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe("Sign in to");
+    expect(lines[1]).toMatch(/^APO( SDSU)? App$/);
+  });
+}
+
+for (const [width, height] of [
+  [1023, 768],
+  [768, 1024],
+] as const) {
+  test(`Confirm at ${width}px wide the sign-in heading stays on one line @desktop`, async ({
+    page,
+  }) => {
+    await open(page, "/", width, height);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    const lines = await headingLines(page);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^Sign in to APO( SDSU)? App$/);
+  });
+}
+
+test("Confirm on a phone the sign-in heading stays on one line", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /^Sign in to\s*\S/ }),
+  ).toBeVisible();
+  const lines = await headingLines(page);
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatch(/^Sign in to APO( SDSU)? App$/);
+});
