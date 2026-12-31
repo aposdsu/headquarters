@@ -57,7 +57,7 @@
   var MTOOLS = [['bold', 'Bold', 'bold'], ['italic', 'Italic', 'italic'], ['underline', 'Underline', 'underline'], '|', ['heading', 'Heading', 'heading'], ['list', 'Bulleted list', 'insertUnorderedList'], ['list-ordered', 'Numbered list', 'insertOrderedList'], '|',
     ['link', 'Link', 'link'], ['image', 'Image', 'image'], ['table', 'Table', 'table'], '|', ['remove-formatting', 'Clear formatting', 'clear']];
   var MESSAGE = 'Hi {first name},\n\nSunday’s chapter meeting moves to Room 220 in the Aztec Student Union. Same time, 6:00 PM.\n\nWe’re voting on the spring retreat budget, so please come. If you can’t make it, reply to this email and let me know.\n\nAlex';
-  // The First name tag: where each member's first name goes, one piece the cursor steps over, with its tooltip.
+  // The first name merge tag, shown as a chip: where each member's first name goes, removed whole, the cursor stepping over it, with its tooltip.
   var FN_TAG = '<span class="cm-tag" contenteditable="false" tabindex="0" title="Each member sees their own first name here." aria-label="First name, filled in for each member">First name</span>';
   function msgHtml(text, name) {
     return esc(name ? text.replace('{first name}', name) : text).replace(/\{first name\}/gi, FN_TAG).split('\n\n').map(function (p) { return '<p>' + p.replace(/\n/g, '<br>') + '</p>'; }).join('');
@@ -168,7 +168,7 @@
         : '<p class="t-small muted" style="margin-top:8px">Covers 84 members. 2 will be skipped because their email bounces.' + (st.noEmail ? ' 1 member has no email, so they won’t get it.' : '') + '</p>')) + '</div>';
     var subject = U.field({ label: 'Subject', inp: { value: blank ? '' : EMAILS[0].s, state: st.errors ? 'error' : '' }, err: st.errors ? 'Add a subject.' : null });
     // Message (Kingsley, 2026-12-09): the Rich-text editor (Components) with its whole toolbar; "First name" is the toolbar's last group
-    // and puts the First name tag at the cursor. Its buttons use data-rte-m, so the event form's description never hears them.
+    // and puts the first name merge tag at the cursor. Its buttons use data-rte-m, so the event form's description never hears them.
     var bar = '<div class="rte-bar" role="toolbar" aria-label="Formatting">' + MTOOLS.map(function (t) {
       return t === '|' ? '<span class="rte-sep" aria-hidden="true"></span>' : '<button type="button" class="btn icon ' + (d ? 'md' : 'lg') + ' rte-btn" data-rte-m="' + t[2] + '" aria-label="' + t[1] + '" title="' + t[1] + '">' + I(t[0], 16) + '</button>';
     }).join('') + '<span class="rte-sep" aria-hidden="true"></span><button type="button" class="btn invisible ' + (d ? 'md' : 'lg') + ' rte-btn cm-fn" data-rte-m="fname" ">' + I('text-cursor-input', 16) + '<span class="lt">Insert first name</span></button></div>';
@@ -607,7 +607,7 @@
   }
   document.addEventListener('paste', function (e) { var t = e.target; if (t && t.id === 'af-url') setTimeout(function () { afFire(t, t.value); }, 0); });
   document.addEventListener('change', function (e) { var t = e.target; if (t && t.id === 'af-url') afFire(t, t.value); });
-  // New email's Message toolbar (data-rte-m): the same commands as the event form's; "Insert first name" puts the First name tag at the cursor.
+  // New email's Message toolbar (data-rte-m): the same commands as the event form's; "Insert first name" puts the first name merge tag at the cursor.
   document.addEventListener('mousedown', function (e) {
     var rb = e.target.closest && e.target.closest('[data-rte-m]'); if (!rb) return;
     e.preventDefault();
