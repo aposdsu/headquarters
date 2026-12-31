@@ -36,7 +36,15 @@ let openedHere = false;
 /** The panel's footer: undefined outside a panel, null until it's there. */
 const FooterContext = createContext<HTMLElement | null | undefined>(undefined);
 
-/** Inside the details panel, where a page is arranged as on phones. */
+/**
+ * Inside the details panel, where a page is arranged as on phones.
+ *
+ * To lay a page out for the panel, give its tablet and desktop classes the
+ * `page-md:` and `page-lg:` variants (`max-page-md:` and `max-page-lg:` for
+ * phones), which don't apply inside the panel. Server and client parts both
+ * work that way, with one class list each. Use this only for what classes
+ * can't do, such as leaving a part out.
+ */
 export function useInPanel(): boolean {
   return useContext(FooterContext) !== undefined;
 }
