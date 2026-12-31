@@ -284,7 +284,10 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await click(confirm.getByRole("button", { name: "Delete entry" }).last());
   // While the panel is open the page behind it is hidden from role queries, so
   // wait until nothing is open before looking for what is left on the ledger.
-  await settleEntry(page);
+  // Deleting closes the panel by itself: pressing Escape as well could go back
+  // twice and drop the filters.
+  await expectNoDialog(page);
+  await expect(page).not.toHaveURL(/entry=/);
   await expect(main(page).getByText(`Paper ${t}`)).toHaveCount(0);
   await expect(
     main(page).getByText("Nothing matches these filters."),
