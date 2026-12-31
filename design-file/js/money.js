@@ -267,8 +267,8 @@
     // While the totals are hidden, Download CSV is here: the table it exports is still on the page.
     var after = st.loading || st.failed ? '' : showSel + '<span class="btn-row mn-acts">' + (rows.length && !st.nobody ? U.btn('Copy emails', { size: btnS, icon: 'copy', act: 'toast:Copied ' + nShown + ' emails.' }) : '') + (ctx.size !== 'phone' && st.sumHidden ? U.btn('Download CSV', { size: btnS, icon: 'download', act: 'toast:Downloaded who-owes-spring-2027.csv.' }) : '') + '</span>';
     var sortBtn = function (label, on) { return '<button class="sort' + (on ? ' on' : '') + '" type="button">' + label + ' ' + I(on ? 'arrow-down' : 'arrow-up-down', 16) + '</button>'; };
-    var heads = narrow ? '<th><span style="margin-right:12px">' + sortBtn('Member') + '</span>' + sortBtn('Next due') + '</th><th class="r">' + sortBtn('Owes', true) + '</th><th>What for</th>'
-      : '<th>' + sortBtn('Member') + '</th><th class="r">' + sortBtn('Owes', true) + '</th><th>' + sortBtn('Next due') + '</th><th>What for</th><th>' + sortBtn('Status') + '</th>';
+    var heads = narrow ? '<th><span style="margin-right:12px">' + sortBtn('Member') + '</span>' + sortBtn('Next due') + '</th><th class="r">' + sortBtn('Balance due', true) + '</th><th>Description</th>'
+      : '<th>' + sortBtn('Member') + '</th><th class="r">' + sortBtn('Balance due', true) + '</th><th>' + sortBtn('Next due') + '</th><th>Description</th><th>' + sortBtn('Status') + '</th>';
     var table;
     if (st.failed) table = U.flash('danger', 'Couldn’t load balances.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:money:failed:' }) + '</div>' });
     else if (st.loading) table = ctx.size === 'phone' ? U.skelRows(5) : '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + heads + '</tr></thead></table></div>' + U.skelRows(5);

@@ -729,7 +729,7 @@
   var RP_KINDS = {
     credit: { on: 'Credit', name: 'Hours by member', cols: [['Member', true], ['Requirement', true], ['Hours', true], ['Events', true], ['PNM class', false], ['Position', false]], filter: ['Requirement', 'is', 'Service'] },
     events: { on: 'Events', name: 'Chapter meetings by week', cols: [['Event', true], ['Date', true], ['Attended', true]], filter: ['Event', 'contains', 'Chapter meeting'] },
-    money: { on: 'Money', name: 'Balances', cols: [['Member', true], ['Account type', true], ['Owes', true], ['Next due', true], ['Dues', true], ['Fees', true], ['Store', true]], filter: ['Owes', 'more than', '$0.00'] },
+    money: { on: 'Money', name: 'Balances', cols: [['Member', true], ['Account type', true], ['Balance due', true], ['Next due', true], ['Dues', true], ['Fees', true], ['Store', true]], filter: ['Balance due', 'more than', '$0.00'] },
     members: { on: 'Members', name: 'Member details', cols: [['Member', true], ['Email', true], ['Phone', true], ['PNM class', true], ['Position', true], ['Hometown', false], ['Major', false]], filter: null }
   };
   // st.report: credit | events | money | members (the last two are the ready-made reports) ; st.nodate: an Events report without its
@@ -793,11 +793,11 @@
       T = [['Event', 'strong', EV.map(function (e) { return e[0]; })]].concat(st.nodate ? [] : [['Date', 'nw', EV.map(function (e) { return e[1]; })]], [['Attended', 'r', EV.map(function (e) { return e[2]; })]]);
       tot = { Attended: '256' };
     } else if (kind === 'money') {
-      var ow = window.MONEY.owers().slice(0, 8), sum = function (i) { return ow.reduce(function (a, r) { return a + r[i]; }, 0); }; nRows = ow.length; sorted = 'Owes';
-      T = [['Member', '', ow.map(function (r) { return person(D.member(r[0])); })], ['Account type', 'nw', ow.map(function (r) { return r[1]; })], ['Owes', 'r', ow.map(function (r) { return usd(r[2] + r[3] + r[4]); })], ['Next due', 'nw', ow.map(function (r) { return r[5]; })],
+      var ow = window.MONEY.owers().slice(0, 8), sum = function (i) { return ow.reduce(function (a, r) { return a + r[i]; }, 0); }; nRows = ow.length; sorted = 'Balance due';
+      T = [['Member', '', ow.map(function (r) { return person(D.member(r[0])); })], ['Account type', 'nw', ow.map(function (r) { return r[1]; })], ['Balance due', 'r', ow.map(function (r) { return usd(r[2] + r[3] + r[4]); })], ['Next due', 'nw', ow.map(function (r) { return r[5]; })],
         ['Dues', 'r', ow.map(function (r) { return usd(r[2]); })], ['Fees', 'r', ow.map(function (r) { return usd(r[3]); })], ['Store', 'r', ow.map(function (r) { return usd(r[4]); })]];
       if (p) T = [T[0], T[2], T[4], T[5], T[6], T[3], T[1]];
-      tot = { Owes: usd(sum(2) + sum(3) + sum(4)), Dues: usd(sum(2)), Fees: usd(sum(3)), Store: usd(sum(4)) };
+      tot = { 'Balance due': usd(sum(2) + sum(3) + sum(4)), Dues: usd(sum(2)), Fees: usd(sum(3)), Store: usd(sum(4)) };
     } else {
       var ms = D.members.slice().sort(function (a, b) { return U.name(a) < U.name(b) ? -1 : 1; }).slice(0, 8); nRows = 615; sorted = 'Member';
       T = [['Member', '', ms.map(person)], ['Email', '', ms.map(function (m) { return esc(m.email); })], ['Phone', 'nw', ms.map(function (m) { return m.phone; })], ['PNM class', 'nw', ms.map(function (m) { return m.cls; })], ['Position', 'nw', ms.map(function (m) { return m.pos || '<span class="muted">–</span>'; })]];
@@ -810,7 +810,7 @@
     var head2 = !ev && !hid ? '' : '<h2 class="t-section">' + (nRows === 1 ? '1 row' : nRows + ' rows') + '</h2>' + (hid && d ? '<div class="aside">' + U.btn('Download CSV', { size: 'sm', icon: 'download', act: 'toast:Downloaded.' }) + '</div>' : ''), box;
     if (st.loading) box = U.box({ label: 'Results', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + T.map(function (c) { return '<th class="' + (c[1] === 'r' ? 'r' : '') + '">' + c[0] + '</th>'; }).join('') + '</tr></thead></table></div>' + U.skelRows(5) });
     else if (st.empty) box = U.box({ body: U.empty({ icon: 'search', title: 'No results.', btn: U.btn('Clear filters', { size: bsz(ctx), act: 'rsm:report:empty=false|nofilter=true' }) }) });
-    else if (view === 'bar' && !noNum) box = U.box({ head: head2, label: 'Results', body: ev ? pick('Bars show', ['Attended', 'Event']) + eventBars(EV) : kind === 'money' ? pick('Bars show', ['Owes', 'Member']) + eventBars(window.MONEY.owers().map(function (r) { return [esc(U.name(D.member(r[0]))), '', r[2] + r[3] + r[4]]; }), 'Owes by member', 'members', function (v) { return '$' + v.toFixed(2); }) : pick('Bars show', ['Hours', 'Member']) + barChart(ctx) });
+    else if (view === 'bar' && !noNum) box = U.box({ head: head2, label: 'Results', body: ev ? pick('Bars show', ['Attended', 'Event']) + eventBars(EV) : kind === 'money' ? pick('Bars show', ['Balance due', 'Member']) + eventBars(window.MONEY.owers().map(function (r) { return [esc(U.name(D.member(r[0]))), '', r[2] + r[3] + r[4]]; }), 'Balance due by member', 'members', function (v) { return '$' + v.toFixed(2); }) : pick('Bars show', ['Hours', 'Member']) + barChart(ctx) });
     else if (view === 'line' && !noDate) box = U.box({ head: head2, label: 'Results', body: pick('The line shows', ['Attended', 'Week']) + lineChart(ctx, st.tip == null ? null : +st.tip, { W: W, max: 75 }) });
     else box = U.box({ cls: 'rp-box', head: head2, label: 'Results', body: '<div style="position:relative"><div class="tbl-wrap"><table class="tbl rp-tbl"><thead><tr>' + th + '</tr></thead><tbody>' + tr + trT + '</tbody></table></div>' + (T.length > 4 ? '<span class="fade-edge"></span>' : '') + '</div>' }) + (nRows > 100 ? (p ? U.showMore({ shown: 50, total: nRows }) : U.pager({ total: nRows })) : '');
     var overlay = '';
@@ -830,7 +830,7 @@
     var bar = d ? null : save('bar', 'grow') + U.btn('Download CSV', { size: 'bar', icon: 'download', act: dl });
     // Summary column (DESIGN.md › Page patterns › Summary column): the report's totals and Download CSV beside the results.
     var row = function (k, v, c) { return '<div class="sum-row"><span class="k">' + k + '</span><span class="tnum' + (c ? ' strong' : '') + '">' + v + '</span></div>'; };
-    var sums = st.empty ? row(ev ? 'Events' : 'Members', '0') : ev ? row('Events', '4') + row('Attended', '256') + row('Average', '64') + row('Highest', '66') : kind === 'money' ? row('Members', String(nRows)) + row('Owes', tot.Owes, true) : row('Members', String(nRows)) + (noNum ? '' : row('Credit', '605h') + row('Average', '7h 12m') + row('Highest', '16h 30m'));
+    var sums = st.empty ? row(ev ? 'Events' : 'Members', '0') : ev ? row('Events', '4') + row('Attended', '256') + row('Average', '64') + row('Highest', '66') : kind === 'money' ? row('Members', String(nRows)) + row('Balance due', tot['Balance due'], true) : row('Members', String(nRows)) + (noNum ? '' : row('Credit', '605h') + row('Average', '7h 12m') + row('Highest', '16h 30m'));
     var sumBox = st.loading ? '' : U.box({ title: 'Totals', body: sums + (d ? '<div class="sum-pad">' + U.btn('Download CSV', { icon: 'download', size: 'md', full: true, act: dl }) + '</div>' : '') });
     return { nav: 'reports', back: 'Reports', width: d ? 'full' : '', body: head(ctx, name, who, actions) + selects + (sumBox ? SCR.summaryCols(ctx, tools + box, [sumBox], hid) : tools + box), actionBar: bar, overlay: overlay, toast: st.toast };
   };
