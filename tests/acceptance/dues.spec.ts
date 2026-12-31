@@ -3129,8 +3129,8 @@ async function arrangeFeeFromLongAgo(
   const [{ id: termId }] = await query<{ id: string }>(
     // A day of its own far in the past: terms can't overlap, and the desktop
     // and phone runs of a test arrange theirs at the same time.
-    "insert into terms (name, starts_on, ends_on) select $1, d, d + 1 from (select date '1950-01-01' + floor(random() * 20000)::int as d) x returning id",
-    [`Winter 2003 ${feeName}`],
+    "insert into terms (name, starts_on, ends_on) select $1, d, d + 1 from (select date '1900-01-01' + floor(random() * 17900)::int as d) x returning id",
+    [`Earlier term ${feeName}`],
   );
   const feeId = await arrangeFee(by, {
     name: feeName,
