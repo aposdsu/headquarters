@@ -11,7 +11,7 @@ const draftOf = (w: World) =>
     memberId: w.people.plain,
     form: { values: { title: "A draft" } },
   });
-const mine = (_w: World) => ({ id: DRAFT });
+const mine = () => ({ id: DRAFT });
 
 export default {
   "event-drafts.saveEventDraft": {

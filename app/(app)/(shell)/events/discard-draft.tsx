@@ -20,17 +20,20 @@ export function DiscardDraftDialog({
   onClose: () => void;
   onDiscarded: (id: string) => void;
 }) {
-  const [files, setFiles] = useState<number | null>(null);
+  // What was counted for a draft, with whose it is, so another one never shows it.
+  const [counted, setCounted] = useState<{ id: string; files: number } | null>(
+    null,
+  );
   const [working, setWorking] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failedFor, setFailedFor] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
     let current = true;
-    setFiles(null);
-    setFailed(false);
     void describeDraft({ id }).then((result) => {
-      if (current && result.ok) setFiles(result.data.files);
+      if (current && result.ok) {
+        setCounted({ id, files: result.data.files });
+      }
     });
     return () => {
       current = false;
@@ -40,7 +43,7 @@ export function DiscardDraftDialog({
   async function discard() {
     if (!id || working) return;
     setWorking(true);
-    setFailed(false);
+    setFailedFor(null);
     try {
       const result = await within15s(discardDraft({ id }));
       // A draft that's gone already is as discarded as one just deleted.
@@ -48,14 +51,16 @@ export function DiscardDraftDialog({
         onDiscarded(id);
         return;
       }
-      setFailed(true);
+      setFailedFor(id);
     } catch {
-      setFailed(true);
+      setFailedFor(id);
     } finally {
       setWorking(false);
     }
   }
 
+  const files = counted?.id === id ? counted.files : null;
+  const failed = failedFor === id;
   const held =
     files && files > 0
       ? `The draft, and the ${files} ${files === 1 ? "picture and file" : "pictures and files"} added to it, are deleted. This can't be undone.`
