@@ -1357,10 +1357,6 @@ describe("Keeping a chat in step, in the same save", () => {
   it("Confirm an import that gives a member their account type adds them, in the same save", async () => {
     const { w, ana, ben, chatId } = await rookies();
     const dot = await w.person("Dot");
-    await w.db
-      .update(members)
-      .set({ apoonlineId: "ao-dot" })
-      .where(eq(members.id, dot.id));
 
     expectOk(
       await importPeople(w.db, w.officer.actor, {
@@ -1371,7 +1367,6 @@ describe("Keeping a chat in step, in the same save", () => {
             name: "",
             email: "",
             apoonline: {
-              "APOonline ID": "ao-dot",
               "First Name": "Dot",
               "Last Name": "Stone",
               "Login Email": "dot@example.test",

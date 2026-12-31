@@ -159,7 +159,9 @@ test(
     await next(page, "Import 3 people");
     await expect(page.getByText("3 people imported")).toBeVisible();
     await expect(
-      page.getByText("Invitations go out over the next few minutes."),
+      page.getByText(
+        "They aren't invited yet. Send their invitations from Membership › Invitations.",
+      ),
     ).toBeVisible();
     await expect(control(page, "See invitations").first()).toBeVisible();
     await shot(page, testInfo, "people-imported");
@@ -170,21 +172,24 @@ test(
       expect(made, `${p.email} was imported`).toBeTruthy();
       expect(await invitationCount(made!.id)).toBe(1);
       expect(await accountTypesOf(made!.id)).toHaveLength(1);
-      expect(await queuedKindsFor(made!.id)).toEqual(["invite-email-batch"]);
+      expect(await queuedKindsFor(made!.id)).toEqual([]);
     }
 
     // The file's other columns, and the file itself, are kept nowhere.
     expect(await tablesHolding(`spare-${t}`)).toEqual([]);
     expect(await tablesHolding(fileName)).toEqual([]);
 
-    // They are in the invitation list, going out until their emails have gone.
+    // They are in the invitation list, held: nothing was sent.
     await click(control(page, "See invitations").first());
     await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
     for (const p of people) {
       await expect(
-        invitationRow(page, `${p.first} ${p.last}`).getByText("Going out", {
-          exact: true,
-        }),
+        invitationRow(page, `${p.first} ${p.last}`).getByText(
+          "Not invited yet",
+          {
+            exact: true,
+          },
+        ),
       ).toBeVisible();
     }
   },
@@ -369,14 +374,14 @@ test("Confirm a row without an email shows No email in the preview, is imported 
   await next(page, "Import 2 people");
   await expect(page.getByText("2 people imported")).toBeVisible();
 
-  // Nia has no email, and nothing is queued for her; Pat's invitation is.
+  // Nia has no email, and nothing is queued for her or for Pat.
   const [niaRow] = await memberWithName("Nia", `Nobody${t}`);
   expect(niaRow, "Nia was imported").toBeTruthy();
   expect(niaRow!.email).toBeNull();
   expect(await invitationCount(niaRow!.id)).toBe(1);
   expect(await queuedKindsFor(niaRow!.id)).toEqual([]);
   const [patRow] = await memberRow(pat.email);
-  expect(await queuedKindsFor(patRow!.id)).toEqual(["invite-email-batch"]);
+  expect(await queuedKindsFor(patRow!.id)).toEqual([]);
 
   await click(control(page, "See invitations").first());
   await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
@@ -397,7 +402,7 @@ test("Confirm a row without an email shows No email in the preview, is imported 
 });
 
 test(
-  "Confirm Add email on a person imported without one asks for an address in a dialog, sends them their invitation, and the row is going out to that address",
+  "Confirm Add email on a person imported without one asks for an address in a dialog, keeps them not invited yet, and queues no email",
   { tag: NEEDS_EMAIL },
   async ({ context, page }, testInfo) => {
     const t = tag();
@@ -419,9 +424,6 @@ test(
     ).toBeVisible();
     const field = dialog.getByLabel("Email", { exact: true });
     await expect(field).toHaveValue("");
-    await expect(
-      dialog.getByText("The app sends a new invitation to this address."),
-    ).toBeVisible();
     await shot(page, testInfo, "add-email");
 
     // An empty address is refused and the dialog stays.
@@ -432,19 +434,18 @@ test(
 
     await field.fill(address);
     await click(dialog.getByRole("button", { name: "Send invitation" }));
-    await expect(
-      page.getByText(`Invitation sent to ${address}.`),
-    ).toBeVisible();
     await expect(dialog).toBeHidden();
 
     const row = invitationRow(page, nia.name);
     await expect(row).toContainText(address);
-    await expect(row.getByText("Going out", { exact: true })).toBeVisible();
+    await expect(
+      row.getByText("Not invited yet", { exact: true }),
+    ).toBeVisible();
     await expect(row.getByRole("button", { name: "Add email" })).toHaveCount(0);
 
     const [saved] = await memberRow(address);
     expect(saved, "the address was saved").toBeTruthy();
-    expect(await queuedKindsFor(saved!.id)).toEqual(["invite-email"]);
+    expect(await queuedKindsFor(saved!.id)).toEqual([]);
   },
 );
 
@@ -648,8 +649,8 @@ test("Confirm Back after an import shows an empty first step, and a second file 
     expect(made, `${email} was imported`).toBeTruthy();
     expect(
       await queuedKindsFor(made!.id),
-      `${email}'s invitation is queued to be emailed`,
-    ).toEqual(["invite-email-batch"]);
+      `${email}'s invitation is held, so nothing is queued`,
+    ).toEqual([]);
   };
 
   await signIn(context, officer.email);

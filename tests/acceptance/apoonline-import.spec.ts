@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -43,12 +42,11 @@ test.use({ serviceWorkers: "block" });
 // "Account types" with one select per Account Type value in the file, named
 // exactly after the value ("Alum", "Active", "System", ...; "No account type"
 // for a blank one), offering HQ's account types and "Don't import". Every
-// APOonline ID and name below is made up and unique to the test.
+// name below is made up and unique to the test.
 
 needsDatabase();
 
 const HEADERS = [
-  "APOonline ID",
   "Full Name",
   "First Name",
   "Preferred First Name",
@@ -117,17 +115,6 @@ const checked = (page: Page) =>
     timeout: 30_000,
   });
 
-const apoId = () => `ao-${randomBytes(4).toString("hex")}`;
-
-async function apoonlineIdOf(memberId: string) {
-  const { getDb } = await import("../../server/db/index.ts");
-  const { rows } = await getDb().$client.query<{ apoonline_id: string | null }>(
-    "select apoonline_id from members where id = $1",
-    [memberId],
-  );
-  return rows[0]!.apoonline_id;
-}
-
 test("Confirm an officer imports an APOonline export: its columns are recognised, each Account Type is matched to an HQ account type, System is left out, people without an email are records nobody contacts, and nothing is duplicated", async ({
   context,
   page,
@@ -139,7 +126,6 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
   const campus = `1 Campus Row ${t}`;
   const rows = {
     alum: {
-      "APOonline ID": apoId(),
       "First Name": "Alma",
       "Last Name": `Alum${t}`,
       "Login Email": "Hidden",
@@ -149,7 +135,6 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
       "Account Type": "Alum",
     },
     active: {
-      "APOonline ID": apoId(),
       "First Name": "Avery",
       "Last Name": `Active${t}`,
       "Login Email": "Hidden",
@@ -157,7 +142,6 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
       "Account Type": "Active",
     },
     system: {
-      "APOonline ID": apoId(),
       "First Name": "System",
       "Last Name": `Account${t}`,
       "Login Email": `system-${t}@example.test`,
@@ -173,7 +157,6 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
 
   // The columns HQ keeps are matched already; campus addresses are not kept.
   for (const column of [
-    "APOonline ID",
     "First Name",
     "Last Name",
     "Login Email",
@@ -230,7 +213,6 @@ test("Confirm an officer imports an APOonline export: its columns are recognised
   const [active] = await memberWithName("Avery", `Active${t}`);
   expect(alum!.email).toBeNull();
   expect(active!.email).toBe(`avery-${t}@example.test`);
-  expect(await apoonlineIdOf(alum!.id)).toBe(rows.alum["APOonline ID"]);
   expect(
     (await accountTypesOf(alum!.id)).map((r) => r.account_type_id),
   ).toEqual([alumType.id]);
@@ -254,7 +236,6 @@ test("Confirm importing again after the first import's answer was lost, with a m
   const first = await makeAccountType(`Importing ${t}`);
   const instead = await makeAccountType(`Alumni ${t}`);
   const row = (name: string, kind: string) => ({
-    "APOonline ID": apoId(),
     "First Name": name,
     "Last Name": `Retry${t}`,
     "Login Email": `${name.toLowerCase()}-${t}@example.test`,
@@ -376,20 +357,14 @@ test("Confirm a plain name and email file shows no Account types step, so the AP
   ).toHaveCount(0);
 });
 
-test("Confirm a person already in APO App with the same APOonline ID shows as Already in APO App in the preview and is not added a second time", async ({
+test("Confirm a row with no email whose name is already in APO App gets the same-name warning and counts as a row to check, and the import page offers no APOonline ID column", async ({
   context,
   page,
 }) => {
   const t = tag();
   const officer = await makeInviter(`Again${t}`);
   const typeName = (await makeAccountType(`Importing ${t}`)).name;
-  const id = apoId();
-  const known = await makeMember({ firstName: "Avery", lastName: `Known${t}` });
-  const { getDb } = await import("../../server/db/index.ts");
-  await getDb().$client.query(
-    "update members set apoonline_id = $2 where id = $1",
-    [known.id, id],
-  );
+  await makeMember({ firstName: "Avery", lastName: `Known${t}` });
 
   await signIn(context, officer.email);
   await openImport(page);
@@ -397,7 +372,6 @@ test("Confirm a person already in APO App with the same APOonline ID shows as Al
     page,
     exportFile([
       {
-        "APOonline ID": id,
         "First Name": "Avery",
         "Last Name": `Known${t}`,
         "Login Email": "Hidden",
@@ -406,15 +380,17 @@ test("Confirm a person already in APO App with the same APOonline ID shows as Al
     ]),
   );
   await next(page, "Match columns");
+  await expect(page.getByText("APOonline ID")).toHaveCount(0);
   await chooseKind(page, "Active", typeName);
   await next(page, "Preview import");
   await checked(page);
   await expectStep(page, 3, "Check the preview");
   await expect(
-    previewRow(page, `Avery Known${t}`).getByText("Already in APO App", {
-      exact: true,
-    }),
+    previewRow(page, `Avery Known${t}`).getByText(
+      "No email, and someone in APO App has the same name. Check they aren't the same person.",
+    ),
   ).toBeVisible();
+  await expect(page.getByText("1 to check")).toBeVisible();
   expect(await memberWithName("Avery", `Known${t}`)).toHaveLength(1);
 });
 
@@ -431,7 +407,6 @@ test("Confirm a PNM class that names no HQ term shows its warning in the preview
     page,
     exportFile([
       {
-        "APOonline ID": apoId(),
         "First Name": "Wren",
         "Last Name": `Warned${t}`,
         "Contact Email": `wren-${t}@example.test`,
@@ -497,14 +472,12 @@ test("Confirm the preview counts the rows with a name to check and lists them on
   await makeRosterMember({ firstName: "Kit", lastName: `Known${t}` });
   // A warning that isn't about a name, so nothing for the officer to check.
   const wren = {
-    "APOonline ID": apoId(),
     "First Name": "Wren",
     "Last Name": `Old${t}`,
     "Potential New Member Class": "Fall 1987",
     "Account Type": "Active",
   };
   const kit = {
-    "APOonline ID": apoId(),
     "First Name": "Kit",
     "Last Name": `Known${t}`,
     "Account Type": "Active",

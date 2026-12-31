@@ -465,7 +465,6 @@ const CASES: Record<string, Case> = {
             name: "",
             email: "",
             apoonline: {
-              "APOonline ID": "ao-1001",
               "First Name": "Ana",
               "Last Name": "Import",
               "Login Email": "ana@example.test",

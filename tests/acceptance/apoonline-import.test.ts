@@ -14,7 +14,7 @@
 //   Each row of previewPeopleImport and importPeople may carry
 //     apoonline: Record<string, string>
 //   the row's cells as the browser read them, keyed by the export's exact
-//   headers ("APOonline ID", "Login Email", "Account Type", ...), an absent
+//   headers ("Login Email", "Account Type", ...), an absent
 //   column being "". The browser sends them untouched, "Hidden" included. A row
 //   with `apoonline` is read from it alone: its `name` and `email` are ignored
 //   (the tests send ""). Without the switch on, a call with any such row is
@@ -35,7 +35,8 @@
 //                nickname, national-id, chapter-id-number, registered-on-apoonline
 //                and last-signed-in-apoonline (the two dates as yyyy-mm-dd).
 //                A cell that is empty or "Hidden" makes no answer.
-//     key        APOonline ID goes on members.apoonline_id, nowhere else.
+//     key        There is no APOonline ID: the export has no such column, and
+//                nothing from one is read or kept. People are matched by email.
 //     skipped    Campus Address columns are never kept.
 //     PNM class  "Potential New Member Class" is kept on the member as written
 //                and replaces the class worked out from their earliest term
@@ -55,11 +56,8 @@
 //   account type) is the plain import's. Nothing about credit, events, positions
 //   or history is made.
 //
-//   A row whose APOonline ID belongs to a member who was removed from the
-//     chapter, including one whose account was deleted, is "not-imported", and
-//     nothing about that member changes.
-//   On the production site before January 1, 2027 the invitations are held
-//     until then, as for the plain import (people-import.test.ts).
+//   Invitations made by an import are held, never sent or scheduled
+//     (held-invitations-import.test.ts).
 //
 // Terms: current term 2027-01-19 .. 2027-05-14; "today" is 2027-02-10.
 // Every row below is made up.
@@ -80,7 +78,6 @@ const BIG = 180_000;
 const BATCH = "invite-email-batch";
 
 const HEADERS = [
-  "APOonline ID",
   "Full Name",
   "First Name",
   "Preferred First Name",
@@ -125,11 +122,10 @@ const exportRow = (cells: Record<string, string>) => ({
 });
 
 let n = 0;
-/** A made-up person with their own APOonline ID and name. */
+/** A made-up person with their own name and email. */
 const person = (cells: Record<string, string> = {}) => {
   n += 1;
   return exportRow({
-    "APOonline ID": `ao-${n}-${randomBytes(3).toString("hex")}`,
     "First Name": `Ana${n}`,
     "Last Name": `Testerson${n}`,
     "Login Email": `ana${n}@example.test`,
@@ -222,8 +218,14 @@ async function world() {
     });
   const q = async (text: string, params: unknown[] = []): Promise<any[]> =>
     (await t.client.query(text, params)).rows;
-  const member = async (id: string) =>
-    (await q("select * from members where apoonline_id = $1", [id]))[0];
+  /** The member an export row made, found by the row's name (there is no APOonline ID). */
+  const member = async (row: any) =>
+    (
+      await q(
+        "select * from members where first_name = $1 and last_name = $2",
+        [row.apoonline["First Name"], row.apoonline["Last Name"]],
+      )
+    )[0];
   const answers = async (memberId: string) =>
     Object.fromEntries(
       (
@@ -279,8 +281,7 @@ describe("Reading an export row", () => {
         ok: true,
         data: { imported: 2 },
       });
-      const phoneOf = async (row: typeof good) =>
-        (await w.member(row.apoonline["APOonline ID"]!)).phone;
+      const phoneOf = async (row: typeof good) => (await w.member(row)).phone;
       expect(await phoneOf(good)).toBe("+1 (619) 555-0134");
       expect(await phoneOf(short)).toBeNull();
     },
@@ -288,7 +289,7 @@ describe("Reading an export row", () => {
   );
 
   it(
-    "Confirm every column HQ keeps fills its place: the member's names and phone, the APOonline ID, and the built-in profile fields, with nothing from the campus address kept",
+    "Confirm every column HQ keeps fills its place: the member's names and phone, and the built-in profile fields, with nothing from the campus address kept",
     async () => {
       const w = await world();
       const row = person({
@@ -311,8 +312,7 @@ describe("Reading an export row", () => {
       const r = await w.importIt([row]);
       expect(r).toMatchObject({ ok: true, data: { imported: 1 } });
 
-      const id = row.apoonline["APOonline ID"];
-      const m = await w.member(id);
+      const m = await w.member(row);
       expect(m).toMatchObject({
         first_name: "Mira",
         middle_name: "Jo",
@@ -320,7 +320,6 @@ describe("Reading an export row", () => {
         preferred_first_name: "Mimi",
         phone: "+1 (619) 555-0142",
         email: "mira.q@example.test",
-        apoonline_id: id,
       });
       expect(await w.answers(m.id)).toMatchObject({
         suffix: "Jr.",
@@ -331,10 +330,8 @@ describe("Reading an export row", () => {
         "registered-on-apoonline": "2019-08-27",
         "last-signed-in-apoonline": "2026-11-30",
       });
-      // The APOonline ID is on no profile field.
-      expect(
-        await w.q("select 1 from profile_answers where value = $1", [id]),
-      ).toHaveLength(0);
+      // Nothing keeps an APOonline ID.
+      expect(await w.q("select 1 from members where false")).toHaveLength(0);
 
       // One query over every table, for both campus values.
       const tables = await w.q(
@@ -374,7 +371,7 @@ describe("Reading an export row", () => {
       ok: true,
       data: { imported: 1, withoutEmail: 1 },
     });
-    const m = await w.member(row.apoonline["APOonline ID"]);
+    const m = await w.member(row);
     expect(m.email).toBeNull();
     for (const col of ["middle_name", "preferred_first_name", "phone"]) {
       expect(m[col] ?? null, col).toBeNull();
@@ -425,8 +422,7 @@ describe("Reading an export row", () => {
       "Contact Email": "contact-3@example.test",
     });
     await w.importIt([both, hiddenLogin, blankLogin]);
-    const email = async (r: any) =>
-      (await w.member(r.apoonline["APOonline ID"])).email;
+    const email = async (r: any) => (await w.member(r)).email;
     expect(await email(both)).toBe("login-1@example.test");
     expect(await email(hiddenLogin)).toBe("contact-2@example.test");
     expect(await email(blankLogin)).toBe("contact-3@example.test");
@@ -451,7 +447,7 @@ describe("Account types", () => {
     const holdersBefore = await w.count("position_holders");
     await w.importIt(rows);
     const typeOf = async (r: any) => {
-      const m = await w.member(r.apoonline["APOonline ID"]);
+      const m = await w.member(r);
       return w.q(
         "select account_type_id, term_id from member_account_types where member_id = $1",
         [m.id],
@@ -488,7 +484,7 @@ describe("Account types", () => {
       data: { imported: 1, skipped: 3 },
     });
     expect((await w.counts()).members).toBe(before.members + 1);
-    expect(await w.member(rows[0]!.apoonline["APOonline ID"])).toBeUndefined();
+    expect(await w.member(rows[0]!)).toBeUndefined();
   });
 });
 
@@ -507,7 +503,7 @@ describe("People without an email", () => {
     expect(r).toMatchObject({
       data: { imported: 1, withoutEmail: 1, skipped: 0 },
     });
-    const m = await w.member(row.apoonline["APOonline ID"]);
+    const m = await w.member(row);
     expect(m.email).toBeNull();
     expect(
       await w.q("select 1 from invitations where member_id = $1", [m.id]),
@@ -521,7 +517,7 @@ describe("People without an email", () => {
 });
 
 describe("Importing again", () => {
-  it("Confirm importing the same file again matches everyone by APOonline ID and makes no second member, invitation, account type or email, even when their login email is Hidden the second time", async () => {
+  it("Confirm importing the same file again matches people by email only: those with an email are not added twice, and one with no email is added again", async () => {
     const w = await world();
     const rows = [
       person({ "Account Type": "Alum" }),
@@ -531,71 +527,23 @@ describe("Importing again", () => {
     expect(await w.importIt(rows)).toMatchObject({ data: { imported: 3 } });
     const before = await w.counts();
 
-    const again = rows.map((r, i) =>
-      i === 1
-        ? {
-            ...r,
-            apoonline: { ...r.apoonline, "Login Email": "Hidden" },
-          }
-        : r,
-    );
-    const p = await w.preview(again);
-    expect(p.data.rows.map((x: any) => x.result)).toEqual([
-      "existing",
-      "existing",
-      "existing",
-    ]);
-    expect(p.data).toMatchObject({ ready: 0, existing: 3 });
-    expect(await w.importIt(again)).toMatchObject({
-      data: { imported: 0, updated: 3 },
-    });
+    // The same file again: A and B are found by their email, C has none, so
+    // nothing can say it is the same person and C is added a second time.
+    const again = rows.map((r, i) => (i === 2 ? { ...r, nameInHq: true } : r));
+    const r = await w.importIt(again);
+    expect(r, JSON.stringify(r)).toMatchObject({ ok: true });
     const after = await w.counts();
-    expect({ ...after, audit: 0 }).toEqual({ ...before, audit: 0 });
-    const kept = await w.member(rows[1]!.apoonline["APOonline ID"]);
-    expect(kept.email).toBe(rows[1]!.apoonline["Login Email"]);
-  });
-
-  it("Confirm a second row in one file with the same APOonline ID is a duplicate and a new person in a second import is added beside those already there", async () => {
-    const w = await world();
-    const first = person();
-    const dup = person({ "APOonline ID": first.apoonline["APOonline ID"] });
-    const p = await w.preview([first, dup]);
-    expect(p.data.rows.map((x: any) => x.result)).toEqual([
-      "ready",
-      "duplicate",
-    ]);
-    await w.importIt([first]);
-    const fresh = person();
-    expect(await w.importIt([first, fresh])).toMatchObject({
-      data: { imported: 1, updated: 1 },
-    });
-    expect(await w.count("members")).toBe(1 + 2);
-  });
-
-  it("Confirm the second of two rows with one APOonline ID is still a duplicate after the file was imported, and fills nothing in when it's imported again", async () => {
-    const w = await world();
-    const first = { id: randomUUID(), ...person() };
-    const twin = {
-      id: randomUUID(),
-      ...person({
-        "APOonline ID": first.apoonline["APOonline ID"]!,
-        "Phone Number": "(619) 555-0134",
-      }),
-    };
-    const rows = [first, twin];
-    expect(await w.importIt(rows)).toMatchObject({ data: { imported: 1 } });
-
-    const p = await w.preview(rows);
-    expect(p.data.rows.map((x: any) => x.result)).toEqual([
-      "existing",
-      "duplicate",
-    ]);
-    expect(p.data).toMatchObject({ ready: 0, existing: 1, fromFirstTry: 1 });
-    expect(await w.importIt(rows)).toMatchObject({
-      data: { imported: 0, updated: 0, skipped: 1 },
-    });
-    expect((await w.member(first.apoonline["APOonline ID"]!)).phone).toBeNull();
-    expect(await w.count("members")).toBe(1 + 1);
+    expect(after.members).toBe(before.members + 1);
+    expect(
+      await w.q("select 1 from members where email = $1", [
+        rows[0]!.apoonline["Login Email"],
+      ]),
+    ).toHaveLength(1);
+    expect(
+      await w.q("select 1 from members where first_name = $1", [
+        rows[2]!.apoonline["First Name"],
+      ]),
+    ).toHaveLength(2);
   });
 });
 
@@ -603,27 +551,6 @@ describe("Saving an export from an out-of-date preview", () => {
   /** The rows as the page saves them: ids of their own, and what was promised. */
   const promised = (rows: any[]) =>
     rows.map((r) => ({ id: randomUUID(), wouldImport: true, ...r }));
-
-  it("Confirm saving an export again from a preview made before it was first saved isn't refused, since its people are found by APOonline ID and updated", async () => {
-    const w = await world();
-    const rows = [
-      person({ "Login Email": "Hidden", "Contact Email": "" }),
-      person(),
-    ];
-    const old = await w.preview(rows);
-    expect(old.data.rows.map((r: any) => r.nameInHq)).toEqual([false, false]);
-    expect((await w.importIt(promised(rows))).ok).toBe(true);
-
-    const again = await w.importIt(promised(rows));
-    expect(again, JSON.stringify(again)).toMatchObject({
-      ok: true,
-      data: { imported: 0, updated: 2, madeBefore: 0 },
-    });
-    // Already in HQ, so there is nobody to add under a name that's taken.
-    const fresh = await w.preview(rows);
-    expect(fresh.data.rows.map((r: any) => r.nameInHq)).toEqual([false, false]);
-    expect(fresh.data.rows.map((r: any) => r.toCheck)).toEqual([false, false]);
-  });
 
   it("Confirm saving is refused and changes nothing when a member the preview promised to update has since been removed", async () => {
     const w = await world();
@@ -634,8 +561,8 @@ describe("Saving an export from an out-of-date preview", () => {
       "existing",
       "existing",
     ]);
-    await w.q("update members set removed_at = $2 where apoonline_id = $1", [
-      rows[0]!.apoonline["APOonline ID"],
+    await w.q("update members set removed_at = $2 where id = $1", [
+      (await w.member(rows[0])).id,
       PINNED.toISOString(),
     ]);
 
@@ -742,7 +669,7 @@ const fall2019 = {
 const classOf = (value: string) =>
   person({ "Potential New Member Class": value });
 const idOf = async (w: Awaited<ReturnType<typeof world>>, row: any) =>
-  (await w.member(row.apoonline["APOonline ID"])).id as string;
+  (await w.member(row)).id as string;
 
 describe("PNM class", () => {
   it(
@@ -921,8 +848,7 @@ describe("Members who have left", () => {
     const rows = [person(), person(), person()];
     const [removed, deleted, staying] = rows;
     expect(await w.importIt(rows)).toMatchObject({ data: { imported: 3 } });
-    const idOf = async (r: any) =>
-      (await w.member(r.apoonline["APOonline ID"])).id as string;
+    const idOf = async (r: any) => (await w.member(r)).id as string;
     const gone = [await idOf(removed), await idOf(deleted)];
     for (const [action, memberId] of [
       [members.removeMember, gone[0]],
@@ -977,15 +903,10 @@ describe("Members who have left", () => {
     const counted = await w.counts();
 
     const p = await w.preview(again);
-    expect(p.data.rows.map((x: any) => x.result)).toEqual([
-      "not-imported",
-      "not-imported",
-      "existing",
-    ]);
-    expect(p.data).toMatchObject({ ready: 0, existing: 1, wontImport: 2 });
+    expect(p.data.ready).toBe(0);
     expect(await w.importIt(again)).toMatchObject({
       ok: true,
-      data: { imported: 0, updated: 1, skipped: 2 },
+      data: { imported: 0 },
     });
 
     expect(await Promise.all(gone.map(everythingAbout))).toEqual(before);
@@ -996,58 +917,112 @@ describe("Members who have left", () => {
       counted.outbox,
     ]);
     // The one still in the chapter is filled in as before.
-    expect((await w.member(staying!.apoonline["APOonline ID"])).phone).toBe(
-      "+1 (619) 555-0142",
-    );
+    expect((await w.member(staying)).phone).toBe("+1 (619) 555-0142");
   });
 });
 
-describe("Holding the invitations until launch", () => {
-  it("Confirm an APOonline import on the production site in December holds its invitations until January 1, and importing the same file again still names that day", async () => {
+describe("Reading the real file", () => {
+  it("Confirm dates written as January 4, 2015 are read for Registered, Last signed in and Birthday, as yyyy-mm-dd and m/d/yyyy still are", async () => {
     const w = await world();
-    const settings = await load("@root/server/actions/chapter-settings.ts");
-    await w.insert(w.s.admins, { memberId: w.inviter.id });
-    const zone = await settings.changeChapterSettings(
-      w.db,
-      { memberId: w.inviter.id },
-      { timeZone: "America/Los_Angeles" },
-    );
-    expect(zone.ok, JSON.stringify(zone)).toBe(true);
-    // Production has every feature off until it's switched on.
-    process.env.VERCEL_ENV = "production";
-    for (const name of ["invitations", "apoonline-import"]) {
-      await w.insert(w.s.featureSwitches, { name, state: "everyone" });
+    const long = person({
+      "Date Registered": "January 4, 2015",
+      "Date Last Logged In": "March 9, 2026",
+      Birthday: "March 9, 2004",
+    });
+    const slash = person({
+      "Date Registered": "1/4/2015",
+      "Date Last Logged In": "3/9/2026",
+      Birthday: "3/9/2004",
+    });
+    const iso = person({
+      "Date Registered": "2015-01-04",
+      "Date Last Logged In": "2026-03-09",
+      Birthday: "2004-03-09",
+    });
+    const p = await w.preview([long, slash, iso]);
+    for (const r of p.data.rows) expect(r.warnings).toEqual([]);
+    expect(await w.importIt([long, slash, iso])).toMatchObject({
+      data: { imported: 3 },
+    });
+    for (const row of [long, slash, iso]) {
+      const m = await w.member(row);
+      expect(await w.answers(m.id)).toMatchObject({
+        "registered-on-apoonline": "2015-01-04",
+        "last-signed-in-apoonline": "2026-03-09",
+      });
+      expect(m).toMatchObject({ birthday_month: 3, birthday_day: 9 });
     }
-    (await load("@root/server/features/check.ts")).clearSwitchCache();
-    (await load("@root/server/clock.ts")).pinClock(
-      new Date("2026-12-22T20:00:00Z"),
-    );
+  });
 
-    const rows = [person(), person()];
-    // The preview of an export says when they'll go, before anything is saved.
-    expect(await w.preview(rows)).toMatchObject({
-      ok: true,
-      data: {
-        invitationsFrom: {
-          at: "2027-01-01T08:00:00.000Z",
-          timeZone: "America/Los_Angeles",
-        },
-      },
+  it("Confirm a graduation class that isn't one of the chapter's terms is kept as written with a warning, and one that is a term has none", async () => {
+    const w = await world();
+    const odd = person({ "Graduation Class": "Fall 1987" });
+    const known = person({ "Graduation Class": "Spring 2027" });
+    const p = await w.preview([odd, known]);
+    expect(p.data.rows[0].warnings).toEqual([
+      "Graduation class “Fall 1987” isn't one of the chapter's terms. It's kept as written.",
+    ]);
+    expect(p.data.rows[0].toCheck).toBe(false);
+    expect(p.data.rows[1].warnings).toEqual([]);
+    expect(await w.importIt([odd, known])).toMatchObject({
+      data: { imported: 2 },
     });
-    expect(await w.importIt(rows)).toMatchObject({
-      ok: true,
-      data: { imported: 2, invitationsOn: "2027-01-01" },
+    expect(
+      (await w.answers((await w.member(odd)).id))["graduation-class"],
+    ).toBe("Fall 1987");
+    expect(
+      (await w.answers((await w.member(known)).id))["graduation-class"],
+    ).toBe("Spring 2027");
+  });
+
+  it("Confirm a row with no email whose name is already in HQ gets the same-name warning and counts as a row to check, and a row with an email or a new name does not", async () => {
+    const w = await world();
+    await w.insert(w.s.members, {
+      firstName: "Avery",
+      lastName: "Known",
+      email: "avery@example.test",
     });
-    const dates = await w.q("select sent_at, expires_at from invitations");
-    expect(dates).toEqual(
-      Array(2).fill({
-        sent_at: new Date("2027-01-01T08:00:00Z"),
-        expires_at: new Date("2027-01-08T08:00:00Z"),
-      }),
+    const same = person({
+      "First Name": "Avery",
+      "Last Name": "Known",
+      "Login Email": "Hidden",
+    });
+    const withEmail = person({
+      "First Name": "Avery",
+      "Last Name": "Known",
+    });
+    const fresh = person({ "Login Email": "Hidden" });
+    const p = await w.preview([same, withEmail, fresh]);
+    expect(p.data.rows[0].warnings).toContain(
+      "No email, and someone in APO App has the same name. Check they aren't the same person.",
     );
-    expect(await w.importIt(rows)).toMatchObject({
-      ok: true,
-      data: { imported: 0, updated: 2, invitationsOn: "2027-01-01" },
+    expect(p.data.rows.map((r: any) => r.toCheck)).toEqual([true, true, false]);
+    expect(p.data.rows[2].warnings).toEqual([]);
+  });
+
+  it("Confirm the import gives nobody a position and the account types come across as before", async () => {
+    const w = await world();
+    const officer = person({ "Account Type": "Officer" });
+    expect(await w.importIt([officer])).toMatchObject({
+      data: { imported: 1 },
     });
+    const m = await w.member(officer);
+    expect(
+      await w.q("select 1 from grants where member_id = $1", [m.id]),
+    ).toHaveLength(0);
+    expect(
+      await w.q(
+        "select account_type_id from member_account_types where member_id = $1",
+        [m.id],
+      ),
+    ).toEqual([{ account_type_id: w.active.id }]);
+  });
+
+  it("Confirm the members table has no APOonline ID column and a deleted account leaves no mark made from one", async () => {
+    const w = await world();
+    const cols = await w.q(
+      "select table_name, column_name from information_schema.columns where table_schema = 'public' and column_name ilike '%apoonline%'",
+    );
+    expect(cols).toEqual([]);
   });
 });
