@@ -175,6 +175,16 @@ describe("which browser specs can notice a change", () => {
     expect(runs("scripts/check-address.ts")).toEqual(["project-setup"]);
   });
 
+  it("runs project-setup with a changed spec, since it checks every spec's size marks", () => {
+    expect(runs("tests/acceptance/files.spec.ts")).toEqual([
+      "files",
+      "project-setup",
+    ]);
+    expect(runs("tests/acceptance/project-setup.spec.ts")).toEqual([
+      "project-setup",
+    ]);
+  });
+
   it("runs a job's own specs, though any page can have HQ do it once QStash is down", () => {
     expect(runs("server/jobs/work/send.ts")).toEqual(["sending"]);
     expect(runs("server/jobs/work/gone.ts")).toEqual(["sending"]);
