@@ -164,7 +164,6 @@ export function PhotoField({
         problem={problem}
         saving={saving}
         onSave={save}
-        onChooseAnother={() => input.current?.click()}
         onClose={() => setOpen(false)}
       />
       <Dialog open={confirmRemove} onOpenChange={setConfirmRemove}>
