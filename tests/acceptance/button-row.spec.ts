@@ -305,10 +305,9 @@ test("Confirm when the labels don't fit on one line, at 320 pixels wide with a d
     expect(b.x, `${name} starts inside the sheet`).toBeGreaterThanOrEqual(
       d.x - 1,
     );
-    expect(
-      b.x + b.width,
-      `${name} ends inside the sheet`,
-    ).toBeLessThanOrEqual(d.x + d.width + 1);
+    expect(b.x + b.width, `${name} ends inside the sheet`).toBeLessThanOrEqual(
+      d.x + d.width + 1,
+    );
   }
   const overflow = await dialog.evaluate((el) => ({
     scroll: el.scrollWidth,
