@@ -69,6 +69,7 @@ import {
 import { memberStanding, type MemberStanding } from "@/server/event-standing";
 import { createErrorClient } from "@/server/errors";
 import { canLinkMinutes, getEventMinutes } from "@/server/event-minutes";
+import { withParticipants } from "@/server/event-participants";
 import { isOn } from "@/server/features/check";
 import { requireFeature } from "@/server/features/page";
 import { clashWith } from "@/server/free-time";
@@ -461,6 +462,9 @@ export default async function EventPage({
   const linkable =
     minutes !== "failed" && minutes && !minutes.shown ? minutes.linking : null;
   const hasMenu = editable || addsGuests;
+  // With people on it, only cancelling is offered; deleting comes after.
+  const deletable =
+    event.cancelled !== null || !(await withParticipants(db, [event.id])).has(event.id);
 
   const reopen = closer && closing !== "open" && (
     <ReopenEvent
@@ -514,6 +518,7 @@ export default async function EventPage({
             inSeries: event.seriesId !== null,
             cancelled: event.cancelled !== null,
             cancellable: cancelAfterStart || now() < event.starts,
+            deletable,
           }}
           guests={
             addsGuests

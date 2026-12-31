@@ -576,6 +576,8 @@ type FormProps = {
     title: string;
     cancelled: boolean;
     cancellable: boolean;
+    /** No participants, or it's cancelled. */
+    deletable: boolean;
     /** Set while it's only suggested; `mine` when this member suggested it. */
     suggestion: { state: "waiting" | "declined"; mine: boolean } | null;
   };
@@ -2564,6 +2566,7 @@ function FormBody({
                   inSeries: series !== null,
                   cancelled: saved.cancelled,
                   cancellable: saved.cancellable,
+                  deletable: saved.deletable,
                   suggested: saved.suggestion !== null,
                 }}
               />

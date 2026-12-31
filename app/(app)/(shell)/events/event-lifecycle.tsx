@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Bell,
   Award,
   CalendarOff,
   CalendarX,
@@ -26,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Field, fieldClass } from "@/components/ui/field";
+import { Flash } from "@/components/ui/flash";
 import { RadioGroup } from "@/components/ui/radio-group";
 import { TYPE } from "@/components/ui/type";
 import { cancelledBeforeWords } from "@/lib/cancelled-before";
@@ -46,8 +46,12 @@ type CancelInfo = {
   people: { id: string; name: string; initials: string }[];
   /** Which credit goes, when an event that has started gave some. */
   creditTaken: string | null;
+  /** How many of the dates it reaches have participants. */
+  datesWithParticipants: number;
 };
 type DeleteInfo = {
+  /** Why these dates can't be deleted; null when they can. */
+  refusal: string | null;
   events: number;
   members: number;
   files: number;
@@ -66,6 +70,8 @@ export type LifecycleEvent = {
   cancelled: boolean;
   /** It hasn't started, or the chapter lets an event be cancelled once it has. */
   cancellable: boolean;
+  /** No participants, or it's cancelled: with participants, only cancelling is offered. */
+  deletable: boolean;
   /** Only suggested, so nobody has signed up and nobody was told. */
   suggested?: boolean;
 };
@@ -91,6 +97,8 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
   const [deleteInfo, setDeleteInfo] = useState<DeleteInfo | null>(null);
   const [message, setMessage] = useState("");
   const [working, setWorking] = useState(false);
+  // Someone signed up after the delete dialog opened.
+  const [signedUpMeanwhile, setSignedUpMeanwhile] = useState(false);
   // Only the latest question's answer is shown when the scope changes fast.
   const latest = useRef(0);
 
@@ -120,6 +128,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
     if (await read(which, chosen)) {
       setScope(chosen);
       setMessage("");
+      setSignedUpMeanwhile(false);
       setMode(which);
     }
     setBusy(null);
@@ -130,8 +139,11 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
     if (mode) await read(mode, chosen);
   }
 
+  const reasonNeeded = (cancelInfo?.datesWithParticipants ?? 0) > 0;
+  const reasonMissing = reasonNeeded && message.trim() === "";
+
   async function confirmCancel() {
-    if (working) return;
+    if (working || reasonMissing) return;
     setWorking(true);
     try {
       const result = await within15s(
@@ -144,6 +156,11 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
       if (!result.ok) {
         if (result.error === "forbidden") {
           toast.error("You can't change this event.");
+        } else if (
+          result.error === "invalid-input" &&
+          result.fieldErrors.message?.[0]
+        ) {
+          toast.error(result.fieldErrors.message[0]);
         } else {
           toast.error("Couldn't cancel the event. Try again.");
         }
@@ -177,8 +194,15 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
     try {
       const result = await within15s(remove({ id: event.id, applyTo: scope }));
       if (!result.ok) {
+        const why =
+          result.error === "invalid-input" ? result.fieldErrors[""]?.[0] : null;
         if (result.error === "forbidden") {
           toast.error("You can't change this event.");
+        } else if (why && !event.inSeries) {
+          // The dialog said it could go; someone signed up since.
+          setSignedUpMeanwhile(true);
+        } else if (why) {
+          toast.error(why, { duration: Infinity });
         } else {
           toast.error("Couldn't delete the event. Try again.");
         }
@@ -186,7 +210,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
         return;
       }
       toast.success(
-        (deleteInfo?.members ?? 0) > 0
+        !event.cancelled && (deleteInfo?.members ?? 0) > 0
           ? "Deleted. Everyone signed up was notified."
           : "Deleted.",
       );
@@ -244,7 +268,17 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
               <DialogClose asChild>
                 <Button disabled={working}>Keep event</Button>
               </DialogClose>
-              <Button variant="danger" busy={working} onClick={confirmCancel}>
+              <Button
+                variant="danger"
+                busy={working}
+                onClick={confirmCancel}
+                aria-disabled={reasonMissing || undefined}
+                aria-describedby={reasonMissing ? "cancel-reason-needed" : undefined}
+                className={cn(
+                  reasonMissing &&
+                    "cursor-not-allowed opacity-50 hover:bg-button-danger",
+                )}
+              >
                 {working ? "Cancelling…" : "Cancel event"}
               </Button>
             </>
@@ -252,15 +286,28 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
         >
           <Field
             id="cancel-message"
-            label="Message"
-            optional
-            hint="Added to the email."
+            label={
+              <>
+                Reason{" "}
+                <span className={cn("font-normal text-fg-muted", TYPE.small)}>
+                  {reasonNeeded ? "Required" : "Optional"}
+                </span>
+              </>
+            }
+            hint={
+              !reasonNeeded
+                ? "Shown on the event page."
+                : cancelInfo.events > 1
+                  ? `Required because ${cancelInfo.datesWithParticipants} of these dates ${cancelInfo.datesWithParticipants === 1 ? "has" : "have"} participants.`
+                  : "Everyone signed up reads this in the email, and it's shown on the event page."
+            }
           >
             {(props) => (
               <textarea
                 {...props}
                 value={message}
                 maxLength={1000}
+                placeholder="For example, the venue is closed."
                 onChange={(e) => setMessage(e.target.value)}
                 className={cn(
                   fieldClass(),
@@ -271,47 +318,89 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
           </Field>
           <PeopleTold people={cancelInfo.people} />
           {choices}
+          {reasonMissing && (
+            <p
+              id="cancel-reason-needed"
+              className={cn("mt-2 text-fg-muted", TYPE.small)}
+            >
+              Write why it&apos;s cancelled to turn on Cancel event.
+            </p>
+          )}
         </DialogContent>
       )}
       {mode === "delete" && deleteInfo && (
         <DialogContent
           title="Delete this event?"
           description={
-            event.suggested
-              ? "This can't be undone. Nobody else was told about it."
-              : "This can't be undone. The app deletes its sign-up list, files and check-ins. Members signed up get a notification."
+            signedUpMeanwhile
+              ? undefined
+              : event.suggested
+                ? "This can't be undone. Nobody else was told about it."
+                : event.cancelled
+                  ? "This can't be undone. The app deletes its sign-up list, files and check-ins. Nobody is told again, because they were told when it was cancelled."
+                  : deleteInfo.members === 0 && deleteInfo.files === 0
+                    ? "This can't be undone. The app deletes its files."
+                    : "This can't be undone. The app deletes its sign-up list, files and check-ins. Members signed up get a notification."
           }
           footer={
-            <>
-              <DialogClose asChild>
-                <Button disabled={working}>Cancel</Button>
-              </DialogClose>
-              <Button variant="danger" busy={working} onClick={confirmDelete}>
-                {working ? "Deleting…" : "Delete event"}
-              </Button>
-            </>
+            signedUpMeanwhile ? (
+              <>
+                <DialogClose asChild>
+                  <Button>Close</Button>
+                </DialogClose>
+                <Button
+                  onClick={() => {
+                    setMode(null);
+                    void ask("cancel", scope);
+                  }}
+                >
+                  Cancel event…
+                </Button>
+              </>
+            ) : (
+              <>
+                <DialogClose asChild>
+                  <Button disabled={working}>Cancel</Button>
+                </DialogClose>
+                <Button
+                  variant="danger"
+                  busy={working}
+                  disabled={deleteInfo.refusal !== null}
+                  aria-describedby={
+                    deleteInfo.refusal ? "delete-refused" : undefined
+                  }
+                  onClick={confirmDelete}
+                >
+                  {working ? "Deleting…" : "Delete event"}
+                </Button>
+              </>
+            )
           }
         >
-          {!event.suggested && <DeleteChanges info={deleteInfo} />}
-          {!event.cancelled && event.cancellable && (
-            <div className="mt-4">
-              <p className={cn("text-fg-muted", TYPE.small)}>
-                To keep it in the app and email everyone signed up, cancel it
-                instead.
-              </p>
-              <button
-                type="button"
-                className="mt-1 text-link underline"
-                onClick={() => {
-                  setMode(null);
-                  void ask("cancel", scope);
-                }}
-              >
-                Cancel it instead
-              </button>
-            </div>
+          {signedUpMeanwhile ? (
+            <Flash variant="danger">
+              <span className="block">
+                Someone signed up while this was open, so it can&apos;t be
+                deleted.
+              </span>
+              <span className="block">
+                Cancel it instead, so they&apos;re told why.
+              </span>
+            </Flash>
+          ) : (
+            <>
+              {!event.suggested && <DeleteChanges info={deleteInfo} />}
+              {choices}
+              {deleteInfo.refusal && (
+                <p
+                  id="delete-refused"
+                  className={cn("mt-4 text-danger-fg", TYPE.small)}
+                >
+                  {deleteInfo.refusal}
+                </p>
+              )}
+            </>
           )}
-          {choices}
         </DialogContent>
       )}
     </Dialog>
@@ -375,11 +464,6 @@ function DeleteChanges({ info }: { info: DeleteInfo }) {
           {
             icon: <Users aria-hidden />,
             text: `${plural(info.members, "member", "members")} ${info.members === 1 ? "loses" : "lose"} their spot`,
-          },
-          {
-            icon: <Bell aria-hidden />,
-            text: `${plural(info.members, "member gets", "members get")} a notification in the app`,
-            under: "And by email or push, if they turned it on.",
           },
         ]
       : []),
@@ -517,7 +601,7 @@ export function MoreActions({
               Cancel event…
             </DropdownMenuItem>
           )}
-          {editable && (
+          {editable && event.deletable && (
             <DropdownMenuItem
               className="text-danger-fg [&_svg]:text-danger-fg"
               onSelect={() => void ask("delete")}
@@ -563,14 +647,16 @@ export function LifecycleButtons({ event }: { event: LifecycleEvent }) {
           Cancel event…
         </Button>
       )}
-      <Button
-        variant="danger-outline"
-        busy={busy === "delete"}
-        onClick={() => void ask("delete")}
-      >
-        <Trash2 aria-hidden />
-        Delete event…
-      </Button>
+      {event.deletable && (
+        <Button
+          variant="danger-outline"
+          busy={busy === "delete"}
+          onClick={() => void ask("delete")}
+        >
+          <Trash2 aria-hidden />
+          Delete event…
+        </Button>
+      )}
       {dialog}
     </>
   );
