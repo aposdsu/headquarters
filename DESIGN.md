@@ -6863,10 +6863,13 @@ What each notification says, wherever it arrives. Every kind is in the table und
 
 ### Button row (every set of buttons that ends a task)
 - **One layout everywhere** (Kingsley, 2026-12-31): the sticky action bar, a sheet or dialog footer, a confirmation and a question all lay out their buttons like this. It is the only place the rule is written; every other place points here.
-- **Phones, a main button and one other** (Cancel, Close, Back, Clear all, Preview): side by side, 8px apart, 44px tall. The other button is on the left at its natural width; the main button (green, or the danger button of a confirmation) is on the right and fills the remaining width. Text stays on one line. There is no test of how long the labels are.
+- **Width follows likelihood** (Kingsley, 2026-12-31): a button's width follows how likely it is to be pressed. A choice pressed most of the time takes most of the width; two equally likely choices get equal widths. Two weights, named exactly:
+  - **`main`:** the main button fills the remaining width and the other button sits at its natural width. This is the save bar and every Save/Cancel, confirm/Cancel and "Save photo"/Cancel, including destructive confirmations ("Delete event"/Cancel).
+  - **`equal`:** both buttons share the row in equal widths, 8px apart, for choices that are about equally likely. These pairs are `equal`: the discard question's "Keep editing" and "Discard", and any question whose two answers are peers (Yes/No style). Everything else is `main`.
+- **Phones, a main button and one other** (Cancel, Close, Back, Clear all, Preview): side by side, 8px apart, 44px tall. In `main` the main button (green, or the danger button of a confirmation) is first, on the left, and fills the remaining width; the other button follows on the right at its natural width, as the save bar ships (primary `flex-1`, then Cancel). In `equal` the two buttons are the same width, the one more likely to be wanted first. Text stays on one line. There is no test of how long the labels are.
 - **Phones, three or more buttons** (if a place ever has them): stacked full width, 8px apart, 44px tall, the main one on top.
-- **Tablet and desktop:** every button at its natural width, right-aligned, Cancel (the other button) first and the main action last; 40px tall on tablets, and on desktop the height Layout › Control heights gives.
-- **An invisible button** as the other one (the filter panel's "Clear all", the save bar's "Cancel") keeps this layout: natural width, with the green button filling the rest.
+- **Tablet and desktop:** every button at its natural width (both weights), right-aligned, Cancel (the other button) first and the main action last; 40px tall on tablets, and on desktop the height Layout › Control heights gives.
+- **An invisible button** as the other one (the filter panel's "Clear all", the save bar's "Cancel") is the `main` weight: natural width, with the green button filling the rest on phones.
 - **In a sheet on phones,** the row is the last thing in the sheet's scrolling content (Dialog and sheet › Body and footer), not pinned over it. In the sticky action bar it is the bar's content.
 
 ### Sticky action bar (phone and tablet; on desktop, Feature switches only)
