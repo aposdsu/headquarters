@@ -40,7 +40,18 @@ export async function GroupDetails({
     can(access, "assign-roles") && (await isOn(db, "roles-and-grants", access));
   const term = giving ? await termForToday(db) : null;
   const given = term
-    ? await rolesGivenTo(db, term.id, { kind: "group", id: group.id })
+    ? await rolesGivenTo(db, term.id, [
+        { kind: "group", id: group.id, from: "Group" },
+        ...(leader
+          ? [
+              {
+                kind: "position" as const,
+                id: leader.id,
+                from: "Whoever leads it",
+              },
+            ]
+          : []),
+      ])
     : null;
   const [chats, endsChat, { timeZone }] = await Promise.all([
     listChapterChats(db, access, { groupId: group.id }),

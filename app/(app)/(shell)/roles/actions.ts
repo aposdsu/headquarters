@@ -6,7 +6,9 @@ import { listGroups, pickerMembers } from "@/server/groups";
 import { can } from "@/server/permissions/check";
 import { PERMISSIONS } from "@/server/permissions/list";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
-import { audiences, listRoles } from "@/server/roles";
+import { eq } from "drizzle-orm";
+import { grants } from "@/server/db/schema";
+import { audiences, holderKey, listRoles } from "@/server/roles";
 import { listTerms, termForToday } from "@/server/terms";
 
 // What the Give a role dialog needs, read when it opens: it's on many pages,
@@ -103,4 +105,31 @@ export async function readGiveRoleOptions(): Promise<GiveRoleOptions | null> {
     ],
     reach,
   };
+}
+
+/** How many people a grant reaches, for the question before it's removed. Null when it isn't found or isn't theirs to see. */
+export async function readGrantCover(grantId: string): Promise<number | null> {
+  const access = await getRequestAccess();
+  if (!access || !can(access, "assign-roles")) return null;
+  const db = getDb();
+  const [grant] = await db
+    .select({
+      termId: grants.termId,
+      groupId: grants.groupId,
+      positionId: grants.positionId,
+      accountTypeId: grants.accountTypeId,
+      memberId: grants.memberId,
+    })
+    .from(grants)
+    .where(eq(grants.id, grantId));
+  if (!grant) return null;
+  if (grant.memberId) return 1;
+  const holder = grant.groupId
+    ? { kind: "group" as const, id: grant.groupId }
+    : grant.positionId
+      ? { kind: "position" as const, id: grant.positionId }
+      : { kind: "account-type" as const, id: grant.accountTypeId! };
+  return (
+    (await audiences(db, grant.termId)).get(holderKey(holder))?.length ?? 0
+  );
 }

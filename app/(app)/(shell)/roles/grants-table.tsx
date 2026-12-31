@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { ByWidth } from "@/components/ui/by-width";
@@ -14,6 +14,7 @@ import { DESKTOP, useMedia } from "@/lib/use-media";
 import { cn, failedText, within15s } from "@/lib/utils";
 import type { GrantRow } from "@/server/roles";
 import { dropGrant } from "../permissions/actions";
+import { readGrantCover } from "./actions";
 import { grantLine, HolderAvatar, kindName } from "../permissions/parts";
 
 export type Grant = GrantRow & { covers: number };
@@ -192,6 +193,17 @@ export function RemoveGrant({
   grant: { id: string; covers: number | null } | null;
   onClose: () => void;
 }) {
+  const [read, setRead] = useState<{
+    id: string;
+    covers: number | null;
+  } | null>(null);
+  const id = grant?.id;
+  const known = grant?.covers ?? null;
+  useEffect(() => {
+    if (!id || known !== null) return;
+    void readGrantCover(id).then((covers) => setRead({ id, covers }));
+  }, [id, known]);
+  const covers = known ?? (read && read.id === id ? read.covers : null);
   const [saving, setSaving] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -225,7 +237,7 @@ export function RemoveGrant({
       {grant && (
         <DialogContent
           title="Remove this grant?"
-          description={whoLoses(grant.covers)}
+          description={whoLoses(covers)}
           footer={
             <>
               <DialogClose asChild>

@@ -120,6 +120,7 @@ export async function showProfile(memberId: string | null) {
   }
   // Roles given directly, for someone who can assign them, on someone else's profile.
   let rolesBox: ReactNode;
+  let roleMenu: { admin: boolean; lastAdmin: boolean } | undefined;
   if (
     other &&
     !profile.removed &&
@@ -132,12 +133,15 @@ export async function showProfile(memberId: string | null) {
       whoCanChangePermissions(db),
       term ? rolesGivenTo(db, term.id, { kind: "member", id: profile.id }) : [],
     ]);
+    const admin = (await listAdmins(db)).some((a) => a.memberId === profile.id);
+    const lastAdmin = who.size === 1 && who.has(profile.id);
+    roleMenu = { admin, lastAdmin };
     rolesBox = (
       <MemberRoles
         member={{ id: profile.id, name: profile.name }}
         roles={held}
-        admin={(await listAdmins(db)).some((a) => a.memberId === profile.id)}
-        lastAdmin={who.size === 1 && who.has(profile.id)}
+        admin={admin}
+        lastAdmin={lastAdmin}
       />
     );
   }
@@ -150,6 +154,7 @@ export async function showProfile(memberId: string | null) {
     <MemberProfile
       permissionsHref={permissionsHref}
       roles={rolesBox}
+      roleMenu={roleMenu}
       canMessage={
         other && !profile.removed && (await isOn(db, "messages", access))
       }

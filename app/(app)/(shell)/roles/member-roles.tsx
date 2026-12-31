@@ -11,20 +11,18 @@ import type { HeldRole } from "@/server/roles-held";
 import { dropAdmin, makeAdmin } from "../permissions/actions";
 import { RolesBox } from "./roles-box";
 
-/** A member's Roles box: what's given to them directly, and making them an admin or taking it away. */
-export function MemberRoles({
+type Ask = "make" | "remove";
+
+/** "Make … an admin?" and "Remove … as an admin?", for the Roles box and the member's menu. */
+export function AdminDialog({
   member,
-  roles,
-  admin,
-  lastAdmin,
+  asking,
+  onClose,
 }: {
   member: { id: string; name: string };
-  roles: HeldRole[];
-  admin: boolean;
-  /** They're the only person who can change permissions, so the role can't go. */
-  lastAdmin: boolean;
+  asking: Ask | null;
+  onClose: () => void;
 }) {
-  const [asking, setAsking] = useState<"make" | "remove" | null>(null);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
 
@@ -36,7 +34,7 @@ export function MemberRoles({
       const result = await within15s(change({ memberId: member.id }));
       if (result.ok) {
         if (asking === "make") toast.success(`${member.name} is now an admin.`);
-        setAsking(null);
+        onClose();
       } else if (refusalOf(result)) setRefused(refusalOf(result));
       else
         setRefused(
@@ -51,28 +49,73 @@ export function MemberRoles({
   }
 
   return (
+    <Dialog
+      open={asking !== null}
+      onOpenChange={(o) => !o && !busy && onClose()}
+    >
+      {asking && (
+        <DialogContent
+          title={
+            asking === "make"
+              ? `Make ${member.name} an admin?`
+              : `Remove ${member.name} as an admin?`
+          }
+          description={
+            asking === "make"
+              ? "Admins can change every permission in the chapter until the role is removed. The role doesn't end with the term."
+              : "They lose admin permissions now. Other grants stay."
+          }
+          footer={
+            <>
+              <DialogClose asChild>
+                <Button disabled={busy}>Cancel</Button>
+              </DialogClose>
+              <Button
+                variant={asking === "make" ? "primary" : "danger"}
+                busy={busy}
+                onClick={() => void confirm()}
+              >
+                {asking === "make" ? "Make admin" : "Remove admin"}
+              </Button>
+            </>
+          }
+        >
+          {refused && <RefusalFlash>{refused}</RefusalFlash>}
+        </DialogContent>
+      )}
+    </Dialog>
+  );
+}
+
+/** A member's Roles box: what's given to them directly, and making them an admin or taking it away. */
+export function MemberRoles({
+  member,
+  roles,
+  admin,
+  lastAdmin,
+}: {
+  member: { id: string; name: string };
+  roles: HeldRole[];
+  admin: boolean;
+  /** They're the only person who can change permissions, so the role can't go. */
+  lastAdmin: boolean;
+}) {
+  const [asking, setAsking] = useState<Ask | null>(null);
+  return (
     <>
       <RolesBox
         recipient={{ kind: "member", id: member.id, name: member.name }}
         roles={roles}
         admin={admin}
         removeAdmin={
-          admin && !lastAdmin
-            ? () => {
-                setRefused(null);
-                setAsking("remove");
-              }
-            : undefined
+          admin && !lastAdmin ? () => setAsking("remove") : undefined
         }
         more={
           !admin && (
             <li>
               <button
                 type="button"
-                onClick={() => {
-                  setRefused(null);
-                  setAsking("make");
-                }}
+                onClick={() => setAsking("make")}
                 className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-link focus-inside hover:bg-control-hover"
               >
                 <Shield aria-hidden className="size-4" />
@@ -82,41 +125,11 @@ export function MemberRoles({
           )
         }
       />
-      <Dialog
-        open={asking !== null}
-        onOpenChange={(o) => !o && !busy && setAsking(null)}
-      >
-        {asking && (
-          <DialogContent
-            title={
-              asking === "make"
-                ? `Make ${member.name} an admin?`
-                : `Remove ${member.name} as an admin?`
-            }
-            description={
-              asking === "make"
-                ? "Admins can change every permission in the chapter until the role is removed. The role doesn't end with the term."
-                : "They lose admin permissions now. Other grants stay."
-            }
-            footer={
-              <>
-                <DialogClose asChild>
-                  <Button disabled={busy}>Cancel</Button>
-                </DialogClose>
-                <Button
-                  variant={asking === "make" ? "primary" : "danger"}
-                  busy={busy}
-                  onClick={() => void confirm()}
-                >
-                  {asking === "make" ? "Make admin" : "Remove admin"}
-                </Button>
-              </>
-            }
-          >
-            {refused && <RefusalFlash>{refused}</RefusalFlash>}
-          </DialogContent>
-        )}
-      </Dialog>
+      <AdminDialog
+        member={member}
+        asking={asking}
+        onClose={() => setAsking(null)}
+      />
     </>
   );
 }

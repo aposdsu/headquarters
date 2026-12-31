@@ -16,6 +16,8 @@ import { cn, failedText, within15s } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
 import { GiveRole } from "../roles/give-role";
 import { RemoveGrant } from "../roles/grants-table";
+import { GrantSheet } from "../roles/roles-box";
+import { DESKTOP, useMedia } from "@/lib/use-media";
 import { addOverride, removeOverride } from "./actions";
 import { DetailBox } from "./box";
 
@@ -62,7 +64,9 @@ export function Permissions({
   linkRoles: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const desktop = useMedia(DESKTOP, false);
   const [removingGrant, setRemovingGrant] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<Reaching | null>(null);
   const [permission, setPermission] = useState("");
   const [effect, setEffect] = useState<Effect>("add");
   const [error, setError] = useState<string>();
@@ -165,9 +169,18 @@ export function Permissions({
                 </span>
               </>
             );
+            const sheeted = canAssign && r.from === "Position" && !desktop;
             return (
               <li key={r.id} className="flex items-center">
-                {linkRoles ? (
+                {sheeted ? (
+                  <button
+                    type="button"
+                    onClick={() => setSheet(r)}
+                    className="flex min-h-12 flex-1 items-center gap-3 px-4 py-2 text-left focus-inside hover:bg-control-hover"
+                  >
+                    {words}
+                  </button>
+                ) : linkRoles ? (
                   <Link
                     href={`/permissions/roles/${r.roleId}`}
                     prefetch={false}
@@ -180,7 +193,7 @@ export function Permissions({
                     {words}
                   </div>
                 )}
-                {canAssign && r.from === "Position" && (
+                {canAssign && r.from === "Position" && desktop && (
                   <Button
                     variant="invisible"
                     size="icon"
@@ -239,6 +252,15 @@ export function Permissions({
           ))}
         </ul>
       </DetailBox>
+      <GrantSheet
+        grant={sheet}
+        recipient={positionName}
+        onClose={() => setSheet(null)}
+        onRemove={(g) => {
+          setSheet(null);
+          setRemovingGrant(g.id);
+        }}
+      />
       <RemoveGrant
         grant={removingGrant ? { id: removingGrant, covers: null } : null}
         onClose={() => setRemovingGrant(null)}

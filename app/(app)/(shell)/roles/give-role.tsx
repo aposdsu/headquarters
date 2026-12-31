@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useAddressCheck } from "@/components/address-check";
 import { PickOne } from "@/components/member-picker";
@@ -54,6 +54,31 @@ export function GiveRole({
   children: (open: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  return (
+    <>
+      {children(() => setOpen(true))}
+      <GiveRoleDialog
+        recipient={recipient}
+        roleId={roleId}
+        open={open}
+        onOpenChange={setOpen}
+      />
+    </>
+  );
+}
+
+/** The dialog alone, for a page that opens it from a menu. */
+export function GiveRoleDialog({
+  recipient,
+  roleId,
+  open,
+  onOpenChange: setOpen,
+}: {
+  recipient?: Recipient;
+  roleId?: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [options, setOptions] = useState<GiveRoleOptions | null>(null);
   const [role, setRole] = useState(roleId ?? "");
   const [holder, setHolder] = useState<string | null>(
@@ -67,18 +92,24 @@ export function GiveRole({
   const [busy, setBusy] = useState(false);
   const { withCheck, question } = useAddressCheck();
 
-  async function start() {
-    setRole(roleId ?? "");
-    setHolder(recipient ? `${recipient.kind}:${recipient.id}` : null);
-    setErrors({});
-    setRefused(undefined);
-    setOpen(true);
-    if (!options) {
-      const read = await readGiveRoleOptions();
-      setOptions(read);
-      if (read) setTermId(read.termId);
+  // A fresh start each time it opens, adjusted while rendering.
+  const [wasOpen, setWasOpen] = useState(false);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setRole(roleId ?? "");
+      setHolder(recipient ? `${recipient.kind}:${recipient.id}` : null);
+      setErrors({});
+      setRefused(undefined);
     }
   }
+  useEffect(() => {
+    if (!open || options) return;
+    void readGiveRoleOptions().then((read) => {
+      setOptions(read);
+      if (read) setTermId(read.termId);
+    });
+  }, [open, options]);
 
   const chosenRole = options?.roles.find((r) => r.id === role);
   const choice: GiveRoleChoice | undefined =
@@ -139,7 +170,6 @@ export function GiveRole({
 
   return (
     <>
-      {children(() => void start())}
       <Dialog open={open} onOpenChange={(next) => !busy && setOpen(next)}>
         <DialogContent
           title={title}
