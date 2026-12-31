@@ -195,6 +195,7 @@ test("Confirm leaving straight after typing keeps what was typed without waiting
       { intervals: [250], timeout: 10_000 },
     )
     .toEqual([title]);
+  await page.clock.resume();
 });
 
 test("Confirm a save that fails is retried by itself, says so, and what was typed stays", async ({
