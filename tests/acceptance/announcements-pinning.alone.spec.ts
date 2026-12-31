@@ -242,7 +242,12 @@ test("Confirm when 4 announcements a reader can see are pinned, only the 3 most 
   await clearPins();
   try {
     // Pinned most recently first: c, a, d; b is the oldest pin.
-    const minutesAgo: Record<string, number> = { [c]: 1, [a]: 2, [d]: 3, [b]: 4 };
+    const minutesAgo: Record<string, number> = {
+      [c]: 1,
+      [a]: 2,
+      [d]: 3,
+      [b]: 4,
+    };
     for (const [i, text] of [a, b, c, d].entries()) {
       await getDb().$client.query(
         "update announcements set pinned_at = now() - make_interval(mins => $1) where id = $2",
