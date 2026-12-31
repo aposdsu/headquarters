@@ -189,7 +189,9 @@ test("Confirm ordering without choosing a size asks for one and saves nothing", 
   await click(page.getByRole("link", { name: new RegExp(name) }));
   await click(page.getByRole("button", { name: /^Order/ }));
   await expect(page.getByText("Choose a size.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /placed$/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^Order \d+$/ })).toHaveCount(
+    0,
+  );
 });
 
 test("Confirm the Treasurer marks an order paid, the member is notified and sees it paid, and the Treasurer then marks it picked up", async ({
