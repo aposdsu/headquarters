@@ -125,6 +125,7 @@ function LinkRow({
   return (
     <li>
       <PanelLink
+        row={id}
         href={href}
         panelHref={openIn(id)}
         open={id === openId}
@@ -206,6 +207,7 @@ function WaitingToClose({
             >
               <td className={cell}>
                 <PanelLink
+                  row={e.id}
                   href={closePage(e.id)}
                   panelHref={openIn(e.id)}
                   open={e.id === openId}
@@ -320,6 +322,7 @@ export function ClosingQueue({
       </div>
       {panel && (
         <DetailsPanel
+          row={panel.id}
           title={panel.title}
           fullPage={panel.fullPage}
           position={box ? `${at + 1} of ${box.length}` : ""}

@@ -431,6 +431,7 @@ export function Ledger({
                       >
                         <button
                           type="button"
+                          data-panel-row={e.id}
                           onClick={(ev) => {
                             ev.stopPropagation();
                             openRow(e);
@@ -527,6 +528,7 @@ export function Ledger({
 
       {shown && wide && (
         <DetailsPanel
+          row={shown.id}
           title={shown.note}
           fullPage={null}
           position={`${v.offset + at + 1} of ${v.count}`}

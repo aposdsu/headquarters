@@ -84,12 +84,15 @@ export function ActionBar({
  * JavaScript it's the page.
  */
 export function PanelLink({
+  row,
   href,
   panelHref,
   className,
   children,
   open,
 }: {
+  /** The row's id, so focus can go back to it when the panel closes. */
+  row: string;
   /** The row's own page. */
   href: string;
   /** The list's address with this row open. */
@@ -114,6 +117,7 @@ export function PanelLink({
       prefetch={false}
       onClick={go}
       aria-current={open ? "true" : undefined}
+      data-panel-row={row}
       className={cn(className, open && "bg-control-hover")}
     >
       {children}
@@ -122,6 +126,7 @@ export function PanelLink({
 }
 
 export function DetailsPanel({
+  row,
   title,
   fullPage,
   position,
@@ -130,6 +135,8 @@ export function DetailsPanel({
   close,
   children,
 }: {
+  /** The open row's id: focus goes back to its `data-panel-row` on close. */
+  row: string;
   /** The row's page title, the panel's heading. */
   title: string;
   /** The row's own page; null when it has none, which offers its link. */
@@ -181,6 +188,16 @@ export function DetailsPanel({
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           panel.current?.focus();
+        }}
+        // Focus goes back to the row open last, the one Up and Down reached,
+        // even when it was opened by clicking a cell rather than a control.
+        onCloseAutoFocus={(e) => {
+          const opener = document.querySelector<HTMLElement>(
+            `[data-panel-row="${row}"]`,
+          );
+          if (!opener) return;
+          e.preventDefault();
+          opener.focus();
         }}
       >
         <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border-default px-2">
