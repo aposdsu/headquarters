@@ -148,6 +148,8 @@ export function NavGroups({
             className={cn(
               "px-2 pb-1 text-xs leading-4.5 font-semibold text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5",
               i > 0 && "pt-4",
+              // Lined up with the icons under it.
+              size === "sidebar" && "px-[min(0.5rem,8px)]",
             )}
           >
             {group.heading}
@@ -183,7 +185,10 @@ export function NavGroups({
 // One line of text sits in the middle of the item's height, and its icon stays
 // level with the first line when the name takes more.
 const HEIGHT = {
-  sidebar: "min-h-8 py-[calc((2rem-1lh)/2)]",
+  // The sidebar is narrow, so with larger text its gaps stay as they are and
+  // leave the room to the names.
+  sidebar:
+    "min-h-8 gap-[min(0.5rem,8px)] px-[min(0.5rem,8px)] py-[calc((2rem-1lh)/2)]",
   drawer: "min-h-10 py-[calc((2.5rem-1lh)/2)]",
   more: "min-h-11 py-[calc((2.75rem-1lh)/2)]",
 };
@@ -316,7 +321,7 @@ function NavLink({
       "text-fg-default focus-inside",
       iconsOnly
         ? "relative flex min-h-8 w-10 items-center justify-center rounded-md hover:bg-control-hover"
-        : // A name whose longest word doesn't fit beside the icon goes under it.
+        : // A word still too long to fit beside the icon goes under it.
           cn(navItem(size), "flex-wrap gap-y-0"),
       current && "bg-control-hover font-semibold",
     ),
