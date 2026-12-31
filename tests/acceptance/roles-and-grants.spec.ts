@@ -477,3 +477,131 @@ test("Confirm Permissions is in the Admin group of the menu for an admin, and a 
     ).toHaveCount(0);
   }
 });
+
+test("Confirm Grant a role says under the Role select what the chosen role allows, in small muted text with the permissions' labels, and nothing before a role is chosen", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  const name = `Allows ${tag()}`;
+  await makeRole(name, ["edit-all-calendars", "close-events"]);
+  try {
+    await page.goto("/permissions/grants/new");
+    const role = page.getByLabel("Role");
+    await expect(role).toBeVisible();
+    // Before a role is chosen, no permission is listed.
+    await expect(main(page).getByText("Edit all calendars")).toHaveCount(0);
+    await expect(main(page).getByText(/\band \d+ more\b/)).toHaveCount(0);
+
+    await role.selectOption({ label: name });
+    const allows = main(page).getByText("Edit all calendars, Close events", {
+      exact: true,
+    });
+    await expect(allows).toBeVisible();
+    // It sits under the select, in small muted text.
+    const select = (await role.boundingBox())!;
+    const line = (await allows.boundingBox())!;
+    expect(line.y).toBeGreaterThanOrEqual(select.y + select.height - 1);
+    const style = await allows.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { size: parseFloat(s.fontSize), color: s.color };
+    });
+    const field = await role.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { size: parseFloat(s.fontSize), color: s.color };
+    });
+    expect(style.size).toBeLessThan(field.size);
+    expect(style.color).not.toBe(field.color);
+    await shot(page, testInfo, "grant-role-allows");
+  } finally {
+    await dropRole(name);
+  }
+});
+
+test("Confirm Grant a role lists up to six permissions, and over six the first five then and N more as a link to the role's page", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  const t = tag();
+  const six = `Six ${t}`;
+  const seven = `Seven ${t}`;
+  // In the order the role's page lists them.
+  const permissions = [
+    ["invite-and-import-members", "Invite and import members"],
+    ["edit-member-details", "Edit member details"],
+    ["manage-the-roster", "Manage the roster"],
+    ["change-a-members-status", "Change a member's status"],
+    ["remove-members", "Remove members"],
+    ["delete-an-account", "Delete an account"],
+    ["force-a-password-reset", "Force a password reset"],
+  ] as const;
+  await makeRole(
+    six,
+    permissions.slice(0, 6).map(([key]) => key),
+  );
+  const sevenId = await makeRole(
+    seven,
+    permissions.map(([key]) => key),
+  );
+  try {
+    await page.goto("/permissions/grants/new");
+    const role = page.getByLabel("Role");
+
+    await role.selectOption({ label: six });
+    await expect(
+      main(page).getByText(
+        permissions
+          .slice(0, 6)
+          .map(([, label]) => label)
+          .join(", "),
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(main(page).getByText(/\band \d+ more\b/)).toHaveCount(0);
+
+    await role.selectOption({ label: seven });
+    const five = permissions
+      .slice(0, 5)
+      .map(([, label]) => label)
+      .join(", ");
+    await expect(main(page).getByText(five)).toBeVisible();
+    await expect(main(page).getByText("Delete an account")).toHaveCount(0);
+    await expect(main(page).getByText("Force a password reset")).toHaveCount(0);
+    const more = main(page).getByRole("link", {
+      name: "and 2 more",
+      exact: true,
+    });
+    await expect(more).toBeVisible();
+    await expect(more).toHaveAttribute("href", `/permissions/roles/${sevenId}`);
+    await click(more);
+    await expect(page).toHaveURL(new RegExp(`/permissions/roles/${sevenId}$`));
+    await expect(
+      page.getByRole("heading", { name: seven }).first(),
+    ).toBeVisible();
+  } finally {
+    await dropRole(six);
+    await dropRole(seven);
+  }
+});
+
+test("Confirm Grant a role shows nothing under the Role select for a role that allows nothing", async ({
+  context,
+  page,
+}) => {
+  await signIn(context, SEEDED.admin);
+  const name = `Nothing ${tag()}`;
+  await getDb().insert(roles).values({ name });
+  try {
+    await page.goto("/permissions/grants/new");
+    const role = page.getByLabel("Role");
+    await expect(role).toBeVisible();
+    const before = await main(page).innerText();
+    await role.selectOption({ label: name });
+    await expect(role).toHaveValue(/.+/);
+    await expect(main(page).getByText(/\band \d+ more\b/)).toHaveCount(0);
+    expect(await main(page).innerText()).toBe(before);
+  } finally {
+    await dropRole(name);
+  }
+});

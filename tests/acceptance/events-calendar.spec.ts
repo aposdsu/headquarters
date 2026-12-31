@@ -96,6 +96,8 @@ import {
   visit,
 } from "./announcements-banners-helpers";
 import { execMemberId } from "./events-helpers";
+import { removeCalendar, seedCalendar } from "./calendar-sharing-helpers";
+import { expectShown } from "./tooltip-helpers";
 
 // A save can get past page.route while the service worker has the page, so
 // the worker is blocked for the tests here that intercept saves.
@@ -5051,3 +5053,111 @@ for (const { device, width, height } of [
     }
   });
 }
+
+// ---- a calendar only some members can see, in the Filter panel -------------------
+
+test.describe("Calendars only some members can see, in the Filter panel", () => {
+  /** A member who can see a calendar made for some people, beside one made for everyone. */
+  async function memberWithBothKinds(browser: Browser) {
+    const { member, context, page } = await asNewMember(browser, "Locked");
+    const some = await seedCalendar({ only: [member.id] });
+    const everyone = await seedCalendar();
+    return { context, page, some, everyone };
+  }
+
+  /** The small icon after a calendar's name in the open Filter panel. */
+  const iconAfter = (panel: Locator, name: string) =>
+    panel
+      .getByText(name, { exact: true })
+      .locator("xpath=ancestor::*[.//svg][1]")
+      .locator("svg")
+      .last();
+
+  test(
+    "Confirm a calendar only some members can see has a 16px lock after its name and a row name ending, only some members can see it, and a calendar for everyone has neither",
+    // The lock's size and the row's name are the same at both widths, and a
+    // phone's sheet lays the rows out differently from a popover.
+    { tag: "@both" },
+    async ({ browser }, testInfo) => {
+      const { context, page, some, everyone } =
+        await memberWithBothKinds(browser);
+      try {
+        await open(page, "list");
+        const panel = await openFilter(page);
+        await expect(
+          panel.getByRole("checkbox", {
+            name: `${some.name}, only some members can see it`,
+            exact: true,
+          }),
+        ).toBeVisible();
+        await expect(
+          panel.getByRole("checkbox", { name: everyone.name, exact: true }),
+        ).toBeVisible();
+        await expect(
+          panel.getByRole("checkbox", {
+            name: `${everyone.name}, only some members can see it`,
+          }),
+        ).toHaveCount(0);
+
+        const lock = iconAfter(panel, some.name);
+        await expect(lock).toBeVisible();
+        const box = (await lock.boundingBox())!;
+        expect(Math.abs(box.width - 16)).toBeLessThanOrEqual(1);
+        expect(Math.abs(box.height - 16)).toBeLessThanOrEqual(1);
+        // After the name, not before it.
+        const name = (await panel
+          .getByText(some.name, { exact: true })
+          .boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(name.x + name.width - 1);
+        // Nothing sits after a calendar for everyone's name on its row.
+        const other = (await panel
+          .getByText(everyone.name, { exact: true })
+          .boundingBox())!;
+        const after = await panel.locator("svg").evaluateAll(
+          (all, at) =>
+            all.filter((el) => {
+              const r = el.getBoundingClientRect();
+              return (
+                r.width > 0 &&
+                Math.abs(r.y + r.height / 2 - at.y) < 8 &&
+                r.x >= at.right
+              );
+            }).length,
+          { y: other.y + other.height / 2, right: other.x + other.width },
+        );
+        expect(after).toBe(0);
+        await shot(page, testInfo, "filter-calendar-for-some-people");
+      } finally {
+        await closeContext(context);
+        await removeCalendar(some.id);
+        await removeCalendar(everyone.id);
+      }
+    },
+  );
+
+  test(
+    "Confirm hovering the lock shows the tooltip Only some members can see the calendar's name, and a calendar for everyone has no such tooltip",
+    // A phone has no hover: the tooltip is for tablet and desktop only.
+    { tag: "@desktop" },
+    async ({ browser }) => {
+      const { context, page, some, everyone } =
+        await memberWithBothKinds(browser);
+      try {
+        await open(page, "list");
+        const panel = await openFilter(page);
+        await iconAfter(panel, some.name).hover();
+        await expectShown(page, `Only some members can see ${some.name}`);
+        await panel.getByText(everyone.name, { exact: true }).hover();
+        await expectShown(
+          page,
+          `Only some members can see ${everyone.name}`,
+          false,
+        );
+      } finally {
+        await closeContext(context);
+        await removeCalendar(some.id);
+        await removeCalendar(everyone.id);
+      }
+    },
+  );
+});
