@@ -19,7 +19,21 @@ import {
   type Member,
 } from "./notifications-helpers";
 import { THIS_TERM, makeMember, tag } from "./roster-helpers";
-import { needsDatabase } from "./shell-helpers";
+import { endedEvent, officer } from "./closing-helpers";
+import { makeTreasurer } from "./dues-helpers";
+import {
+  makeReport,
+  memberByEmail,
+  removeReports,
+  sql,
+} from "./message-reports-helpers";
+import { SEEDED, needsDatabase } from "./shell-helpers";
+import {
+  insertSubmission,
+  makeFormTask,
+  makeOfficer as makeFormOfficer,
+  newAudience,
+} from "./task-forms-helpers";
 
 // A notification that opens one record's page (a task, a store order, a post)
 // opens it in a details panel from the right on tablet and desktop, and
@@ -279,3 +293,117 @@ test("Confirm on a phone a task notification opens the task's page with no panel
   );
   await expect(DIALOG(page)).toHaveCount(0);
 });
+
+// The other records a notification can open in the panel. Each needs someone
+// who may see that record, so each test makes its own record and the member
+// it is sent to. The executive board member is a seeded one that other tests
+// read too, so the notification made for them is removed afterwards.
+const sentToSeeded: string[] = [];
+test.afterEach(async () => {
+  await sql("delete from notifications where id = any($1::uuid[])", [
+    sentToSeeded.splice(0),
+  ]);
+});
+
+async function openFromNotifications(
+  context: Parameters<typeof signIn>[0],
+  page: Page,
+  who: { email: string; memberId: string },
+  target: string,
+  heading: string | RegExp,
+  seeded = false,
+) {
+  const text = `Opens ${target} ${tag()}.`;
+  const id = await note(who, { text, href: target, ago: 30_000 });
+  if (seeded) sentToSeeded.push(id);
+  await signIn(context, who.email);
+  await openNotifications(page);
+  await clickRow(page, text);
+  await expect(page).toHaveURL(new RegExp(`notification=${id}`));
+  const panel = DIALOG(page);
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("heading", { name: heading })).toBeVisible();
+  await expect(
+    panel.getByRole("link", { name: "Open full page" }),
+  ).toHaveAttribute("href", target);
+}
+
+test.describe(
+  "details panel from Notifications, other records",
+  { tag: "@desktop" },
+  () => {
+    test("Confirm a form submission notification opens the submission in the panel for an officer who approves form answers", async ({
+      context,
+      page,
+    }) => {
+      const officer = await makeFormOfficer();
+      const a = await newAudience();
+      const task = await makeFormTask({
+        officer,
+        members: [a.member],
+        questions: [],
+      });
+      await insertSubmission(task.id, a.member, {});
+      await openFromNotifications(
+        context,
+        page,
+        { email: officer.email, memberId: officer.id },
+        `/tasks/${task.id}/members/${a.member.id}`,
+        new RegExp(`${task.title}|${a.member.lastName}`),
+      );
+    });
+
+    test("Confirm a Close event notification opens the Close event page in the panel", async ({
+      context,
+      page,
+    }) => {
+      const closer = await officer(`Closer${tag()}`, "close-events");
+      const ev = await endedEvent(closer.id);
+      await openFromNotifications(
+        context,
+        page,
+        { email: closer.email, memberId: closer.id },
+        `/events/${ev.id}/close`,
+        "Close event",
+      );
+    });
+
+    test("Confirm a member's account notification opens it in the panel for a Treasurer", async ({
+      context,
+      page,
+    }) => {
+      const treasurer = await makeTreasurer(`Treasurer${tag()}`);
+      const owing = await makeMember({
+        lastName: `Owing${tag()}`,
+        signIn: true,
+      });
+      await openFromNotifications(
+        context,
+        page,
+        { email: treasurer.email, memberId: treasurer.id },
+        `/money/members/${owing.id}`,
+        new RegExp(owing.lastName),
+      );
+    });
+
+    test("Confirm a message report notification opens the report in the panel for an executive board member", async ({
+      context,
+      page,
+    }) => {
+      const report = await makeReport();
+      try {
+        const exec = await memberByEmail(SEEDED.exec);
+        await openFromNotifications(
+          context,
+          page,
+          { email: SEEDED.exec, memberId: exec.id },
+          `/message-reports/${report.id}`,
+          `Report about ${report.reported.name}`,
+          true,
+        );
+      } finally {
+        await removeReports();
+      }
+    });
+  },
+);
