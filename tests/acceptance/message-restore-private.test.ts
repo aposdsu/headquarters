@@ -164,22 +164,25 @@ async function outcome(): Promise<{ said: string; left: string[] }> {
 }
 
 describe("The restore, whatever way it ends", () => {
-  const endings: [string, () => void][] = [
-    ["done", () => {}],
+  const endings: [string, RegExp, () => void][] = [
+    ["done", /is back as it was at/, () => {}],
     [
       "looked",
+      /in the copy from .* Nothing was changed/,
       () => {
         env.DO = "look";
       },
     ],
     [
       "stopped because Cloudflare says the copy is incomplete",
+      /Cloudflare says its copy from that time is incomplete/,
       () => {
         copy = () => copyOf({ "INCOMPLETE.txt": Buffer.from("!") });
       },
     ],
     [
       "stopped at the day's limit",
+      /isn't all back yet.*written all they may today/s,
       () => {
         answers["restore-rows"] = () => ({
           added: 0,
@@ -190,6 +193,7 @@ describe("The restore, whatever way it ends", () => {
     ],
     [
       "failed because the service answers with an error",
+      /answered "restore-rows" with 500/,
       () => {
         answers["restore-rows"] = () =>
           new Response(`oops ${PRIVATE[0]}`, { status: 500 });
@@ -197,22 +201,26 @@ describe("The restore, whatever way it ends", () => {
     ],
     [
       "failed because the service answers with something unexpected",
+      /answer to "restore-rows" doesn't fit/,
       () => {
         answers["restore-rows"] = () => ({ nonsense: PRIVATE[0] });
       },
     ],
     [
       "failed because the copy can't be opened",
+      /Cloudflare's copy can't be opened/,
       () => {
         copy = () => new Response("not a ZIP");
       },
     ],
   ];
 
-  for (const [name, set] of endings) {
+  for (const [name, ends, set] of endings) {
     it(`Confirm nothing from the copy is printed or left behind when it ${name}`, async () => {
       set();
       const { said, left } = await outcome();
+
+      expect(said, "the run ended the way this case sets up").toMatch(ends);
 
       for (const words of PRIVATE)
         expect(said, `"${words}" in what it said`).not.toContain(words);
