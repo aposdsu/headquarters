@@ -1043,11 +1043,7 @@ function GuestRow({ guest, organiser }: { guest: Guest; organiser: boolean }) {
       {guest.email ? (
         <SquareAvatar icon={Mail} size={32} />
       ) : (
-        <MemberAvatar
-          initials={guestInitials(guest.name)}
-          photoUrl={null}
-          size={32}
-        />
+        <MemberAvatar initials={guestInitials(guest.name)} size={32} />
       )}
       <div className="min-w-20 flex-1 self-center">
         <span
