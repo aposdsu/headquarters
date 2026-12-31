@@ -249,7 +249,7 @@ export function DetailsPanel({
             <X aria-hidden />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div data-details-panel className="min-h-0 flex-1 overflow-y-auto p-4">
           <SheetTitle className="mb-4 text-xl leading-7 font-semibold wrap-anywhere">
             {title}
           </SheetTitle>
@@ -259,6 +259,7 @@ export function DetailsPanel({
         </div>
         <div
           ref={setFooter}
+          data-details-panel
           className="shrink-0 border-t border-border-default px-4 py-3 empty:hidden"
         />
       </SheetContent>
