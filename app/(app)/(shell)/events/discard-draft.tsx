@@ -58,7 +58,7 @@ export function DiscardDraftDialog({
 
   const held =
     files && files > 0
-      ? `The draft, and the ${files} ${files === 1 ? "picture or file" : "pictures and files"} added to it, are deleted. This can't be undone.`
+      ? `The draft, and the ${files} ${files === 1 ? "picture and file" : "pictures and files"} added to it, are deleted. This can't be undone.`
       : "The draft is deleted. This can't be undone.";
   return (
     <Dialog open={id !== null} onOpenChange={(open) => !open && onClose()}>

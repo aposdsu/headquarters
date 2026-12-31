@@ -147,6 +147,7 @@ function DraftItem({
   onContinue: () => void;
   onDiscard: () => void;
 }) {
+  const router = useRouter();
   const saved = new Date(row.savedAt);
   const ago = timeAgo(saved, now());
   const name = row.title || "Untitled event";
@@ -168,13 +169,14 @@ function DraftItem({
         </p>
       </div>
       <div className="flex gap-2 [&>*]:flex-1">
-        <Link
-          href={`/events/new?draft=${row.id}`}
-          onClick={onContinue}
-          className={buttonClass("default", "control")}
+        <Button
+          onClick={() => {
+            onContinue();
+            router.push(`/events/new?draft=${row.id}`);
+          }}
         >
           Continue
-        </Link>
+        </Button>
         <Button
           variant="invisible"
           className="text-danger-fg"
