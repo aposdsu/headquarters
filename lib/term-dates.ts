@@ -44,6 +44,11 @@ export function dayDate(iso: string): string {
   return `${DAYS[weekday]}, ${month} ${d}`;
 }
 
+/** "Mon, Aug 31, 2026": the day with its year, for a date in another year. */
+export function dayDateYear(iso: string): string {
+  return `${dayDate(iso)}, ${parts(iso).y}`;
+}
+
 /** "YYYY-MM-DD" plus some days (minus, for a negative number). */
 export function addDays(iso: string, days: number): string {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000)

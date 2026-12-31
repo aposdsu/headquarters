@@ -34,15 +34,11 @@ export function extraLine(
   return parts.length ? `${label} · ${parts.join(", ")}` : null;
 }
 
-/**
- * Who loses which credit when an event is cancelled: "9 members lose Service 3h
- * and Fellowship 1.", or the requirements alone when they don't all lose the
- * same. Null when nobody has any to lose.
- */
-export function lostCreditWords(
+/** Who loses which credit: each requirement with what each member loses of it. */
+function lostCredit(
   given: (CreditFor & { memberId: string })[],
   requirements: RequirementWords[],
-): string | null {
+) {
   const lost = requirements.flatMap((req) => {
     const amounts = new Map<string, number>();
     for (const g of given) {
@@ -57,6 +53,21 @@ export function lostCreditWords(
     ({ amounts }) =>
       amounts.size === members.size && new Set(amounts.values()).size === 1,
   );
+  return { lost, members: members.size, same };
+}
+
+/**
+ * Who loses which credit when an event is cancelled: "9 members lose Service 3h
+ * and Fellowship 1.", or the requirements alone when they don't all lose the
+ * same. Null when nobody has any to lose.
+ */
+export function lostCreditWords(
+  given: (CreditFor & { memberId: string })[],
+  requirements: RequirementWords[],
+): string | null {
+  const found = lostCredit(given, requirements);
+  if (!found) return null;
+  const { lost, members, same } = found;
   const words = new Intl.ListFormat("en", { type: "conjunction" }).format(
     lost.map(({ req, amounts }) =>
       same
@@ -64,7 +75,30 @@ export function lostCreditWords(
         : req.name,
     ),
   );
-  return `${members.size === 1 ? "1 member loses" : `${members.size} members lose`} ${words}${same ? "" : " credit"}.`;
+  return `${members === 1 ? "1 member loses" : `${members} members lose`} ${words}${same ? "" : " credit"}.`;
+}
+
+/**
+ * What deleting a closed event takes back: how many members lose credit, and
+ * under it "Service 3h, Fellowship 1" (the requirements alone when they don't
+ * all lose the same). Null when nobody has any to lose.
+ */
+export function lostCreditRow(
+  given: (CreditFor & { memberId: string })[],
+  requirements: RequirementWords[],
+): { members: number; words: string } | null {
+  const found = lostCredit(given, requirements);
+  if (!found) return null;
+  return {
+    members: found.members,
+    words: found.lost
+      .map(({ req, amounts }) =>
+        found.same
+          ? `${req.name} ${amountWords(req.kind, [...amounts.values()][0]!)}`
+          : req.name,
+      )
+      .join(", "),
+  };
 }
 
 /** Credit in words for a list of amounts: "Service 3h, Fellowship 1". */
