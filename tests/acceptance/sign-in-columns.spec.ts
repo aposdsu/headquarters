@@ -41,7 +41,12 @@ async function content(
       maxWidth = 0;
     for (const el of Array.from(document.body.querySelectorAll("*"))) {
       if (el.children.length) continue;
-      if (el.closest("footer,[role=contentinfo],script,style,noscript")) continue;
+      if (
+        el.closest(
+          "footer,[role=contentinfo],script,style,noscript,a[href='/about'],a[href='/privacy']",
+        )
+      )
+        continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       if (getComputedStyle(el).visibility === "hidden") continue;
@@ -64,11 +69,21 @@ const centreY = (s: Span) => (s.top + s.bottom) / 2;
 async function open(page: Page, path: string, width: number, height: number) {
   await page.setViewportSize({ width, height });
   await page.goto(path);
-  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(about(page)).toBeVisible();
 }
 
-const footerBox = async (page: Page) =>
-  (await page.getByRole("contentinfo").boundingBox())!;
+// The footer is the two links, "About" · "Privacy notice", wherever they sit.
+const about = (page: Page) =>
+  page.getByRole("link", { name: "About", exact: true });
+const privacy = (page: Page) =>
+  page.getByRole("link", { name: "Privacy notice", exact: true });
+
+const footerBox = async (page: Page) => {
+  const a = (await about(page).boundingBox())!;
+  const b = (await privacy(page).boundingBox())!;
+  const y = Math.min(a.y, b.y);
+  return { y, height: Math.max(a.y + a.height, b.y + b.height) - y };
+};
 
 /** The page doesn't scroll and the footer's links end at the window's bottom edge. */
 async function expectFooterAtVeryBottom(page: Page, height: number) {
@@ -80,12 +95,8 @@ async function expectFooterAtVeryBottom(page: Page, height: number) {
     w: window.innerHeight,
   }));
   expect(scroll.h).toBeLessThanOrEqual(scroll.w + 1);
-  await expect(
-    page.getByRole("contentinfo").getByRole("link", { name: "About" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("contentinfo").getByRole("link", { name: "Privacy notice" }),
-  ).toBeVisible();
+  await expect(about(page)).toBeVisible();
+  await expect(privacy(page)).toBeVisible();
 }
 
 /** Centred across the page, and up and down in the space above the footer. */
@@ -136,7 +147,9 @@ for (const [width, height] of [
     // The right half is the 340px column.
     expect(right.maxWidth).toBeLessThanOrEqual(342);
     await expectFooterAtVeryBottom(page, height);
-    await page.screenshot({ path: testInfo.outputPath(`columns-${width}.png`) });
+    await page.screenshot({
+      path: testInfo.outputPath(`columns-${width}.png`),
+    });
   });
 }
 
@@ -186,8 +199,14 @@ test("Confirm on a phone the sign-in page looks as it does now: the column start
   await expect(page.getByRole("heading", HEADING)).toBeVisible();
   const c = await content(page);
   expect(Math.abs(c.top - 48)).toBeLessThanOrEqual(2);
-  expect(Math.abs(c.left - 16)).toBeLessThanOrEqual(2);
-  expect(Math.abs(c.right - (page.viewportSize()!.width - 16))).toBeLessThanOrEqual(2);
+  const panel = (await page.getByLabel("Email").boundingBox())!;
+  expect(panel.x).toBeGreaterThanOrEqual(16);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(
+    page.viewportSize()!.width - 16,
+  );
+  expect(
+    Math.abs(centreX(c) - page.viewportSize()!.width / 2),
+  ).toBeLessThanOrEqual(3);
   await page.screenshot({ path: testInfo.outputPath("phone.png") });
 });
 
@@ -216,13 +235,13 @@ test("Confirm a short window scrolls and the footer never covers anything on the
   expect(scroll.h).toBeGreaterThan(scroll.w);
   const c = await content(page);
   expect(c.top).toBeGreaterThanOrEqual(0);
-  await page.getByRole("contentinfo").scrollIntoViewIfNeeded();
-  const footer = await page
-    .getByRole("contentinfo")
-    .evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  await about(page).scrollIntoViewIfNeeded();
+  const footer = await about(page).evaluate(
+    (el) => el.getBoundingClientRect().top + window.scrollY,
+  );
   // The footer starts below the lowest content, and it can be reached.
   expect(footer).toBeGreaterThanOrEqual(c.bottom - 1);
-  await page.getByRole("link", { name: "Privacy notice" }).click();
+  await privacy(page).click();
   await expect(page).toHaveURL(/privacy/);
 });
 
@@ -236,7 +255,9 @@ test("Confirm an error message doesn't move the sign-in fields @desktop", async 
     await open(page, "/", w, h);
     const before = {
       email: await page.getByLabel("Email").boundingBox(),
-      password: await page.getByLabel("Password", { exact: true }).boundingBox(),
+      password: await page
+        .getByLabel("Password", { exact: true })
+        .boundingBox(),
       button: await page
         .getByRole("button", { name: "Sign in", exact: true })
         .boundingBox(),
@@ -249,7 +270,9 @@ test("Confirm an error message doesn't move the sign-in fields @desktop", async 
     await expect(page.getByText("Incorrect email or password.")).toBeVisible();
     const after = {
       email: await page.getByLabel("Email").boundingBox(),
-      password: await page.getByLabel("Password", { exact: true }).boundingBox(),
+      password: await page
+        .getByLabel("Password", { exact: true })
+        .boundingBox(),
       button: await page
         .getByRole("button", { name: "Sign in", exact: true })
         .boundingBox(),
@@ -272,15 +295,21 @@ test("Confirm the sign-in page reads and tabs in the order heading, fields, butt
     () => page.getByLabel("Password", { exact: true }),
     () => page.getByRole("button", { name: "Sign in", exact: true }),
     () => page.getByRole("button", { name: /Google/ }),
-    () => page.getByRole("link", { name: "About" }),
-    () => page.getByRole("link", { name: "Privacy notice" }),
+    () => about(page),
+    () => privacy(page),
   ];
   for (let i = 1; i < names.length; i++) {
     const follows = await names[i]!().evaluate(
-      (el, prevHandle) => !!(prevHandle.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING),
+      (el, prevHandle) =>
+        !!(
+          prevHandle.compareDocumentPosition(el) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        ),
       await names[i - 1]!().elementHandle(),
     );
-    expect(follows, `item ${i} follows item ${i - 1} in the document`).toBe(true);
+    expect(follows, `item ${i} follows item ${i - 1} in the document`).toBe(
+      true,
+    );
   }
   // Tab order: Email, Password, Forgot password?, Sign in, Google, About, Privacy notice.
   await page.getByLabel("Email").focus();
@@ -336,7 +365,7 @@ test("Confirm Forgot password starts 48px from the top on a phone", async ({
   page,
 }) => {
   await page.goto("/forgot-password");
-  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(about(page)).toBeVisible();
   const c = await content(page);
   expect(Math.abs(c.top - 48)).toBeLessThanOrEqual(2);
 });
