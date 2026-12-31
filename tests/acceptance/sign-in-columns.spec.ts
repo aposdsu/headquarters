@@ -149,8 +149,8 @@ for (const [width, height] of [
     expect(
       Math.abs(width / 2 - centreX(left) - (centreX(right) - width / 2)),
     ).toBeLessThanOrEqual(3);
-    // Close together: each half is at most 560px wide, so the centres are no further apart.
-    expect(centreX(right) - centreX(left)).toBeLessThanOrEqual(570);
+    // Close together: the grid is at most 1120px, so the centres are at most 592px apart (half 528 plus the 64px gap).
+    expect(centreX(right) - centreX(left)).toBeLessThanOrEqual(600);
     expect(centreX(right) - centreX(left)).toBeGreaterThan(300);
     // Each centred up and down above the footer.
     expect(Math.abs(centreY(left) - footer.y / 2)).toBeLessThanOrEqual(32);
