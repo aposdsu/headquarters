@@ -28,7 +28,7 @@
 //   transaction as { ok: false, error: "invalid-input" } with a message
 //   holding both lines of the one refusal copy, and nothing changes (no
 //   change, no audit entry):
-//     "HQ can't do this. {Name} is the only person who can change permissions."
+//     "The app can't do this. {Name} is the only person who can change permissions."
 //     "Make someone else an admin first."
 //   Actions that can do it today: removeAdmin; forcePasswordReset (the member's
 //   sign-in would stop working); removeGrant, deleteRole and updateRole
@@ -79,7 +79,7 @@ afterEach(async () => {
 });
 
 const LINE_1 = (name: string) =>
-  `HQ can't do this. ${name} is the only person who can change permissions.`;
+  `The app can't do this. ${name} is the only person who can change permissions.`;
 const LINE_2 = "Make someone else an admin first.";
 
 async function world() {

@@ -305,9 +305,8 @@ function OpenEventsForm({
                     id="waking-hint"
                     className={cn("mt-1 text-fg-muted", TYPE.small)}
                   >
-                    HQ offers held spots and counts their time only between
-                    these hours, in the chapter&rsquo;s time zone, so nobody is
-                    woken up to answer.
+                    Spots are offered, and the hold counts, only between these
+                    hours in the chapter&rsquo;s time zone.
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <TimePicker

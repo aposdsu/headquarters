@@ -3,6 +3,7 @@ import { eq, like } from "drizzle-orm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   deleteAnnouncement,
+  pinAnnouncement,
   postAnnouncement,
   postScheduledAnnouncementNow,
   updateAnnouncement,
@@ -559,4 +560,73 @@ it("says nothing of who the executive board's announcement is for to an officer 
     everyone: false,
     audienceLine: "Executive board",
   });
+});
+
+it("pins up to 3 and refuses a fourth", async () => {
+  const who = await officer();
+  const ids: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    ids.push((await posted(who, {})).id);
+  }
+  for (const id of ids.slice(0, 3)) {
+    expect(
+      await pinAnnouncement(t.db, who, { id, pinned: true }),
+    ).toMatchObject({ ok: true });
+  }
+  expect(
+    await pinAnnouncement(t.db, who, { id: ids[3]!, pinned: true }),
+  ).toMatchObject({ ok: false, error: "invalid-input" });
+  expect(
+    (await listAnnouncements(t.db, who.memberId, {}))
+      .slice(0, 3)
+      .map((v) => v.id),
+  ).toEqual(expect.arrayContaining(ids.slice(0, 3)));
+
+  // Taking one off makes room.
+  expect(
+    await pinAnnouncement(t.db, who, { id: ids[0]!, pinned: false }),
+  ).toMatchObject({ ok: true });
+  expect(
+    await pinAnnouncement(t.db, who, { id: ids[3]!, pinned: true }),
+  ).toMatchObject({ ok: true });
+});
+
+it("doesn't count an executive-board announcement the officer can't manage toward their limit of 3", async () => {
+  const board = await officer();
+  const outsider = await officer();
+  const hidden = await posted(board, { audience: { kind: "executive-board" } });
+  expect(
+    await pinAnnouncement(t.db, board, { id: hidden.id, pinned: true }),
+  ).toMatchObject({ ok: true });
+  for (let i = 0; i < 3; i++) {
+    const { id } = await posted(outsider, {});
+    expect(
+      await pinAnnouncement(t.db, outsider, { id, pinned: true }),
+    ).toMatchObject({ ok: true });
+  }
+  const { id } = await posted(outsider, {});
+  expect(
+    await pinAnnouncement(t.db, outsider, { id, pinned: true }),
+  ).toMatchObject({ ok: false, error: "invalid-input" });
+});
+
+it("shows a reader at most the 3 most recently pinned as pinned, and the rest by date", async () => {
+  const who = await officer();
+  const ids: string[] = [];
+  for (let i = 0; i < 5; i++) ids.push((await posted(who, {})).id);
+  for (const [i, id] of ids.entries()) {
+    await t.db
+      .update(announcements)
+      .set({
+        postedAt: new Date(Date.UTC(2027, 0, 20, i)),
+        // The first four are pinned, the last one most recently.
+        pinnedAt: i < 4 ? new Date(Date.UTC(2027, 1, 1, i)) : null,
+      })
+      .where(eq(announcements.id, id));
+  }
+  const views = await listAnnouncements(t.db, who.memberId, {});
+  expect(views.slice(0, 3).map((v) => v.id)).toEqual([ids[3], ids[2], ids[1]]);
+  expect(views.map((v) => v.pinned)).toEqual([true, true, true, false, false]);
+  // The rest sit by posting date, newest first.
+  expect(views.slice(3).map((v) => v.id)).toEqual([ids[4], ids[0]]);
 });

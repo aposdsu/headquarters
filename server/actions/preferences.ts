@@ -17,7 +17,7 @@ const input = z
       ctx.addIssue({
         code: "custom",
         path: ["name"],
-        message: "That isn't a preference HQ keeps.",
+        message: "That isn't a preference the app keeps.",
       });
       return z.NEVER;
     }

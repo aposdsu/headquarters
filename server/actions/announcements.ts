@@ -355,7 +355,13 @@ async function managed(tx: Database, actor: Actor, id: string) {
 
 type Written = Omit<
   Saved,
-  "id" | "postedBy" | "postAt" | "postedAt" | "editedAt" | "createdAt"
+  | "id"
+  | "postedBy"
+  | "postAt"
+  | "postedAt"
+  | "editedAt"
+  | "createdAt"
+  | "pinnedAt"
 >;
 
 /** What someone wrote, in one form, to tell whether two versions differ. */
@@ -760,6 +766,55 @@ export const deleteAnnouncement = defineAction({
   },
   audit: (_input, { id, text }) => ({
     summary: "Deleted an announcement",
+    recordType: "announcement",
+    recordId: id,
+    recordName: text.slice(0, 60),
+  }),
+});
+
+/** How many announcements can be pinned at once. */
+export const MAX_PINNED = 3;
+
+export const pinAnnouncement = defineAction({
+  name: "announcements.pin",
+  input: z.object({ id: z.uuid(), pinned: z.boolean() }),
+  permission: "post-announcements",
+  feature: "announcements",
+  run: async ({ tx, actor, input }) => {
+    const row = await managed(tx, actor, input.id);
+    if (!row.postedAt) throw new NotFound("That announcement");
+    if (input.pinned && !row.pinnedAt) {
+      // One at a time, so two officers pinning together can't pass the limit.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext('announcement-pins'))`,
+      );
+      const access = await loadAccess(tx, actor.memberId);
+      // Only those the officer can see on Manage announcements count, so a
+      // refusal never hints at an executive-board one they can't.
+      const pinned = (
+        await tx
+          .select({
+            postedBy: announcements.postedBy,
+            audience: announcements.audience,
+          })
+          .from(announcements)
+          .where(isNotNull(announcements.pinnedAt))
+      ).filter((r) => mayManage(access, r));
+      if (pinned.length >= MAX_PINNED) {
+        throw new InvalidInput(
+          "pinned",
+          "Up to 3 can be pinned. Unpin one first.",
+        );
+      }
+    }
+    await tx
+      .update(announcements)
+      .set({ pinnedAt: input.pinned ? now() : null })
+      .where(eq(announcements.id, row.id));
+    return { id: row.id, text: row.text, pinned: input.pinned };
+  },
+  audit: (_input, { id, text, pinned }) => ({
+    summary: pinned ? "Pinned an announcement" : "Unpinned an announcement",
     recordType: "announcement",
     recordId: id,
     recordName: text.slice(0, 60),

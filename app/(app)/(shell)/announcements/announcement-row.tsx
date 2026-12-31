@@ -3,6 +3,7 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { Dialog } from "radix-ui";
+import { Pin } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { FullSizeImage } from "@/components/full-size-image";
 import { LinkPreviewCard } from "@/components/link-preview-card";
@@ -82,10 +83,19 @@ export function AnnouncementRow({
             {whenAndWho(view, now, timeZone)}
           </p>
         </div>
-        {(view.priority === "important" ||
+        {(view.pinned ||
+          view.priority === "important" ||
           view.execBoard ||
           (windows && (view.banner?.live || view.popup?.live))) && (
           <span className="flex flex-wrap gap-2 max-md:order-last max-md:mt-2 max-md:w-full">
+            {view.pinned && (
+              <StatusLabel className="gap-1">
+                <span className="flex items-center gap-1">
+                  <Pin aria-hidden className="size-3" />
+                  <span>Pinned</span>
+                </span>
+              </StatusLabel>
+            )}
             {view.priority === "important" && (
               <StatusLabel variant="attention">Important</StatusLabel>
             )}

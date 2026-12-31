@@ -69,7 +69,7 @@ export function ResetRequired() {
     );
     if (answer.ok) {
       setLatest(now);
-      if (now === "stopped") toast.info("HQ will try to send it.");
+      if (now === "stopped") toast.info("We'll try to send it.");
       else toast.success("Link sent.");
       setWait(WAIT_SECONDS);
     }

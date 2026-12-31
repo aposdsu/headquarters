@@ -415,7 +415,7 @@ test("Confirm searching and filtering by person, action, type and dates leaves o
     people.getByRole("option", { name: "A developer", exact: true }),
   ).toBeVisible();
   await expect(
-    people.getByRole("option", { name: /^(HQ|The app)$/ }),
+    people.getByRole("option", { name: "The app", exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
 

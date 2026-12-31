@@ -84,7 +84,7 @@ test("Confirm an ended access shows admins a warning with no link on every page,
 
   for (const path of ["/", "/settings", "/events", "/search"]) {
     await page.goto(path);
-    await expect(page.getByText("HQ can't send email.")).toBeVisible();
+    await expect(page.getByText("The app can't send email.")).toBeVisible();
     await expect(
       page.getByText(
         `Google ended its access to the sending account. 3 emails are waiting. ${ASK}`,
@@ -100,7 +100,7 @@ test("Confirm an ended access shows admins a warning with no link on every page,
   await signIn(context, SEEDED.exec);
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-  await expect(page.getByText("HQ can't send email.")).toHaveCount(0);
+  await expect(page.getByText("The app can't send email.")).toHaveCount(0);
 
   // Put right, the warning goes.
   await seedConnection("sending", false);
@@ -108,7 +108,7 @@ test("Confirm an ended access shows admins a warning with no link on every page,
   await signIn(context, SEEDED.admin);
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-  await expect(page.getByText("HQ can't send email.")).toHaveCount(0);
+  await expect(page.getByText("The app can't send email.")).toHaveCount(0);
 });
 
 test("Confirm the warning is one for both accounts when sending and calendar have both stopped", async ({
@@ -119,7 +119,9 @@ test("Confirm the warning is one for both accounts when sending and calendar hav
   await seedConnection("calendar", true);
   await signIn(context, SEEDED.admin);
   await page.goto("/settings");
-  await expect(page.getByText("HQ lost its Google connection.")).toBeVisible();
+  await expect(
+    page.getByText("The app lost its Google connection."),
+  ).toBeVisible();
   await expect(
     page.getByText(
       `Email and calendar changes are waiting until it's fixed. ${ASK}`,

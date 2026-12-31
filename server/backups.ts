@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { getChapterSettings } from "./chapter-settings.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday, formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
@@ -57,12 +57,12 @@ const Payload = z.object({
 });
 
 // Placeholder copy, not yet worded by the designer.
-function composeMessage(newest: Date | null, timeZone: string) {
+function composeMessage(app: string, newest: Date | null, timeZone: string) {
   const text = newest
-    ? `HQ's newest database backup finished on ${formatChapterTime(newest, timeZone, "MMMM d, yyyy")}, more than 48 hours ago. The nightly backup may be failing.`
-    : "There is no backup of HQ's database yet. The nightly backup may be failing.";
+    ? `${app}'s newest database backup finished on ${formatChapterTime(newest, timeZone, "MMMM d, yyyy")}, more than 48 hours ago. The nightly backup may be failing.`
+    : `There is no backup of ${app}'s database yet. The nightly backup may be failing.`;
   return {
-    subject: "HQ's nightly database backup is overdue",
+    subject: `${app}'s nightly database backup is overdue`,
     text,
     html: `<p>${text.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}</p>`,
   };
@@ -107,9 +107,10 @@ export function checkBackupAge(errors: ErrorClient): DailyTask {
       { properties: { source: "daily-sweep", check: "backup-age" } },
     );
     if (!(await isOn(db, "backup-overdue-email", null))) return;
-    const { timeZone } = await getChapterSettings(db);
+    const settings = await getChapterSettings(db);
+    const { timeZone } = settings;
     const key = `${KIND}:${chapterToday(timeZone)}`;
-    const message = composeMessage(newest, timeZone);
+    const message = composeMessage(appName(settings), newest, timeZone);
     await queueSideEffect(db, {
       key,
       kind: KIND,

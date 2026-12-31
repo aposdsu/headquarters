@@ -367,7 +367,7 @@ describe("Removing the last person who can change permissions", () => {
 
     expect(r).toMatchObject({ ok: false, error: "invalid-input" });
     expect(JSON.stringify(r)).toContain(
-      `HQ can't do this. ${only.name} is the only person who can change permissions.`,
+      `The app can't do this. ${only.name} is the only person who can change permissions.`,
     );
     expect(JSON.stringify(r)).toContain("Make someone else an admin first.");
     expect(await w.sessionCount(only.accountId)).toBe(1);

@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   audienceChoice,
   deleteAnnouncement,
+  pinAnnouncement,
   postAnnouncement,
   postScheduledAnnouncementNow,
   updateAnnouncement,
@@ -70,6 +71,13 @@ export async function postNow(input: unknown) {
     input,
   );
   // The page's tabs come back with the answer.
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Pins an announcement to the top, or takes it off. */
+export async function pin(input: unknown) {
+  const result = await pinAnnouncement(getDb(), await getRequestActor(), input);
   if (result.ok) refresh();
   return result;
 }

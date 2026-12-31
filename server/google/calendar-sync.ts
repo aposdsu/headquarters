@@ -409,16 +409,17 @@ async function noteIfHidden(
   if (!place || place.isPublic || !(await isForEveryone(db, calendar.id))) {
     return true;
   }
+  const app = appName(await getChapterSettings(db));
   await tellCalendarManagers(db, deps, {
     key: `left:${googleCalendarId}:${since.toISOString()}`,
     text: [
-      { text: "HQ couldn't take an event off " },
+      { text: `${app} couldn't take an event off ` },
       { text: calendar.name, bold: true },
       {
-        text: ` in Google, because it can't find that calendar there. People may still see the event on it. HQ takes it off if it finds the calendar again. Until then, compare ${calendar.name} in Google Calendar with HQ, and ask an admin to delete anything that shouldn't be there.`,
+        text: ` in Google, because it can't find that calendar there. People may still see the event on it. ${app} takes it off if it finds the calendar again. Until then, compare ${calendar.name} in Google Calendar with ${app}, and ask an admin to delete anything that shouldn't be there.`,
       },
     ],
-    subject: `HQ couldn't take an event off ${calendar.name} in Google`,
+    subject: `${app} couldn't take an event off ${calendar.name} in Google`,
     href: `/settings/chapter/calendars/${calendar.id}`,
   });
   return true;
@@ -777,16 +778,17 @@ function deleteCalendar(deps: Deps): Handler {
         if (days >= MISSING_DAYS && (await seesOneBy(db, deps, googleMadeBy))) {
           return;
         }
+        const app = appName(await getChapterSettings(db));
         await tellCalendarManagers(db, deps, {
           key: `deleted:${googleCalendarId}`,
           text: [
-            { text: "HQ couldn't delete " },
+            { text: `${app} couldn't delete ` },
             name ? { text: name, bold: true } : { text: "a calendar" },
             {
-              text: ` from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it turns up again. Until then, ask an admin to look for ${name ?? "it"} in Google Calendar, and to delete it there if they find it.`,
+              text: ` from Google, because it can't find that calendar there. People may still see it and its events. ${app} deletes it if it turns up again. Until then, ask an admin to look for ${name ?? "it"} in Google Calendar, and to delete it there if they find it.`,
             },
           ],
-          subject: `HQ couldn't delete ${name ?? "a calendar"} from Google`,
+          subject: `${app} couldn't delete ${name ?? "a calendar"} from Google`,
           href: "/settings/chapter/calendars",
         });
         throw new UntilSweep("Google can't find the calendar to delete.");
@@ -2039,6 +2041,7 @@ export async function checkGoogleCalendars(
 
   const from = new Date(now().getTime() - CHECK_FROM_MS);
   const settings = await getChapterSettings(db);
+  const app = appName(settings);
   const { timeZone } = settings;
   const recent = await db.select().from(events).where(gt(events.endsAt, from));
   const copied = new Map(
@@ -2160,7 +2163,7 @@ export async function checkGoogleCalendars(
       text: [
         { text: calendar.name, bold: true },
         {
-          text: " was gone from Google, so HQ made it again. Anyone who had added it to their own calendar has the old one, which won't change anymore. Ask them to add it again.",
+          text: ` was gone from Google, so ${app} made it again. Anyone who had added it to their own calendar has the old one, which won't change anymore. Ask them to add it again.`,
         },
       ],
       subject: `${calendar.name} has to be added again in Google Calendar`,
@@ -2269,10 +2272,10 @@ export async function checkGoogleCalendars(
       key: `all:${first.since.toISOString()}`,
       text: [
         {
-          text: `HQ can't find ${which} in Google, so changes to ${some ? "their events" : "events"} don't show there. Ask the system admin to check that HQ uses the right calendar account.`,
+          text: `${app} can't find ${which} in Google, so changes to ${some ? "their events" : "events"} don't show there. Ask the system admin to check that ${app} uses the right calendar account.`,
         },
       ],
-      subject: `HQ can't find ${some ? which : "its calendars"} in Google`,
+      subject: `${app} can't find ${some ? which : "its calendars"} in Google`,
       href: "/settings/chapter/calendars",
     });
   }

@@ -64,8 +64,9 @@ export type ForceResetOffer = ResetOffer & {
 /** What the officer is told once it's done, after what was reset. */
 const DONE: Record<EmailState, (name: string) => string> = {
   works: (name) => `${name} was emailed a link.`,
-  paused: (name) => `HQ will try to send ${name} a link.`,
-  stopped: (name) => `${name} can't sign in until HQ can send email again.`,
+  paused: (name) => `The app will try to send ${name} a link.`,
+  stopped: (name) =>
+    `${name} can't sign in until the app can send email again.`,
 };
 
 export function MemberMenu({
@@ -261,8 +262,8 @@ export function MemberMenu({
           }
           description={
             googleOnly
-              ? "They're signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings."
-              : `They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.${forceReset?.google ? " Google sign-in is disconnected too. They can connect it again afterwards, in Settings." : ""}`
+              ? "They're signed out on every device and Google sign-in is disconnected. The app emails them a link to set a password. They can connect Google again afterwards, in Settings."
+              : `They're signed out on every device, and the app emails them a link to set a new one. Their current password stops working.${forceReset?.google ? " Google sign-in is disconnected too. They can connect it again afterwards, in Settings." : ""}`
           }
           onInteractOutside={(e) => busy && e.preventDefault()}
           onEscapeKeyDown={(e) => busy && e.preventDefault()}
@@ -382,8 +383,8 @@ function CantSendFlash({
     <Flash variant="attention">
       <p>
         {state === "stopped"
-          ? "HQ can't send email right now."
-          : "Gmail isn't taking more email from HQ for now."}
+          ? "The app can't send email right now."
+          : "Gmail's sending limit is reached."}
       </p>
       <p className={cn("text-fg-muted", TYPE.small)}>
         {state === "stopped"

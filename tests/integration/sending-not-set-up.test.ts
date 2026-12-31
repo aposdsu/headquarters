@@ -130,7 +130,7 @@ it("warns before the day that held invitations won't go, until it's put right", 
   expect(await said()).toBeNull();
   await hold(1);
   expect(await said()).toEqual({
-    lead: "HQ can't send email yet.",
+    lead: "The app can't send email yet.",
     text: `1 invitation is due to go out on January 1. It won't until the sending account is set up. ${ASK}`,
   });
   await hold(2);
@@ -141,7 +141,7 @@ it("warns before the day that held invitations won't go, until it's put right", 
   expect(await said()).toBeNull();
   await endAccess();
   expect(await said()).toEqual({
-    lead: "HQ can't send email.",
+    lead: "The app can't send email.",
     text: `Google ended its access to the sending account. 3 invitations are due to go out on January 1, and won't until this is fixed. ${ASK}`,
   });
 });
@@ -177,17 +177,17 @@ it("says the sending account isn't set up beside two others that lost their acce
       status({ state: "never", waiting }, { state }, { state: "broken" }),
       { count: 600, day: "January 1" },
     );
-  const lost = "Google ended its access to 2 of HQ's accounts.";
+  const lost = "Google ended its access to 2 of its Google accounts.";
   expect(both(0)).toEqual({
-    lead: "HQ lost its Google connection.",
+    lead: "The app lost its Google connection.",
     text: `${lost} 600 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
   });
   expect(both(37)!.text).toBe(
     `${lost} The sending account isn't set up. 37 emails are waiting, and 600 invitations are due to go out on January 1. ${ASK}`,
   );
   expect(both(0, "refused")).toEqual({
-    lead: "HQ lost its Google connection.",
-    text: `2 of HQ's accounts aren't working. 600 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
+    lead: "The app lost its Google connection.",
+    text: `2 of its Google accounts aren't working. 600 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
   });
   // Nothing needs it, so only what was lost is said.
   expect(
@@ -203,7 +203,7 @@ it("mentions the calendar account beside a sending account that isn't set up", (
       status({ state: "never", waiting: 2 }, { state: "broken", waiting: 5 }),
     ),
   ).toEqual({
-    lead: "HQ can't send email.",
+    lead: "The app can't send email.",
     text: `The sending account isn't set up. 2 emails are waiting. Google ended its access to the calendar account. 5 changes are waiting. ${ASK}`,
   });
 });
@@ -258,7 +258,7 @@ it("says email isn't going out while the sending account isn't set up, until it 
   expect(await deliver()).toMatchObject({ processed: 0, failed: 0 });
   expect(await sendingState(t.db, env)).toBe("stopped");
   expect(await warning()).toEqual({
-    lead: "HQ can't send email.",
+    lead: "The app can't send email.",
     text: `The sending account isn't set up. 3 emails are waiting. ${ASK}`,
   });
 

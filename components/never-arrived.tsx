@@ -35,7 +35,7 @@ export function NeverArrived({ atHome = false }: { atHome?: boolean }) {
         data-never-arrived
         className="mb-4 hidden rounded-md border border-border-default bg-canvas-subtle px-3 py-2"
       >
-        HQ can&apos;t show this page without JavaScript. Turn it on in your
+        The app can&apos;t show this page without JavaScript. Turn it on in your
         browser and open the page again
         {atHome ? (
           "."

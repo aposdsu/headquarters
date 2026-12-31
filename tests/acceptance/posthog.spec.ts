@@ -44,7 +44,9 @@ test("Confirm Record my visits is on to start, and turning it off is saved and c
   await page.goto(PAGE);
 
   await expect(record(page)).toBeChecked();
-  await expect(page.getByText(/HQ records how members use it/)).toBeVisible();
+  await expect(
+    page.getByText(/The app records how members use it/),
+  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Privacy notice" }),
   ).toHaveAttribute("href", "/privacy");
@@ -54,6 +56,9 @@ test("Confirm Record my visits is on to start, and turning it off is saved and c
   await expect(record(page)).not.toBeChecked();
   await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
   await expect(page.getByText(/Your visits aren.t recorded\./)).toBeVisible();
+  await expect(
+    page.getByText(/the app still sends an error report/),
+  ).toBeVisible();
   await expect.poll(() => stored(m.email)).toBe(false);
   await page.reload();
   await expect(record(page)).not.toBeChecked();

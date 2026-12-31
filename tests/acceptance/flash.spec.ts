@@ -35,8 +35,8 @@ needsDatabase();
 const NOTIFICATIONS = "/settings/notifications";
 const OFF_TEXT = "Push goes to devices where you turn it on.";
 const IPHONE_TEXT =
-  "To get push on an iPhone or iPad, add HQ to your Home Screen and open it from there.";
-const BLOCKED_TEXT = "This browser blocks notifications from HQ.";
+  "To get push on an iPhone or iPad, add APO App to your Home Screen and open it from there.";
+const BLOCKED_TEXT = "This browser blocks notifications from APO App.";
 const PHONE_WIDTHS = [320, 360, 390];
 const DESKTOP = { width: 1280, height: 800 };
 /** The text beside a button never gets narrower than this. */
@@ -216,7 +216,7 @@ async function followsItsOwnWidth(
 const turnOn = (flash: Locator) =>
   flash.getByRole("button", { name: "Turn on push for this device" });
 const howTo = (flash: Locator) =>
-  flash.getByRole("link", { name: "How to add HQ" });
+  flash.getByRole("link", { name: "How to add APO App" });
 
 test("Confirm on a 320, 360 or 390px screen the Turn on push button sits under the flash's text", async ({
   context,
@@ -270,7 +270,7 @@ test.describe("on an iPhone without HQ on its Home Screen", () => {
       "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
   });
 
-  test("Confirm on a 320, 360 or 390px screen the How to add HQ link sits under the flash's text", async ({
+  test("Confirm on a 320, 360 or 390px screen the link saying how to add the app sits under the flash's text", async ({
     context,
     page,
   }, info) => {

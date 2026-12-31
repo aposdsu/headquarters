@@ -30,7 +30,7 @@ const NOT_SENT: Record<
   bouncing: "Their email was bouncing.",
   "no-email": "They had no email that day.",
   expired: "Their link had run out.",
-  "too-late": "HQ stopped trying after 30 days.",
+  "too-late": "The app stopped trying after 30 days.",
   "email-changed": "Their email was changed, so the old invitation stopped.",
 };
 

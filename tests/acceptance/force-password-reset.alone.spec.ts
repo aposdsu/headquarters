@@ -93,8 +93,8 @@ async function withPassword(lastName: string) {
   return { id: m!.id, name: `Pat ${lastName}`, email };
 }
 
-const STOPPED = "HQ can't send email right now.";
-const PAUSED = "Gmail isn't taking more email from HQ for now.";
+const STOPPED = "The app can't send email right now.";
+const PAUSED = "Gmail's sending limit is reached.";
 
 const stoppedSecond =
   "Pat can't sign in until it's working again. If no link comes then, Forgot password sends one. If someone else may be using the account, reset it anyway: it signs them out at once.";
@@ -202,7 +202,7 @@ const cannot = [
     first: PAUSED,
     second: pausedSecond,
     toast: (name: string) =>
-      `Password reset. HQ will try to send ${name} a link.`,
+      `Password reset. The app will try to send ${name} a link.`,
     shotName: "force-reset-gmail-full",
   },
   {
@@ -211,7 +211,7 @@ const cannot = [
     first: STOPPED,
     second: stoppedSecond,
     toast: (name: string) =>
-      `Password reset. ${name} can't sign in until HQ can send email again.`,
+      `Password reset. ${name} can't sign in until the app can send email again.`,
     shotName: "force-reset-account-stopped",
     // One state is enough to show the two notices together.
     withBouncing: true,

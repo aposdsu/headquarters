@@ -37,11 +37,13 @@ const HEADER =
 const CHANNEL_COLUMN = "w-13 text-center lg:w-18";
 
 export function NotificationChoices({
+  appName,
   choices: stored,
   kinds,
   opened,
   push,
 }: {
+  appName: string;
   choices: Choices;
   /** The rows this member sees. */
   kinds: SettingKind[];
@@ -195,10 +197,10 @@ export function NotificationChoices({
         </Flash>
       )}
       <p className={cn("text-fg-muted", TYPE.small)}>
-        Everything shows in HQ. Choose where else it reaches you.
+        All notifications appear in the app. Choose where else to get them.
       </p>
       {push ? (
-        <PushDevice setup={push} online={online}>
+        <PushDevice appName={appName} setup={push} online={online}>
           {table}
         </PushDevice>
       ) : (

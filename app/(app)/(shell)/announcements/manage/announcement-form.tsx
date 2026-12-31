@@ -456,6 +456,7 @@ function Form({ data, draft }: Props) {
       postedAt: draft?.postedAt ?? null,
       postAt: postAt && whenIso(postAt, data.timeZone),
       edited: !!draft?.posted,
+      pinned: false,
       priority,
       execBoard: kind === "executive-board",
       audienceLine,
