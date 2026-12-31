@@ -50,3 +50,17 @@ export async function loadPhotoUrls(
   );
   return new Map(files.map((f, i) => [f.belongsToId, urls[i]!]));
 }
+
+/**
+ * These rows with their member's photo link (null when there's none), from
+ * one query for them all.
+ */
+export async function withPhotoUrls<T>(
+  db: Database,
+  rows: T[],
+  memberId: (row: T) => string,
+  size: PhotoSize = "small",
+): Promise<(T & { photoUrl: string | null })[]> {
+  const urls = await loadPhotoUrls(db, [...new Set(rows.map(memberId))], size);
+  return rows.map((r) => ({ ...r, photoUrl: urls.get(memberId(r)) ?? null }));
+}

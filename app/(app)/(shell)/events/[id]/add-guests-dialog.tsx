@@ -307,6 +307,7 @@ export function AddGuestsDialog({
                   ) : (
                     <MemberAvatar
                       initials={guestInitials(row.value)}
+                      photoUrl={null}
                       size={32}
                     />
                   )}

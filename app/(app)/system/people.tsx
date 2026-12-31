@@ -44,9 +44,22 @@ export function AddPersonButton({
 
 const AVATAR = "lg:size-8 lg:text-[0.8125rem]";
 
-/** Their initials, 40px on phones and tablets and 32px on desktop. */
-export function PersonAvatar({ initials }: { initials: string }) {
-  return <MemberAvatar initials={initials} size={40} className={AVATAR} />;
+/** Their photo or initials, 40px on phones and tablets and 32px on desktop. */
+export function PersonAvatar({
+  initials,
+  photoUrl,
+}: {
+  initials: string;
+  photoUrl: string | null;
+}) {
+  return (
+    <MemberAvatar
+      initials={initials}
+      photoUrl={photoUrl}
+      size={40}
+      className={AVATAR}
+    />
+  );
 }
 
 /** In a person's place until they've set their login up. */

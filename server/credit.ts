@@ -15,6 +15,7 @@ import {
 } from "./db/schema.ts";
 import { canSeeEvent, suggestionColumns, suggestionOf } from "./events.ts";
 import { loadMemberNames } from "./members/name.ts";
+import { loadPhotoUrls } from "./members/photos.ts";
 import type { Access } from "./permissions/check.ts";
 import { allIn } from "./in-turn.ts";
 
@@ -63,6 +64,7 @@ export type CreditRow = {
   memberId: string;
   memberName: string;
   memberInitials: string;
+  memberPhotoUrl: string | null;
   /** In the requirement's unit, as it was given. */
   amount: number;
   /** How much of it counts towards progress, after the cap. */
@@ -119,12 +121,15 @@ export async function listCredits(
     )
     .orderBy(desc(credits.createdAt), desc(credits.id));
 
-  const names = await loadMemberNames(db, [
-    ...new Set(
-      rows.flatMap((r) =>
-        r.addedById ? [r.memberId, r.addedById] : [r.memberId],
+  const [names, photos] = await Promise.all([
+    loadMemberNames(db, [
+      ...new Set(
+        rows.flatMap((r) =>
+          r.addedById ? [r.memberId, r.addedById] : [r.memberId],
+        ),
       ),
-    ),
+    ]),
+    loadPhotoUrls(db, [...new Set(rows.map((r) => r.memberId))], "small"),
   ]);
   const seen = where.viewer
     ? await eventsSeen(db, where.viewer, [
@@ -144,6 +149,7 @@ export async function listCredits(
     memberId: r.memberId,
     memberName: names.get(r.memberId)?.name ?? "",
     memberInitials: names.get(r.memberId)?.initials ?? "",
+    memberPhotoUrl: photos.get(r.memberId) ?? null,
     amount: r.amount,
     counted: counted.get(r.id) ?? r.amount,
     fromEvent: r.fromEvent,
