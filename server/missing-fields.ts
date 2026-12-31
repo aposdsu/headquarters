@@ -99,9 +99,10 @@ async function finishedStatus(
 
 /**
  * Everyone still in the chapter, by name, with the fields they're missing, and
- * the status whose missing fields Reports leaves out.
+ * the status whose missing fields Reports leaves out. With `only`, just that
+ * member is read.
  */
-async function readProfiles(db: Database) {
+async function readProfiles(db: Database, only?: string) {
   const [allFields, term] = await allIn(db, [
     async () => listProfileFields(db),
     async () => termForToday(db),
@@ -139,7 +140,12 @@ async function readProfiles(db: Database) {
           accountTypes,
           eq(accountTypes.id, memberAccountTypes.accountTypeId),
         )
-        .where(isNull(members.removedAt))
+        .where(
+          and(
+            isNull(members.removedAt),
+            only ? eq(members.id, only) : undefined,
+          ),
+        )
         .orderBy(
           asc(shownFirstNameSql),
           asc(members.lastName),
@@ -160,6 +166,7 @@ async function readProfiles(db: Database) {
               asked.map((f) => f.id),
             ),
             sql`btrim(${profileAnswers.value}) <> ''`,
+            only ? eq(profileAnswers.memberId, only) : undefined,
           ),
         ),
   ]);
@@ -275,8 +282,8 @@ export async function ownMissingFieldNames(
   db: Database,
   memberId: string,
 ): Promise<string[]> {
-  const { people } = await readProfiles(db);
-  const own = people.find((p) => p.id === memberId);
+  const { people } = await readProfiles(db, memberId);
+  const own = people[0];
   return own && !own.isFinished ? own.fields.map((f) => f.name) : [];
 }
 

@@ -19,6 +19,7 @@ import {
 import { loadOfficerTable } from "../../server/members/table.ts";
 import {
   loadProfilesToFix,
+  ownMissingFieldNames,
   profilesToFixRows,
 } from "../../server/missing-fields.ts";
 import { loadAccess } from "../../server/permissions/check.ts";
@@ -209,4 +210,18 @@ it("Confirm Membership isn't told who is missing what for an officer who can't s
   );
   expect(table.missingFields).toBeNull();
   expect(table.members.every((m) => m.missing === undefined)).toBe(true);
+});
+
+it("Confirm a member's own missing fields are the same as the ones Reports lists for them", async () => {
+  const { db, ann, bea, access } = await chapter(ACTIVE, ...VIEWS);
+  const { missing } = await loadProfilesToFix(db, access);
+  expect(missing.length).toBeGreaterThan(0);
+  for (const memberId of [ann, bea]) {
+    const listed = missing.find((m) => m.memberId === memberId);
+    expect(await ownMissingFieldNames(db, memberId)).toEqual(
+      listed ? listed.fields.map((f) => f.name) : [],
+    );
+  }
+  // Someone with nothing missing, or not in the chapter, has nothing to add.
+  expect(await ownMissingFieldNames(db, crypto.randomUUID())).toEqual([]);
 });
