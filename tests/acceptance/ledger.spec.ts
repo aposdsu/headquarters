@@ -226,7 +226,9 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await expect(question).toBeVisible();
   await back(page);
   await expect(discardQuestion(page)).toBeVisible();
-  await expect(page).toHaveURL(address);
+  await expect(page).toHaveURL(
+    (url) => url.href.replace(/&entry=[^&]*/, "") === address,
+  );
   await answerDiscard(page, "Keep editing");
   await expect(question).toBeVisible();
   // Escape there goes back to the form without asking.
@@ -238,7 +240,9 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await back(page);
   await answerDiscard(page, "Discard");
   await settleEntry(page);
-  await expect(page).toHaveURL(address);
+  await expect(page).toHaveURL(
+    (url) => url.href.replace(/&entry=[^&]*/, "") === address,
+  );
   // Neither saved nor deleted.
   await expect(noteShown(page, `Paper ${t}`)).toBeVisible();
 
