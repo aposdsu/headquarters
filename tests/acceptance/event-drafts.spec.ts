@@ -52,7 +52,8 @@ const titleField = (page: Page) => page.getByLabel("Title");
 const draftsButton = (page: Page) =>
   page.getByRole("button", { name: /^Drafts/ });
 const drawer = (page: Page) => page.getByRole("dialog", { name: "Drafts" });
-const addDialog = (page: Page) => page.getByRole("dialog", { name: "Add file" });
+const addDialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Add file" });
 
 const pdf = (name: string) => ({
   name,
@@ -118,7 +119,9 @@ async function seedDraft(browser: Browser, memberEmail: string, title: string) {
     const page = await context.newPage();
     await page.goto("/events/new");
     await titleField(page).fill(title);
-    await expect(page.getByText(/Draft · Saved/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/Draft · Saved/)).toBeVisible({
+      timeout: 15_000,
+    });
     const [draft] = (await getDb().select().from(eventDrafts)).filter(
       (d) => titleOf(d) === title,
     );
@@ -334,9 +337,9 @@ test("Confirm the Drafts drawer with none says so and offers New event", async (
     drawer(page).getByText("A new event saves itself here as you fill it in."),
   ).toBeVisible();
   await expect(
-    drawer(page).getByRole("link", { name: "New event" }).or(
-      drawer(page).getByRole("button", { name: "New event" }),
-    ),
+    drawer(page)
+      .getByRole("link", { name: "New event" })
+      .or(drawer(page).getByRole("button", { name: "New event" })),
   ).toBeVisible();
 });
 
@@ -357,7 +360,9 @@ test("Confirm discarding a draft asks first, keeps it on Cancel, and deletes it 
 
   await page.goto("/events");
   await openDrawer(page);
-  await click(drawer(page).getByRole("button", { name: `Discard ${title} draft` }));
+  await click(
+    drawer(page).getByRole("button", { name: `Discard ${title} draft` }),
+  );
   const question = page
     .getByRole("alertdialog", { name: "Discard this draft?" })
     .or(page.getByRole("dialog", { name: "Discard this draft?" }));
@@ -369,7 +374,9 @@ test("Confirm discarding a draft asks first, keeps it on Cancel, and deletes it 
   await expect(question).toBeHidden();
   expect(await draftsOf(me.id)).toHaveLength(1);
 
-  await click(drawer(page).getByRole("button", { name: `Discard ${title} draft` }));
+  await click(
+    drawer(page).getByRole("button", { name: `Discard ${title} draft` }),
+  );
   await click(question.getByRole("button", { name: "Discard draft" }));
   await expect(page.getByText("Draft discarded.").first()).toBeVisible();
   await expect(drawer(page).getByText(title)).toHaveCount(0);
@@ -421,7 +428,9 @@ test("Confirm a draft shows to no other member: not on Events, in any calendar v
   const plain = await makeMember({ lastName: `Plain${tag()}`, signIn: true });
   await signIn(context, plain.email);
   await expectDraftHidden(context, page, id, title);
-  expect(await getDb().select().from(events).where(eq(events.id, id))).toHaveLength(0);
+  expect(
+    await getDb().select().from(events).where(eq(events.id, id)),
+  ).toHaveLength(0);
 });
 
 test("Confirm a draft shows to no co-organiser or calendar editor either, and they cannot open or discard it", async ({
@@ -502,9 +511,14 @@ test("Confirm creating the event from a draft makes an ordinary event, removes t
   const [draft] = await draftsOf(me.id);
 
   await click(
-    page.getByRole("button", { name: "Create event" }).filter({ visible: true }).first(),
+    page
+      .getByRole("button", { name: "Create event" })
+      .filter({ visible: true })
+      .first(),
   );
-  await expect(page.getByText("Event created.").filter({ visible: true })).toBeVisible();
+  await expect(
+    page.getByText("Event created.").filter({ visible: true }),
+  ).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/events/${draft!.id}`));
   await expect(
     page.getByRole("heading", { name: title, level: 1 }),
@@ -513,7 +527,10 @@ test("Confirm creating the event from a draft makes an ordinary event, removes t
   await shot(page, testInfo, "event-created-from-draft");
 
   expect(await draftsOf(me.id)).toHaveLength(0);
-  const [made] = await getDb().select().from(events).where(eq(events.id, draft!.id));
+  const [made] = await getDb()
+    .select()
+    .from(events)
+    .where(eq(events.id, draft!.id));
   expect(made?.title).toBe(title);
 });
 
@@ -565,14 +582,25 @@ test("Confirm editing an existing event changes nothing and makes no draft until
   await titleField(page).fill(`${original} renamed`);
   await page.clock.runFor(10_000);
 
-  const [row] = await getDb().select().from(events).where(eq(events.id, made.data.id));
+  const [row] = await getDb()
+    .select()
+    .from(events)
+    .where(eq(events.id, made.data.id));
   expect(row?.title).toBe(original);
   expect(await draftsOf(me.id)).toHaveLength(0);
 
-  await click(page.getByRole("button", { name: "Save changes" }).filter({ visible: true }).first());
+  await click(
+    page
+      .getByRole("button", { name: "Save changes" })
+      .filter({ visible: true })
+      .first(),
+  );
   await expect
     .poll(async () => {
-      const [r] = await getDb().select().from(events).where(eq(events.id, made.data.id));
+      const [r] = await getDb()
+        .select()
+        .from(events)
+        .where(eq(events.id, made.data.id));
       return r?.title;
     })
     .toBe(`${original} renamed`);

@@ -172,7 +172,9 @@ async function world() {
     return r.data.fileId as string;
   };
   const fileRow = async (id: string) =>
-    ((await db.select().from(s.storedFiles)) as any[]).find((f) => f.id === id)!;
+    ((await db.select().from(s.storedFiles)) as any[]).find(
+      (f) => f.id === id,
+    )!;
   const eventRows = async (id: string) =>
     ((await db.select().from(s.events)) as any[]).filter((e) => e.id === id);
   /** Every table that holds the id anywhere in a row, by name. */
@@ -391,7 +393,9 @@ describe("What a draft's files do", () => {
     await deleteQueuedObjects(w.db);
 
     expect((await w.fileRow(confirmed)).deletedAt).toBeNull();
-    expect(await w.lib.getEventDraft(w.db, w.maker.memberId, id)).not.toBeNull();
+    expect(
+      await w.lib.getEventDraft(w.db, w.maker.memberId, id),
+    ).not.toBeNull();
     expect((await w.fileRow(stray)).deletedAt).toBeTruthy();
   });
 
@@ -433,7 +437,9 @@ describe("Deleting an account", () => {
 
     expect(await w.lib.listEventDrafts(w.db, w.maker.memberId)).toHaveLength(0);
     expect((await w.fileRow(myFile)).deletedAt).toBeTruthy();
-    expect(await w.lib.getEventDraft(w.db, other.memberId, theirs)).not.toBeNull();
+    expect(
+      await w.lib.getEventDraft(w.db, other.memberId, theirs),
+    ).not.toBeNull();
     expect((await w.fileRow(theirFile)).deletedAt).toBeNull();
   });
 });
