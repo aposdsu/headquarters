@@ -2,7 +2,7 @@
 
 import { Ellipsis, Plus } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { DurationField } from "@/components/duration-field";
 import { PickOne, type PickableMember } from "@/components/member-picker";
@@ -14,6 +14,7 @@ import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
 import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
+import { useTotalsChoice } from "./totals-choice";
 import { SearchField } from "@/components/ui/search-field";
 import { parseDuration } from "@/lib/duration";
 import { saidKeptFirst } from "@/lib/kept-first";
@@ -336,6 +337,7 @@ function CreditTable({
   meId,
   onDelete,
   oneMember = false,
+  folded = false,
 }: {
   requirement: CreditRequirement;
   credits: ShownCredit[];
@@ -345,11 +347,14 @@ function CreditTable({
   onDelete: (credit: ShownCredit) => void;
   /** Every row is one member's, so none names them. */
   oneMember?: boolean;
+  /** Part and Note sit under From, for a table with less width. */
+  folded?: boolean;
 }) {
   const fig = (n: number) => capFigure(r.kind, n);
   // One member's box sits beside their required amount on desktop, so its
   // columns only fit from a wider window.
   const wideOnly = oneMember ? "max-xl:hidden" : "max-lg:hidden";
+  const wideHidden = folded ? "hidden" : wideOnly;
   const narrowOnly = oneMember ? "xl:hidden" : "lg:hidden";
   const rowPad = oneMember ? "xl:py-2" : "lg:py-2";
   const from = (c: ShownCredit) => {
@@ -389,10 +394,14 @@ function CreditTable({
           {!oneMember && <th className="px-4 py-2 font-semibold">Member</th>}
           <th className="px-4 py-2 text-right font-semibold">Amount</th>
           {r.parts.length > 0 && (
-            <th className="px-4 py-2 font-semibold">Part</th>
+            <th className={cn("px-4 py-2 font-semibold", folded && "hidden")}>
+              Part
+            </th>
           )}
           <th className="px-4 py-2 font-semibold">From</th>
-          <th className="px-4 py-2 font-semibold">Note</th>
+          <th className={cn("px-4 py-2 font-semibold", folded && "hidden")}>
+            Note
+          </th>
           <th className="px-4 py-2 font-semibold">Date</th>
           <th className="w-8">
             <span className="sr-only">Actions</span>
@@ -456,10 +465,17 @@ function CreditTable({
               )}
             </td>
             {r.parts.length > 0 && (
-              <td className={cn("px-4 py-2", wideOnly)}>{c.partName}</td>
+              <td className={cn("px-4 py-2", wideHidden)}>{c.partName}</td>
             )}
-            <td className={cn("px-4 py-2", wideOnly)}>{from(c)}</td>
-            <td className={cn("px-4 py-2", wideOnly)}>{c.note}</td>
+            <td className={cn("px-4 py-2", wideOnly)}>
+              {from(c)}
+              {folded && (c.partName || c.note) && (
+                <span className={cn("block text-fg-muted", TYPE.small)}>
+                  {[c.partName, c.note].filter(Boolean).join(" · ")}
+                </span>
+              )}
+            </td>
+            <td className={cn("px-4 py-2", wideHidden)}>{c.note}</td>
             <td className={cn("px-4 py-2 whitespace-nowrap", wideOnly)}>
               {c.date}
             </td>
@@ -485,6 +501,7 @@ export function CreditTab({
   blocked,
   canDelete,
   meId,
+  trailing,
 }: {
   requirement: CreditRequirement;
   credits: ShownCredit[];
@@ -492,8 +509,11 @@ export function CreditTab({
   /** Has "Add credit by hand", in the current term. */
   canDelete: boolean;
   meId: string;
+  /** At the end of the search row. */
+  trailing?: ReactNode;
 }) {
   const [search, setSearch] = useState("");
+  const { hidden: totalsHidden } = useTotalsChoice();
   const [deleting, setDeleting] = useState<ShownCredit | null>(null);
   const needle = search.trim().toLocaleLowerCase();
   const shown = needle
@@ -513,12 +533,15 @@ export function CreditTab({
           </p>
         ) : (
           <>
-            <SearchField
-              label="Search members"
-              className="mb-4 md:w-[320px]"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <SearchField
+                label="Search members"
+                className="md:w-[320px]"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {trailing}
+            </div>
             {shown.length === 0 ? (
               <div className="rounded-md border border-border-default px-4 py-6 text-center">
                 <p>No results.</p>
@@ -536,6 +559,7 @@ export function CreditTab({
                   credits={shown}
                   canDelete={canDelete}
                   meId={meId}
+                  folded={!totalsHidden}
                   onDelete={setDeleting}
                 />
               </div>

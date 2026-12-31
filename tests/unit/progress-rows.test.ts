@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { inPace } from "../../app/(app)/(shell)/requirements/[id]/progress.tsx";
+import { inPace } from "../../lib/progress-status.ts";
 import {
   countsLine,
   ProgressRows,
