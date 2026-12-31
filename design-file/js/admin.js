@@ -602,12 +602,13 @@
   // Frames: st.filtered ; st.nomatch ; st.empty ; st.loading ; st.failed ; st.overlay: dates
   S.audit = function (ctx, st) {
     st = Object.assign({}, st || {});
-    var d = isD(ctx), p = isP(ctx), sz = d ? null : 'lg', LT = st.log ? LG_TABS.filter(function (t) { return t[0] === (st.tab || 'all'); })[0] || LG_TABS[0] : null, tab = LT ? LT[0] : 'changes', chg = tab === 'changes', kindOf = function (a) { return a[8] ? a[8].k : 'changes'; };
+    var TABS = st.tabs || LG_TABS; // a frame can give Logs its own tabs and counts
+    var d = isD(ctx), p = isP(ctx), sz = d ? null : 'lg', LT = st.log ? TABS.filter(function (t) { return t[0] === (st.tab || 'all'); })[0] || TABS[0] : null, tab = LT ? LT[0] : 'changes', chg = tab === 'changes', kindOf = function (a) { return a[8] ? a[8].k : 'changes'; };
     var COLS = chg ? AU_COLS : LG_COLS[tab], W = LT ? [LT[2], LT[3]] : ['changes', 'change'], cap = function (t) { return t.charAt(0).toUpperCase() + t.slice(1); };
     // Logs holds the chapter's own changes too, once each: the system admins' list already has the ones they share.
-    var all0 = st.log ? st.rows.concat(AUDIT.filter(function (a) { return !st.rows.some(function (b) { return b[4] === a[4]; }); })) : null;
+    var all0 = st.log && st.own ? st.rows : st.log ? st.rows.concat(AUDIT.filter(function (a) { return !st.rows.some(function (b) { return b[4] === a[4]; }); })) : null;
     var src = st.log ? all0.filter(function (a) { return tab === 'all' || kindOf(a) === tab; }) : st.sys ? st.rows : AUDIT.concat(AUDIT_PR.filter(function (a) { return AUDIT.indexOf(a) < 0; }));
-    var part = function (a) { return a[8] ? [a[8].p[0], a[8].p[1], '', ''] : AU_PARTS[a[1]] || ['Changed', '', '', '']; }, nameOf = function (a) { return a[0] === '' ? '' : st.log && a[0] === 'app' ? 'App' : auditWho(a[0], 24)[1]; };
+    var part = function (a) { return a[9] || (a[8] ? [a[8].p[0], a[8].p[1], '', ''] : AU_PARTS[a[1]] || ['Changed', '', '', '']); }, nameOf = function (a) { return a[0] === '' ? '' : st.log && a[0] === 'app' ? 'App' : auditWho(a[0], 24)[1]; };
     var roleOf = function (a) { return a[0] === 'app' ? 'App' : a[0] === 'dev' ? 'Developer' : /^sys/.test(a[0]) ? 'System admin' : /^(pr|df|hp)$/.test(a[0]) ? 'Admin' : 'Member'; };
     var val = { date: function (a) { return a[4]; }, person: nameOf, role: roleOf, action: function (a) { return part(a)[0]; }, type: function (a) { return a[3]; }, record: function (a) { return a[2]; }, field: function (a) { return part(a)[1]; }, before: function (a) { return part(a)[2]; }, after: function (a) { return part(a)[3]; }, status: function (a) { return a[8] ? a[8].s : ''; }, kind: function (a) { return LG_KIND[kindOf(a)]; }, times: function (a) { return a[8] && a[8].n != null ? String(a[8].n) : ''; }, first: function (a) { return a[8] && a[8].first || ''; } };
     var uniq = function (l) { return l.filter(function (x, i) { return l.indexOf(x) === i; }).sort(); }, opts = function (all, k) { return [all].concat(uniq(src.map(val[k]).filter(Boolean))); };
@@ -689,7 +690,7 @@
       var inner = FS.map(function (x) { return fl(x[0], x[1]); }).join('') + (range ? '<div class="ad-dates" style="margin-top:16px">' + range.map(function (y) { return U.field({ label: y[0], inp: { value: y[1] } }); }).join('') + '</div>' : '');
       overlay = box({ title: LT ? 'Filter ' + (tab === 'all' ? 'the logs' : W[0]) : 'Filter the audit log', body: '<div class="ad-dlgform">' + inner + '</div>', foot: U.btn('Clear all', { v: 'invisible', size: 'lg', act: AU_CLEAR }) + U.btn('Show ' + total.toLocaleString('en-US') + ' ' + W[total === 1 ? 1 : 0], { v: 'primary', size: 'lg', cls: 'grow', act: 'rsm:audit:overlay=|om=', attrs: { style: 'flex:1' } }) });
     }
-    return { nav: 'audit', width: d ? 'wide' : '', body: head + (LT ? U.tabs(LG_TABS.map(function (t) { return { t: t[1], cur: t[0] === tab, act: AU_CLEAR + '|tab=' + t[0] + '|sort=|dir=|grp=|cols=|sel=' }; }), 'au-tabs') : '') + filters + body, overlay: overlay, toast: st.toast };
+    return { nav: 'audit', width: d ? 'wide' : '', body: head + (LT ? U.tabs(TABS.map(function (t) { return { t: t[1], cur: t[0] === tab, act: AU_CLEAR + '|tab=' + t[0] + '|sort=|dir=|grp=|cols=|sel=' }; }), 'au-tabs') : '') + filters + body, overlay: overlay, toast: st.toast };
   };
   // One entry that isn't a change: its facts, and for a problem what changed before it began.
   function lgEntry(ctx, o) {
