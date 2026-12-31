@@ -140,7 +140,7 @@ export type LeaderboardTask = { id: string; title: string; dueOn: string };
 
 /**
  * The term's tasks that get a board, soonest due first: ones set for more than
- * one member. Tasks HQ adds (dues, hand-overs) have none.
+ * one member. Tasks the app adds (dues, hand-overs) have none.
  */
 export async function leaderboardTasks(
   db: Database,
