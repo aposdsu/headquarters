@@ -97,7 +97,7 @@ const HERE = [
   "server/position-impact.ts › peopleChanged",
   "server/invitations.ts › emailOwner",
   "server/invitations.ts › listInvitations",
-  "server/leaderboard.ts › loadLeaderboards",
+  "server/leaderboard.ts › loadPeople",
   "server/members/details.ts › loadMemberDetails",
   "server/members/roster.ts › loadRoster",
   "server/members/update-plan.ts › planMemberUpdate",
