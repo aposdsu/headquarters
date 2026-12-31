@@ -78,7 +78,7 @@ test("Confirm the President sees every budget and changes who can see each one, 
     .or(main.getByRole("link", { name: "Change", exact: true }))
     .filter({ visible: true })
     .first();
-  const dialog = page.getByRole("dialog", { name: "Who can see this budget" });
+  const dialog = page.getByRole("dialog", { name: "Visibility", exact: true });
   const board = dialog.getByRole("checkbox", { name: "The executive board" });
   for (const id of ids) {
     await page.goto(`/money/budgets/${id}`);

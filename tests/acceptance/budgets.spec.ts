@@ -24,11 +24,11 @@ import { expectUnderlined } from "./link-underline-helpers";
 // Names the screens must carry: the list is at /money/budgets (the Money
 // page's "Budgets" tab), a budget at /money/budgets/<id>. "New budget" opens a
 // dialog with "For" (a picker, "Search groups and positions"), "Amount",
-// "Who can see this" ("The committee's chair", "The executive board", "People
+// "Visibility" ("The committee's chair", "The executive board", "People
 // and groups") and "Create budget". Each row is a link named like "Service
 // Committee, $240.00 of $500.00 spent, within budget". A budget's page has
-// "Record spending" and a "Change" control that opens "Who can see this
-// budget". The entry dialog has a "Budget" select for money out.
+// "Record spending" and a "Change" control that opens "Visibility". The
+// entry dialog has a "Budget" select for money out.
 // Other tests' budgets are in the same list, so no test counts or totals what
 // someone who sees every budget sees. Entries are dated in 2099.
 
@@ -353,7 +353,7 @@ test("Confirm someone with Manage the ledger changes who can see a budget and it
         .filter({ visible: true })
         .first(),
     );
-    return page.getByRole("dialog", { name: "Who can see this budget" });
+    return page.getByRole("dialog", { name: "Visibility", exact: true });
   };
   let dialog = await openSetting();
   const board = dialog.getByRole("checkbox", { name: "The executive board" });

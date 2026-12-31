@@ -9,6 +9,7 @@ import {
   isPhone,
   needsDatabase,
   shot,
+  showMore,
 } from "./shell-helpers";
 import { back, expectNoDialog } from "./discard-helpers";
 import { followLinkAway, keepEditing } from "./leaving-helpers";
@@ -771,10 +772,10 @@ test("Confirm searching the Members page finds people on other tabs under In oth
   await expect(found).toHaveCount(10);
   await expect(others.locator("..")).toContainText("12");
   await tabUnchanged();
-  await click(main(page).getByRole("button", { name: "Show 2 more" }));
+  await click(await showMore(main(page), 10, 12));
   await expect(found).toHaveCount(12);
   await expect(
-    main(page).getByRole("button", { name: /^Show \d+ more$/ }),
+    main(page).getByRole("button", { name: /^Show more members,/ }),
   ).toHaveCount(0);
 
   await searchField(page).fill("");

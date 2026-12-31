@@ -37,7 +37,7 @@ import {
   searchField,
   tag,
 } from "./roster-helpers";
-import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, seenText, shot } from "./shell-helpers";
 
 needsDatabase();
 
@@ -88,7 +88,7 @@ test("Confirm an officer with View reports and Edit member details has a Profile
   await expect(box).toContainText(/Email bounces\s*[1-9][\d,]*/);
   await shot(page, testInfo, "profiles-box");
 
-  await click(box.getByRole("link", { name: "See who" }));
+  await click(box.getByRole("link", { name: "View members" }));
   await expect(page).toHaveURL(new RegExp(`${PROFILES}$`));
   await expect(profilesTab(page)).toHaveAttribute("aria-current", "page");
   await expect(missingBox(page)).toBeVisible();
@@ -256,11 +256,17 @@ test("Confirm each box shows 10 members and Show all as its last row, which show
   await signIn(context, officer.email);
   await page.goto(PROFILES);
 
-  for (const box of [missingBox(page), bouncesBox(page)]) {
+  for (const [box, name] of [
+    [missingBox(page), "Missing fields"],
+    [bouncesBox(page), "Email bounces"],
+  ] as const) {
     await expect(memberRows(page, box)).toHaveCount(10);
     const all = showAllIn(box);
     await expect(all).toBeVisible();
-    const total = (await all.innerText()).match(/[\d,]+/)![0]!;
+    const counted = new RegExp(`${name}\\s*([\\d,]+)`);
+    const total = (await box.innerText()).match(counted)![1]!;
+    await expect(all).toHaveAccessibleName(`Show all ${total} in ${name}`);
+    await expect.poll(() => seenText(all)).toBe("Show all");
     const n = Number(total.replace(/,/g, ""));
     expect(n).toBeGreaterThanOrEqual(11);
     await expect(box.getByText(total, { exact: true }).first()).toBeVisible();
