@@ -236,7 +236,10 @@ test("Confirm when 4 announcements a reader can see are pinned, only the 3 most 
     ids.push(await seedAnnouncement(poster, { text }));
   }
   // e is unpinned and posted after b, so by date it comes before b.
-  for (const [i, hoursAgo] of [[1, 2], [4, 1]] as const) {
+  for (const [i, hoursAgo] of [
+    [1, 2],
+    [4, 1],
+  ] as const) {
     await getDb().$client.query(
       "update announcements set posted_at = now() - make_interval(hours => $1) where id = $2",
       [hoursAgo, ids[i]],
