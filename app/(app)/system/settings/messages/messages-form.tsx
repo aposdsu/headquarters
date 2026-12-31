@@ -68,7 +68,7 @@ function OpenMessagesForm({
     >
       {leaving.question}
       <RadioGroup
-        label="Most people in a group"
+        label="Group size limit"
         value={limit}
         onChange={(value) => {
           setLimit(value);

@@ -273,8 +273,8 @@ test("Confirm following a step's button and completing it ticks the step off and
   await signIn(context, SEEDED.admin);
   await page.goto("/setup");
   const next = main(page)
-    .getByRole("link", { name: "Choose them" })
-    .or(main(page).getByRole("button", { name: "Choose them" }));
+    .getByRole("link", { name: "Choose", exact: true })
+    .or(main(page).getByRole("button", { name: "Choose", exact: true }));
   await press(next);
   await expect(page).toHaveURL(/\/setup\/leaders$/);
   await expect(

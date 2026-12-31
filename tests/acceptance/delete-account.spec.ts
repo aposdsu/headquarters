@@ -998,7 +998,7 @@ async function asViewer(browser: Browser, testInfo: TestInfo, email: string) {
   return { context, page: await context.newPage() };
 }
 
-test("Confirm a calendar only a deleted account could see stays private: an ordinary member sees neither it nor its events, and Settings lists it as Nobody chosen", async ({
+test("Confirm a calendar only a deleted account could see stays private: an ordinary member sees neither it nor its events, and Settings lists it as Not set", async ({
   browser,
   context,
   page,
@@ -1037,7 +1037,7 @@ test("Confirm a calendar only a deleted account could see stays private: an ordi
     const row = main(page)
       .getByRole("listitem")
       .filter({ hasText: hidden.name });
-    await expect(row).toContainText("Nobody chosen");
+    await expect(row).toContainText("Not set");
     await expect(row).not.toContainText("Former member");
     await expect(row).not.toContainText("Everyone in the chapter");
     await expect(page.getByText(`Pat Solo${t}`)).toHaveCount(0);

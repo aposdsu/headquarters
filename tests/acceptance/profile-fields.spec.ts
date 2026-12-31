@@ -42,8 +42,8 @@ import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 //
 // Assumed on the screens, because no wording is approved for them: a field's
 // row on the list is a link or button named by the field's name; its form has
-// the labels "Name", "Kind", "Who can see it", the radio groups "Who decides"
-// ("The chapter", "Each member") and "Who can edit it", the checkbox "Ask for it
+// the labels "Name", "Kind", "Visibility", the radio groups "Who decides"
+// ("The chapter", "Each member") and "Edit access", the checkbox "Ask for it
 // during onboarding", and the buttons "Add field" / "Save field" and "Delete
 // field…". The select on Edit profile is a button named "Who can see your
 // <field name in lower case>", opening a menu of menu items.

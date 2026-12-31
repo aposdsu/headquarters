@@ -117,7 +117,7 @@ test("Confirm someone with Manage calendars pastes a public link, sees the calen
 
     await page.getByLabel("Name in APO App").fill(name);
     await click(page.getByRole("radio", { name: "Green" }));
-    await expect(page.getByLabel("Who can see it")).toBeVisible();
+    await expect(page.getByLabel("Visibility")).toBeVisible();
     await click(page.getByRole("button", { name: "Add calendar" }));
     await expect(page).toHaveURL(/\/settings\/chapter\/calendars$/);
     await expect(

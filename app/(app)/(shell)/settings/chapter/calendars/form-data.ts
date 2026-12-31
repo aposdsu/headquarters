@@ -27,7 +27,7 @@ import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { plural } from "../../../groups/parts";
 
-// What the calendar form offers for "Who can see it": each choice with how
+// What the calendar form offers for "Visibility": each choice with how
 // many members it reaches this term, the types each account type includes,
 // and the color a new calendar starts on.
 

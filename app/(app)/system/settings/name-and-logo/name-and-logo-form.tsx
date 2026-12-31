@@ -131,7 +131,7 @@ function OpenNameAndLogoForm({
         <Field
           id="appName"
           label="App name"
-          hint="What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab."
+          hint="Shown in the menu, sign-in page, emails and browser tab."
           error={errors.appName}
         >
           {(props) => (

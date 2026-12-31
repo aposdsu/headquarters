@@ -273,7 +273,7 @@ function OpenAccountTypeForm({
         <Field
           id="buildsOnId"
           label="Builds on"
-          hint="Gets everything the type it builds on has. You can change an amount for this type, but nothing can be taken away."
+          hint="Includes everything from the type it builds on. Amounts can be changed, but nothing can be removed."
           error={errors.buildsOnId}
         >
           {(props) => (

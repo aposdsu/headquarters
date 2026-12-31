@@ -33,7 +33,7 @@ changingFieldsTest(
     await expect(page.getByText("Give the field a name.")).toBeVisible();
 
     await page.getByLabel("Name", { exact: true }).fill(name);
-    await choose(page, "Who can see it", "Private");
+    await choose(page, "Visibility", "Private");
     await click(page.getByRole("radio", { name: "Each member" }));
     await click(page.getByRole("radio", { name: "Only officers" }));
     await click(

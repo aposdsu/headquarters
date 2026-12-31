@@ -412,9 +412,7 @@ test("Confirm system Settings lists Name and logo under The app, and the page sh
     await expect(nameField(page).filter({ visible: true })).toBeVisible();
     await expect(
       page
-        .getByText(
-          "What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab.",
-        )
+        .getByText("Shown in the menu, sign-in page, emails and browser tab.")
         .filter({ visible: true }),
     ).toBeVisible();
     await expect(
@@ -825,7 +823,7 @@ test("Confirm the name saved here is the General settings' App name, and one sav
     await expect(nameField(page)).toHaveValue("Shared Name One");
     await expect(
       page.getByText(
-        "What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab. The system admin can change it too.",
+        "Shown in the menu, sign-in page, emails and browser tab.",
       ),
     ).toBeVisible();
     await nameField(page).fill("Shared Name Two");
