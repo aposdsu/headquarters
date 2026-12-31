@@ -52,14 +52,26 @@ export function ManageView({
 
   const run = async (
     id: string,
-    action: () => Promise<{ ok: boolean }>,
+    action: () => Promise<{
+      ok: boolean;
+      fieldErrors?: Record<string, string[] | undefined>;
+    }>,
     done: string,
     failed: string,
   ) => {
     setBusy(id);
     try {
       const result = await within15s(action());
-      if (!result.ok) throw new Error("refused");
+      if (!result.ok) {
+        // A pin refused by the limit says why.
+        const why = result.fieldErrors?.pinned?.[0];
+        if (why) {
+          toast.error(why);
+          setBusy(null);
+          return;
+        }
+        throw new Error("refused");
+      }
       toast.success(done);
       setDeleting(null);
     } catch (error) {
