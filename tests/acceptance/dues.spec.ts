@@ -3117,6 +3117,141 @@ test("Confirm a member's account has no Owes fact, and says what is owed in dues
   }
 });
 
+/** A fee in a term long before last term, with one payment toward it. Returns what a test needs to find and remove them. */
+async function arrangeFeeFromLongAgo(
+  by: { id: string },
+  memberId: string,
+  feeName: string,
+) {
+  const [{ id: termId }] = await query<{ id: string }>(
+    // A day of its own far in the past: terms can't overlap, and the desktop
+    // and phone runs of a test arrange theirs at the same time.
+    "insert into terms (name, starts_on, ends_on) select $1, d, d + 1 from (select date '1900-01-01' + floor(random() * 17900)::int as d) x returning id",
+    [`Earlier term ${feeName}`],
+  );
+  const feeId = await arrangeFee(by, {
+    name: feeName,
+    amount: "20.00",
+    dueOn: "2099-04-01",
+    memberIds: [memberId],
+  });
+  await query("update fees set term_id = $2 where id = $1", [feeId, termId]);
+  const paid = await recordPayment(
+    getDb(),
+    { memberId: by.id },
+    {
+      memberId,
+      charge: { kind: "fee", feeId },
+      amount: "10.00",
+      paidOn: "2025-09-02",
+    },
+  );
+  expect(paid.ok, JSON.stringify(paid)).toBe(true);
+  return async () => {
+    await query("delete from dues_payments where fee_id = $1", [feeId]);
+    await query("delete from fees where id = $1", [feeId]);
+    await query("delete from terms where id = $1", [termId]);
+  };
+}
+
+test("Confirm History's last row is a Show earlier button that adds the terms before last term in place, with no chevron and the address unchanged, a date in another year carries its year, and the button goes once none are left", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Earlier type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    lastName: `Earlier${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  const feeName = `Old retreat ${t}`;
+  const remove = await arrangeFeeFromLongAgo(treasurer, member.id, feeName);
+  try {
+    await signIn(context, member.email);
+    await page.goto("/owe");
+    const history = boxHeaded(page, "History");
+    await expect(history).toBeVisible();
+    const showEarlier = history.getByRole("button", {
+      name: "Show earlier",
+      exact: true,
+    });
+    await expect(showEarlier).toBeVisible();
+    // Not yet: the fee belongs to a term before last term.
+    // (Its rows are in the page for visitors without scripts, but hidden.)
+    await expect(history.getByText(feeName).first()).toBeHidden();
+    // The box's last row, spanning the box, with no icon on it.
+    const buttonBox = (await showEarlier.boundingBox())!;
+    const boxBox = (await history.boundingBox())!;
+    const charge = (await history
+      .getByText("Fall 2026 dues")
+      .first()
+      .boundingBox())!;
+    expect(buttonBox.y).toBeGreaterThan(charge.y);
+    expect(buttonBox.width).toBeGreaterThanOrEqual(boxBox.width - 34);
+    await expect(showEarlier.locator("svg")).toHaveCount(0);
+    await shot(page, testInfo, "history-show-earlier");
+
+    const address = page.url();
+    // One click adds a term's worth, so keep going while the button is there
+    // and the older entry isn't.
+    while (
+      (await showEarlier.count()) > 0 &&
+      !(await history.getByText(feeName).first().isVisible())
+    ) {
+      await click(showEarlier);
+      await expect(history).toBeVisible();
+    }
+    await expect(history.getByText(feeName).first()).toBeVisible();
+    expect(page.url()).toBe(address);
+    // Its payment, in another year than today's, carries the year.
+    await expect(
+      history.getByRole("listitem", {
+        name: `Payment toward ${feeName}, Tue, Sep 2, 2025, −$10.00`,
+      }),
+    ).toBeVisible();
+    await shot(page, testInfo, "history-earlier-shown");
+
+    // Once none are left, the button is gone.
+    while ((await showEarlier.count()) > 0) {
+      await click(showEarlier);
+      await expect(history).toBeVisible();
+    }
+    await expect(showEarlier).toHaveCount(0);
+    await expect(history.getByText(feeName).first()).toBeVisible();
+    expect(page.url()).toBe(address);
+  } finally {
+    await remove();
+  }
+});
+
+test("Confirm History has no Show earlier button when nothing is older than last term", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const type = await makeAccountType(`Nothing earlier type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    lastName: `Recent${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await arrangeEarlierFee(treasurer, member.id, `Last term fee ${t}`, "20.00");
+
+  await signIn(context, member.email);
+  await page.goto("/owe");
+  const history = boxHeaded(page, "History");
+  await expect(history.getByText(`Last term fee ${t}`)).toBeVisible();
+  await expect(history.getByText(`Fall 2026 dues`).first()).toBeVisible();
+  await expect(
+    history.getByRole("button", { name: "Show earlier" }),
+  ).toHaveCount(0);
+});
+
 test("Confirm Who owes what with its totals hidden never scrolls sideways on a tablet with text at twice its size", async ({
   context,
   page,
@@ -3242,3 +3377,46 @@ test("Confirm a long fee name in Due dates wraps between words with its date sti
   expect(await splitWords(name), "words split between lines").toEqual([]);
   await shot(page, testInfo, "long-fee-name-due-dates");
 });
+
+test(
+  "Confirm with JavaScript off, History shows the earlier term's charge and has no Show earlier button",
+  // The page is what the server sends, so it reads the same at both widths.
+  { tag: "@both" },
+  async ({ browser, baseURL }) => {
+    const t = tag();
+    const type = await makeAccountType(`No script type ${t}`);
+    const treasurer = await makeTreasurer(`Treasurer${t}`);
+    const member = await makeMember({
+      lastName: `NoScript${t}`,
+      signIn: true,
+      typeId: type.id,
+    });
+    await arrangeDues(treasurer, type.id, "85.00");
+    const feeName = `Old retreat ${t}`;
+    const remove = await arrangeFeeFromLongAgo(treasurer, member.id, feeName);
+    const context = await browser.newContext({
+      baseURL,
+      javaScriptEnabled: false,
+    });
+    try {
+      await signIn(context, member.email);
+      const page = await context.newPage();
+      await page.goto("/owe");
+      // Without scripts the streamed content sits outside <main> in the
+      // DOM, so find the box by its heading alone.
+      const history = page
+        .locator("section")
+        .filter({
+          has: page.getByRole("heading", { name: "History", exact: true }),
+        })
+        .last();
+      await expect(history.getByText(feeName).first()).toBeVisible();
+      await expect(
+        history.getByRole("button", { name: "Show earlier" }),
+      ).toHaveCount(0);
+    } finally {
+      await context.close();
+      await remove();
+    }
+  },
+);

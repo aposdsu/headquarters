@@ -5,11 +5,16 @@ import { requireFeature } from "@/server/features/page";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { can } from "@/server/permissions/check";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
+import { PERMISSIONS } from "@/server/permissions/list";
 import { audiences, listRoles } from "@/server/roles";
 import { listTerms, termForToday } from "@/server/terms";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
 import { GrantForm, type Choice } from "./grant-form";
+
+const LABEL = new Map<string, string>(
+  PERMISSIONS.map((p) => [p.name, p.label]),
+);
 
 // Grant a role: a role, who gets it (a group, position, account type or
 // member) and the term it lasts.
@@ -86,7 +91,11 @@ export default async function GrantRolePage({
   return (
     <Page title="Grant a role" width="form">
       <GrantForm
-        roles={roles.map((r) => ({ id: r.id, name: r.name }))}
+        roles={roles.map((r) => ({
+          id: r.id,
+          name: r.name,
+          allows: r.permissions.map((p) => LABEL.get(p) ?? p),
+        }))}
         terms={terms.map((t) => ({ id: t.id, name: t.name }))}
         defaults={{
           roleId: roles.find((r) => r.id === role)?.id ?? "",
