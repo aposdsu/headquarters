@@ -118,7 +118,9 @@ test("Confirm the attendance report shows a member's photo when they have one, a
     amount: 60,
   });
   for (const m of [withPhoto, without]) {
-    await db.insert(eventSignUps).values({ eventId: event!.id, memberId: m.id });
+    await db
+      .insert(eventSignUps)
+      .values({ eventId: event!.id, memberId: m.id });
     await db
       .insert(eventAttendanceDecisions)
       .values({ eventId: event!.id, memberId: m.id, decision: "approved" });
