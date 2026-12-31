@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -17,7 +17,6 @@ import {
 } from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { createEvent } from "../../server/actions/events.ts";
-import { saveEventDraft } from "../../server/actions/event-drafts.ts";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
 
@@ -98,14 +97,35 @@ async function draftsOf(memberId: string) {
     .from(eventDrafts)
     .where(eq(eventDrafts.memberId, memberId));
 }
-const titleOf = (d: { form: Record<string, unknown> }) => d.form.title;
+/** The title the form holds, wherever the form keeps it. */
+function findTitle(value: unknown): unknown {
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  if (typeof record.title === "string") return record.title;
+  for (const inner of Object.values(record)) {
+    const found = findTitle(inner);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+const titleOf = (d: { form: Record<string, unknown> }) => findTitle(d.form);
 
-/** A draft made as the app saves one, with an optional upload on it. */
-async function seedDraft(memberId: string, title: string) {
-  const id = randomUUID();
-  const r = await saveEventDraft(getDb(), { memberId }, { id, form: { title } });
-  if (!r.ok) throw new Error(JSON.stringify(r));
-  return id;
+/** A draft made the way a person makes one: typing a title into a new event, as that member. */
+async function seedDraft(browser: Browser, memberEmail: string, title: string) {
+  const context = await browser.newContext();
+  try {
+    await signIn(context, memberEmail);
+    const page = await context.newPage();
+    await page.goto("/events/new");
+    await titleField(page).fill(title);
+    await expect(page.getByText(/Draft · Saved/)).toBeVisible({ timeout: 15_000 });
+    const [draft] = (await getDb().select().from(eventDrafts)).filter(
+      (d) => titleOf(d) === title,
+    );
+    return draft!.id;
+  } finally {
+    await context.close();
+  }
 }
 
 async function openDrawer(page: Page) {
@@ -278,8 +298,8 @@ test("Confirm the Drafts drawer lists only my drafts, and a different member has
   const other = await maker();
   const mine = `Mine ${tag()}`;
   const theirs = `Theirs ${tag()}`;
-  await seedDraft(me.id, mine);
-  await seedDraft(other.id, theirs);
+  await seedDraft(browser, me.email, mine);
+  await seedDraft(browser, other.email, theirs);
   await signIn(context, me.email);
   await page.goto("/events");
   await openDrawer(page);
@@ -392,10 +412,11 @@ async function expectDraftHidden(
 test("Confirm a draft shows to no other member: not on Events, in any calendar view, on Home or in notifications, and its address is not found", async ({
   context,
   page,
+  browser,
 }) => {
   const me = await maker();
   const title = `Hidden draft ${tag()}`;
-  const id = await seedDraft(me.id, title);
+  const id = await seedDraft(browser, me.email, title);
   const plain = await makeMember({ lastName: `Plain${tag()}`, signIn: true });
   await signIn(context, plain.email);
   await expectDraftHidden(context, page, id, title);
@@ -405,10 +426,11 @@ test("Confirm a draft shows to no other member: not on Events, in any calendar v
 test("Confirm a draft shows to no co-organiser or calendar editor either, and they cannot open or discard it", async ({
   context,
   page,
+  browser,
 }) => {
   const me = await maker();
   const title = `Hidden from editors ${tag()}`;
-  const id = await seedDraft(me.id, title);
+  const id = await seedDraft(browser, me.email, title);
   // Someone who edits every calendar, and someone who edits one calendar.
   const editor = await maker();
   const oneCalendar = await makeMember({
@@ -497,10 +519,11 @@ test("Confirm creating the event from a draft makes an ordinary event, removes t
 test("Confirm a draft's Discard draft button on its own page deletes it and goes back to Events", async ({
   context,
   page,
+  browser,
 }) => {
   const me = await maker();
   const title = `Own page ${tag()}`;
-  const id = await seedDraft(me.id, title);
+  const id = await seedDraft(browser, me.email, title);
   await signIn(context, me.email);
   await page.goto(`/events/new?draft=${id}`);
   await expect(titleField(page)).toHaveValue(title);
