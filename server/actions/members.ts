@@ -540,6 +540,7 @@ export const changeMemberEmail = defineAction({
         sentAt: invitations.sentAt,
         expiresAt: invitations.expiresAt,
         tokenHash: invitations.tokenHash,
+        notSentReason: invitations.notSentReason,
       })
       .from(invitations)
       .where(
@@ -548,8 +549,11 @@ export const changeMemberEmail = defineAction({
           isNull(invitations.acceptedAt),
         ),
       );
-    const invited = !!pending && (await isOn(tx, "invitations", access));
-    if (pending) {
+    // One an import or an update held stays held until an officer sends it.
+    const held = pending?.notSentReason === "held";
+    const invited =
+      !!pending && !held && (await isOn(tx, "invitations", access));
+    if (pending && !held) {
       const reached =
         changed &&
         target.recordEmail !== null &&
