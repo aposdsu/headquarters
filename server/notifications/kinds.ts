@@ -424,7 +424,7 @@ export type NotificationKind =
 /** What's only ever told in HQ, never pushed or emailed, so it has no row. */
 const IN_HQ_ONLY = ["report-looked-at", "sending-changed"] as const;
 /** What every admin is told, pushed and emailed whatever they chose, so it has no row. */
-const ALWAYS_ON = ["admin-made"] as const;
+export const ALWAYS_ON = ["admin-made"] as const;
 
 export const isInHqOnly = (kind: string) =>
   (IN_HQ_ONLY as readonly string[]).includes(kind);

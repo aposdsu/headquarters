@@ -1,4 +1,5 @@
 import type { Database } from "./db/index.ts";
+import { allIn } from "./in-turn.ts";
 import { PERMISSIONS } from "./permissions/list.ts";
 import {
   audiences,
@@ -29,10 +30,10 @@ export async function rolesGivenTo(
   termId: string,
   holder: { kind: HolderKind; id: string },
 ): Promise<HeldRole[]> {
-  const [grants, roles, reach] = await Promise.all([
-    listGrants(db, termId),
-    listRoles(db),
-    audiences(db, termId),
+  const [grants, roles, reach] = await allIn(db, [
+    async () => listGrants(db, termId),
+    async () => listRoles(db),
+    async () => audiences(db, termId),
   ]);
   const covers =
     holder.kind === "member" ? 1 : (reach.get(holderKey(holder))?.length ?? 0);
