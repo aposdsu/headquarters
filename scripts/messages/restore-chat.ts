@@ -117,7 +117,9 @@ export function askedFor(env: Env, now = new Date()): Asked {
   let hq: string | null = null;
   if (live) {
     if (address)
-      problems.push("Leave HQ's address empty for the live copy: it's known.");
+      problems.push(
+        "Leave hq empty for the live copy: the app's address is known.",
+      );
     const agency = JSON.parse(readFileSync(root("agency.json"), "utf8")) as {
       environments: { production_url: string };
     };
@@ -125,7 +127,7 @@ export function askedFor(env: Env, now = new Date()): Asked {
   } else if (url?.protocol === "https:") hq = url.origin;
   else if (address !== "none" && does !== "look")
     problems.push(
-      "For previews, HQ is the preview's address, starting with https://, or \"none\" if GitHub can't open it.",
+      "For previews, hq is the preview's address, starting with https://, or \"none\" if GitHub can't open it.",
     );
 
   const copy = copiesIn(parseConfig(readFileSync(root(CONFIG), "utf8")))[
