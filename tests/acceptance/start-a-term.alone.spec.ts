@@ -1618,11 +1618,11 @@ test.describe("What officers are told about a new term", () => {
     page,
   }) => {
     const term = await addTerm();
-    const grants = `/permissions?tab=grants&term=${term.id}`;
+    const grants = `/roles?term=${term.id}`;
     await page.goto(grants);
     await expect(
       main(page).getByText(
-        `No grants in ${term.name} yet. What's ticked in What carries over starts with it.`,
+        `No grants in ${term.name} yet. What's ticked in Carry-over starts with it.`,
       ),
     ).toBeVisible();
 
@@ -1717,7 +1717,7 @@ test("Confirm with Start a new term switched off, no screen says a term will sta
     TERMS,
     "/",
     `/groups/assign?term=${SPRING}`,
-    `/permissions?tab=grants&term=${SPRING}`,
+    `/roles?term=${SPRING}`,
   ]) {
     await page.goto(path);
     await expect(main(page)).toBeVisible();

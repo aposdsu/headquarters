@@ -333,8 +333,7 @@ test("Confirm an admin a system admin added says Added by their name and system 
 
     await context.clearCookies();
     await signIn(context, SEEDED.admin);
-    await page.goto("/permissions?tab=admins");
-    await click(page.getByRole("tab", { name: /^Admins/ }));
+    await page.goto("/roles?tab=admins");
     await expect(rowFor(page, person.lastName)).toContainText(addedLower);
   } finally {
     await getDb().delete(admins).where(eq(admins.memberId, person.id));

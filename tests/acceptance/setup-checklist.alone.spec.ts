@@ -729,7 +729,7 @@ async function markFinished() {
 const assignLink = (page: Page, termId: string) =>
   main(page).locator(`a[href="/groups/assign?term=${termId}"]`);
 const grantsLink = (page: Page, termId: string) =>
-  main(page).locator(`a[href="/permissions?tab=grants&term=${termId}"]`);
+  main(page).locator(`a[href="/roles?term=${termId}"]`);
 
 /** Each piece of text is on the page, after the one before it. */
 async function inOrder(page: Page, pieces: string[]) {
@@ -783,7 +783,7 @@ test("Confirm a finished checklist says when the officers have no roles for this
   await expect(toGrants).toHaveText("Permissions, under Grants");
   await press(toGrants);
   await expect(page).toHaveURL(
-    new RegExp(`/permissions\\?tab=grants&term=${THIS_TERM}$`),
+    new RegExp(`/roles\\?term=${THIS_TERM}$`),
   );
 });
 

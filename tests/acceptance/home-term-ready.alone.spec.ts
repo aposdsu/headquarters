@@ -194,7 +194,7 @@ const giveTreasurer = (termId: string) =>
 
 const monthDay = (iso: string) => shortDate(iso).replace(/, \d+$/, "");
 const assign = (termId: string) => `/groups/assign?term=${termId}`;
-const grants = (termId: string) => `/permissions?tab=grants&term=${termId}`;
+const grants = (termId: string) => `/roles?term=${termId}`;
 
 const header = (page: Page, term: string) =>
   main(page).getByText(`Get ${term} ready`, { exact: true });
@@ -294,7 +294,7 @@ test("Confirm a coming term's box says when it starts and who is missing and has
   await openHome(page);
   await click(links(page, grants(term.id)).first());
   await expect(page).toHaveURL(
-    new RegExp(`/permissions\\?tab=grants&term=${term.id}$`),
+    new RegExp(`/roles\\?term=${term.id}$`),
   );
 });
 

@@ -21,6 +21,8 @@ test("Confirm the permissions addresses answer not found while roles-and-grants 
   for (const path of [
     "/permissions",
     "/permissions?tab=grants",
+    "/roles",
+    "/roles?tab=admins",
     "/permissions/roles/new",
     `/permissions/roles/${ROLE_ID}`,
     "/permissions/grants/new",
@@ -36,10 +38,13 @@ test("Confirm the permissions addresses answer not found while roles-and-grants 
     await expect(menu.getByRole("link", { name: "Permissions" })).toHaveCount(
       0,
     );
+    await expect(menu.getByRole("link", { name: "Roles given" })).toHaveCount(
+      0,
+    );
     await expect(
       page
         .getByRole("main")
-        .getByRole("link", { name: /Permissions|Grant a role|New role/ }),
+        .getByRole("link", { name: /Permissions|Roles given|Give a role|New role/ }),
     ).toHaveCount(0);
   }
 });
