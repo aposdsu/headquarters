@@ -2,6 +2,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { getCheckInSettings } from "@/server/check-in";
 import { formatDuration } from "@/lib/duration";
 import { addDays, repeatWords } from "@/lib/repeat";
+import { defaultSignUpsLock } from "@/lib/sign-ups-lock";
 import { timeZoneSummary } from "@/lib/time-zones";
 import { DEFAULT_CHECK_IN_OPENS } from "@/lib/check-in-times";
 import { DEFAULT_EVENT_REMINDER } from "@/lib/event-reminder";
@@ -310,23 +311,13 @@ export async function loadFormData(
       offersTypedCode: event.offersTypedCode,
     };
   } else {
-    // Today, from the next whole hour, for an hour; sign-ups lock the day
-    // before at 5:00 PM, or at the start when that has already passed.
+    // Today, from the next whole hour, for an hour.
     const at = now();
     const hour = new Date(
       Math.floor(at.getTime() / 3_600_000) * 3_600_000 + 3_600_000,
     );
     const start = when(hour);
     const end = when(new Date(hour.getTime() + 3_600_000));
-    const dayBefore = new Date(
-      new Date(`${start.date}T12:00:00Z`).getTime() - DAY,
-    )
-      .toISOString()
-      .slice(0, 10);
-    const lockAtFive = { date: dayBefore, time: 17 * 60 };
-    const lockPassed =
-      `${dayBefore}T17:00` <=
-      formatChapterTime(at, timeZone, "yyyy-MM-dd'T'HH:mm");
     initial = {
       title: "",
       start,
@@ -342,7 +333,7 @@ export async function loadFormData(
       volunteerChairs: null,
       attendanceLimit: null,
       signUpsOpen: null,
-      signUpsLock: lockPassed ? start : lockAtFive,
+      signUpsLock: defaultSignUpsLock(start, at, timeZone),
       calendar: startsOn,
       whoCanSee: "everyone",
       whoCanSignUp: "everyone-who-can-see",
