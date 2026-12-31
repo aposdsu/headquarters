@@ -180,7 +180,7 @@ export function RichTextEditor({
   const [describing, setDescribing] = useState<File | null>(null);
   const [address, setAddress] = useState("");
   const [empty, setEmpty] = useState(!initialHtml);
-  const inTable = useInTable(area);
+  const [inTable, holdTable] = useInTable(area);
 
   const changed = () => {
     const html = area.current ? htmlWithoutCards(area.current) : "";
@@ -374,7 +374,12 @@ export function RichTextEditor({
                 // In a table, the button changes it instead of adding one.
                 if (c.label === "Table" && inTable) {
                   return (
-                    <TableMenu key={c.label} area={area} onChange={changed} />
+                    <TableMenu
+                      key={c.label}
+                      area={area}
+                      onChange={changed}
+                      onOpenChange={holdTable}
+                    />
                   );
                 }
                 return (

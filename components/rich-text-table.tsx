@@ -1,7 +1,13 @@
 "use client";
 
 import { Table } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -111,28 +117,41 @@ export function deleteTable(cell: HTMLTableCellElement) {
   return null;
 }
 
-/** Whether the cursor is in a table of `area`, as it moves. */
+/**
+ * Whether the cursor is in a table of `area`, as it moves, and what the
+ * table menu calls as it opens and closes: while it's open, the cursor moving
+ * into it isn't leaving the table, and the answer is read again as it closes.
+ */
 export function useInTable(area: RefObject<HTMLDivElement | null>) {
   const [inTable, setInTable] = useState(false);
+  const menuOpen = useRef(false);
+  const check = useCallback(() => {
+    if (menuOpen.current) return;
+    setInTable(!!area.current && !!cellAtSelection(area.current));
+  }, [area]);
   useEffect(() => {
-    const check = () => {
-      // Moving into the menu isn't leaving the table, and the menu stays.
-      if (document.querySelector('[role="menu"]')) return;
-      setInTable(!!area.current && !!cellAtSelection(area.current));
-    };
     document.addEventListener("selectionchange", check);
     return () => document.removeEventListener("selectionchange", check);
-  }, [area]);
-  return inTable;
+  }, [check]);
+  const holding = useCallback(
+    (open: boolean) => {
+      menuOpen.current = open;
+      check();
+    },
+    [check],
+  );
+  return [inTable, holding] as const;
 }
 
 /** The Table button while the cursor is in a table: it opens what to change instead of adding another. */
 export function TableMenu({
   area,
   onChange,
+  onOpenChange,
 }: {
   area: RefObject<HTMLDivElement | null>;
   onChange: () => void;
+  onOpenChange: (open: boolean) => void;
 }) {
   const cell = useRef<HTMLTableCellElement | null>(null);
   const apply = (
@@ -156,6 +175,7 @@ export function TableMenu({
     <DropdownMenu
       onOpenChange={(open) => {
         if (open && area.current) cell.current = cellAtSelection(area.current);
+        onOpenChange(open);
       }}
     >
       <Tooltip label="Table">
