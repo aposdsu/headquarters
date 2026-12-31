@@ -1198,17 +1198,20 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   Nothing about families, lines, bigs or littles, and nothing about the chapter: progress, money and the rest are on the profile. Clicking another row changes the box; the x closes the column. Tablets and phones have no column: a row opens the profile.
 
 **Sign-in page (`/`)** (decided 2026-12-03: as simple as possible, no explanation of the app)
-- **Layout:** a single centred column 340px wide (phone: full width minus 32px), starting 48px from the top, on `canvas`.
-- **Layout on desktop, two columns** (1024px and up; decided 2026-12-31, #1039): the page is a full-height grid on `canvas`, with the footer in a row of its own at the very bottom.
+- **Layout:** a single centred column 340px wide (phone: full width minus 32px), starting 48px from the top, on `canvas`. Windows 768px and up change this: see the next two items.
+- **Layout from 1024px up, two columns** (this page only, `/`; decided 2026-12-31, #1039): the page is a full-height grid on `canvas`, with the footer in a row of its own at the very bottom.
   - **Left half:** the logo mark, the heading and the line under it (when there is one), centred across and up and down in the half. Heading and line are centred text.
-  - **Right half:** the screen's content, in the same 340px column as on phones and tablets: error flash, panel, divider, Google button, centred across and up and down in the half. Every content block is the same width, so nothing shifts between screens.
-  - **Widths:** the two halves are equal; the grid is at most 1120px wide, centred on the page, so on a very wide screen the halves stay close and read as one page. Between the halves, a 64px gap at least.
-  - **Used by** sign-in, two-step sign-in and its setup, accepting an invitation, and the system admin's sign-in. Forgot password and Set a new password (member and system) don't: they keep the single 340px column, centred on the page across and up and down, with the footer at the bottom.
-  - **Footer:** "About" · "Privacy notice" (small `fg-muted`, centred) at the very bottom of the page, in the page's flow after the columns, 24px of space above and below. It is never fixed, so it can't cover anything.
-  - **Short windows and larger text:** the page is at least the window's height; if the content is taller it grows and the page scrolls, with both columns starting at the top of their half's space (no content is cut off or hidden) and the footer after them.
-  - **Errors:** the right column always reserves a one-line slot for the flash above the panel, empty until a message shows, and the column is centred with that slot counted. So the fields stay where they are when "Incorrect email or password." appears; a longer message (two lines) grows the slot downward only, and the page scrolls if needed.
-  - **Reading and Tab order:** heading, fields, buttons, footer .
-  - Phones and tablets (under 1024px) are as written below: one column, 48px from the top, footer 24px under the content.
+  - **Right half:** the email, password, "Sign in" and "Continue with Google" (error flash, panel, divider, Google button), in the same 340px column as on phones, centred across and up and down in the half.
+  - **Why 1024px:** it is where the desktop sizes start, and each half is then 512px, which holds the 340px column with 86px each side. Below that, halves of 340px plus gaps get cramped, and a tablet in portrait is not wide enough to look like two pages.
+  - **Widths:** the two halves are equal. The grid is at most 1120px wide, centred on the page, so on a very wide screen the halves stay close (560px each) and read as one page. A 64px gap at least between the halves.
+  - **Reading and Tab order:** heading, fields, buttons, footer.
+- **Layout under 1024px, one column** (this page): the same single 340px column, mark and heading above the fields.
+  - **Phone (under 768px):** as before: 48px from the top, full width minus 32px, footer 24px under the content.
+  - **768px to 1023px (tablets and narrow computers):** the column is centred on the page across and up and down. The page is at least the window's height and the footer sits at the very bottom.
+- **Other pages in this layout** (Forgot password, Set a new password, the two-step code and its setup, accepting an invitation, the system admin's sign-in, and the system versions of these) never get two columns: at every width they keep the single 340px column. Phone (under 768px) is 48px from the top; from 768px up the column is centred on the page across and up and down, the footer at the very bottom.
+- **Footer:** "About" · "Privacy notice" (small `fg-muted`, centred) at the very bottom of the page from 768px up, in the page's flow after the content, 24px of space above and below. It is never fixed, so it can't cover anything.
+- **Short windows and larger text:** the page is at least the window's height; if the content is taller it grows and the page scrolls, with the content starting at the top (nothing is cut off or hidden) and the footer after it.
+- **Errors:** the column always reserves a one-line slot for the flash above the panel, empty until a message shows, and the column is centred with that slot counted. So the fields stay where they are when "Incorrect email or password." appears; a longer message (two lines) grows the slot downward only, and the page scrolls if needed.
 - **Logo mark:** 48px, centred.
 - **Heading:** "Sign in to APO App" (the app name from settings), 24/32, weight 400, centred, 16px below the mark. A line under the heading, when a screen has one, is small `fg-muted`, centred, 4px below it.
 - **Sign-in panel:** 16px below the heading (or the error flash). A `canvas-subtle` box with a 1px `border-default` border and 6px radius, 16px padding (20px on desktop), containing:
@@ -1221,7 +1224,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
   - **Only when the app can tell:** the browser names an app (Instagram, Facebook, Messenger, Snapchat, TikTok, LINE and others that do), or says it's Android's in-app window. When it can't tell, nothing shows: a wrong hint in a real browser would be worse than none.
   - **Never in the installed app,** which looks the same to the app on an iPhone, so whether the app was opened from the Home Screen is checked first.
   - Settings › Account has it too, above the button that connects a Google account: "Google may not work inside this app. Open this page in Safari or Chrome to connect it."
-- **Footer:** 24px below, small `fg-muted` links "About" · "Privacy notice", centred (on desktop it's at the very bottom of the page: see Layout on desktop).
+- **Footer:** 24px below, small `fg-muted` links "About" · "Privacy notice", centred (from 768px up it's at the very bottom of the page: see Layout).
 - **Nothing else on the page.**
 - **Errors:** a danger flash above the panel: "Incorrect email or password." The fields keep what was typed except the password.
   - Google didn't sign them in, which includes a Google account that isn't connected: "Couldn't sign in with Google.", second line "Use your email and password, then connect Google in Settings. If you don't have a password, Forgot password sets one."
@@ -1238,7 +1241,7 @@ Every screen is one of these. Each pattern's phone, tablet and desktop rules are
 
 **Forgot password, setting a new one, and emailed codes**
 
-All in the sign-in page's layout, but on desktop they keep its single 340px centred column (not the two columns), centred on the page across and up and down, with "About" · "Privacy notice" in a footer at the very bottom of the page, in flow so it never covers anything (phones and tablets as before; the system versions too): the 340px centred column, the 48px logo mark, a 24/32 heading and the `canvas-subtle` panel. Addresses are shown masked ("j•••••@example.edu"). These pages never say whether an account exists.
+All in the sign-in page's layout, but never in its two columns: they keep the single 340px column, the 48px logo mark, a 24/32 heading and the `canvas-subtle` panel. On phones it starts 48px from the top; from 768px up it is centred on the page across and up and down, with "About" · "Privacy notice" at the very bottom of the page, in flow (the system versions too). Addresses are shown masked ("j•••••@example.edu"). These pages never say whether an account exists.
 
 - **Forgot password** (`/forgot-password`, from "Forgot password?" on the sign-in page and in Settings › Password):
   - Heading "Reset your password". Under it: "Enter your sign-in email to get a link to set a new password."
