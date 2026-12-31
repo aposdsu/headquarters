@@ -1,5 +1,5 @@
 /* Events to close and Approvals, as one plan. The Closing queue goes: closing an event
-   moves to the Requirements page as "Events to close", beside the member's tasks, since any member can organise or chair an
+   moves to the Requirements page as "Events to close", beside the member's tasks, since any member can chair an
    event; everything waiting on someone's approval moves to one Approvals page in the Officer section. Drawn from the
    existing screens (the Requirements page, Close event, a suggested event, a form submission, a blog post) with this
    page's own lists. While a frame draws, the Officer group's first item is Approvals instead of Closing queue; the rest
@@ -30,14 +30,12 @@
   function days(n) { return n === 0 ? 'under a day' : n + (n === 1 ? ' day' : ' days'); }
   function credit(list) { return list.map(function (c) { return U.reqLbl(c); }).join(''); }
   function etcRow(ctx, q) {
-    if (q.toApprove) return U.row({ title: esc(q.title), meta: esc(q.toApprove), link: true, go: 'close:' + q.id, extra: '<div class="labels row-labels">' + U.lbl('attention', 'Waiting for your approval') + credit(q.credit) + '</div>' });
     return U.row({ title: esc(q.title), meta: 'Ended ' + esc(q.ended) + ' · waiting ' + days(q.days) + ' · ' + q.list + ' on the list' + (q.sent ? ' · ' + q.sent + ' sent attendance' : ''), link: true, go: 'close:' + q.id,
       extra: '<div class="labels row-labels">' + (q.days > 7 ? U.lbl('danger', 'Overdue') : '') + credit(q.credit) + '</div>' });
   }
-  // st: any (can close any event: All, then Mine), tab, empty, loading, failed, approve (an organiser asked to approve a close), panel (a row's id)
+  // st: any (can close any event: All, then Mine), tab, empty, loading, failed, panel (a row's id)
   function eventsToClose(ctx, st) {
     var rows = st.any ? ETC.slice() : ETC.filter(function (q) { return q.mine; });
-    if (st.approve) rows.push({ id: 'p1a', title: 'Fall food drive at Vons', toApprove: 'Closed Mon, Mar 15 by Jordan Lee · 11 approved, 1 rejected', credit: ['Service 3h'] });
     var mineN = ETC.filter(function (q) { return q.mine; }).length, tab = st.tab || 'all'; // opens on All, as the Closing queue did
     if (st.any && tab === 'mine') rows = rows.filter(function (q) { return q.mine; });
     if (st.empty) rows = [];
@@ -53,9 +51,8 @@
     var panel = '';
     if (st.panel && ctx.size !== 'phone') {
       var q = rows.filter(function (x) { return x.id === st.panel; })[0] || rows[0];
-      panel = SCR.pagePanel(ctx, 'close:p1', { title: q.title, list: rows.map(function (x) { return x.id; }), key: q.id, at: 'etc', st: q.toApprove ? { wait: 'approver' } : {} });
+      panel = SCR.pagePanel(ctx, 'close:p1', { title: q.title, list: rows.map(function (x) { return x.id; }), key: q.id, at: 'etc', st: {} });
       if (q.id !== 'p1') panel = panel.replace(/<b class="cl-ev">[^<]*<\/b> · [^<]*/, '<b class="cl-ev">' + esc(q.title) + '</b> · ' + esc(q.ended || 'Sat, Mar 13') + ' · Credit: ' + esc(q.credit.join(', ')));
-      if (q.toApprove) panel = panel.replace('<b>Priya Raman</b> closed this event on Sat, Mar 13.', '<b>Jordan Lee</b> closed this event on Mon, Mar 15.');
     }
     return { html: '<section aria-labelledby="tr-c" style="margin-top:24px">' + head + body + '</section>', panel: panel };
   }
@@ -236,9 +233,9 @@
       rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td' + (i === 0 ? ' style="font-weight:600;white-space:nowrap"' : '') + '>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></section>';
   }
   var FOUND = [
-    ['Closed events', 'While “Closing needs a second approval” is on: the organiser, or anyone else who can close events. Never whoever closed it.', 'The Closing queue’s “Closed events to approve” box', 'Close event, with Approve and Reopen…'],
+    ['Closed events', 'While “Closing needs a second approval” is on: the organiser (always someone who can create events), or anyone else who can close events. Never whoever closed it.', 'The Closing queue’s “Closed events to approve” box', 'Close event, with Approve and Reopen…'],
     ['Suggested events', 'Editors of the calendar it would go on, and people with Edit all calendars', 'The Closing queue’s “Waiting for approval” box', 'The suggested event, with Approve and Decline…'],
-    ['Blog posts (with the blog on)', 'People with Publish blog posts', 'Blog’s “Waiting for approval” tab', 'The post, with Approve and publish and Send back…'],
+    ['Blog posts (with the blog on)', 'People with Publish blog posts', 'Blog’s “Waiting for approval” tab, which goes', 'The post, with Approve and publish and Send back…'],
     ['Form answers', 'The one approver each task with a form names (they need Approve form answers)', 'Nowhere as a list: the notification, and each task’s Completion', 'The submission, with Approve and Send back…']
   ];
   var NOT_HERE = [
@@ -259,11 +256,11 @@
   ];
   function planDoc() {
     return '<div class="doc"><h1 class="doc-h1">Events to close and Approvals: the plan</h1>' +
-      '<p class="doc-lead">The Closing queue goes. Any member can organise or chair an event, so closing one moves to the Requirements page, as “Events to close” under Tasks. Everything waiting on someone’s approval moves to one Approvals page, first in the Officer section, and each kind shows only to people who can approve it. Each part is drawn below at the three widths, with realistic amounts.</p>' +
+      '<p class="doc-lead">The Closing queue goes. Any member can chair an event, so closing one moves to the Requirements page, as “Events to close” under Tasks. Everything waiting on someone’s approval moves to one Approvals page, first in the Officer section, and each kind shows only to people who can approve it. Each part is drawn below at the three widths, with realistic amounts.</p>' +
       '<h2 class="doc-h2">Everything in the app that waits on an approval</h2>' + table(['Kind', 'Who approves', 'Where it waits today', 'Opens, in the panel'], FOUND) +
       '<p class="doc-lead" style="margin-top:24px !important">Things that look like approvals but aren’t on Approvals:</p>' + table(['What', 'Why'], NOT_HERE) +
       '<h2 class="doc-h2">Where Events to close sits</h2>' + table(['Width', 'Where', 'Why'], WHERE) +
-      '<p class="doc-lead" style="margin-top:24px !important">The Close task leaves Tasks › To do and Done, since Events to close lists the same event with more about it. Home’s My tasks keeps it.</p>' +
+      '<p class="doc-lead" style="margin-top:24px !important">The Close task leaves Tasks › To do and Done, since Events to close lists the same event with more about it. Home’s My tasks keeps it. Events to close never asks for an approval: only people who can create events organise one, so every organiser approves closes from Approvals. Chairs can be any member, and close from here.</p>' +
       '<h2 class="doc-h2">The menu</h2>' + table(['Who', 'What their menu has'], MENUS) +
       '<p class="doc-lead" style="margin-top:24px !important">The old Closing queue address goes to Requirements, or to Approvals for someone with nothing to close there.</p></div>';
   }
@@ -283,8 +280,6 @@
       row('Someone who can close any event: All first, and Mine', page('planTasks', { any: true, me: 'pr' }), OFFICER),
       row('Mine: the events they organise or chair', page('planTasks', { any: true, tab: 'mine', me: 'pr' }), mix(OFFICER, { only: ['desktop', 'phone'] })),
       row('A row opens Close event in the details panel', page('planTasks', CH({ panel: 'p1' })), mix(CHAIR, { only: ['tablet', 'desktop'], viewport: true })),
-      row('An organiser asked to approve someone else’s close', page('planTasks', CH({ approve: true })), mix(CHAIR, { only: ['desktop', 'phone'] })),
-      row('The organiser opens it: Approve in the panel', page('planTasks', CH({ approve: true, panel: 'p1a' })), mix(CHAIR, { only: ['desktop'], viewport: true })),
       row('Nothing waiting, for someone who can close any event', page('planTasks', { any: true, empty: true, me: 'pr' }), mix(OFFICER, { only: ['desktop', 'phone'] })),
       row('Loading', page('planTasks', CH({ loading: true })), mix(CHAIR, { only: ['desktop', 'phone'] })),
       row('Couldn’t load', page('planTasks', CH({ failed: true })), mix(CHAIR, { only: ['desktop', 'phone'] }))]),
