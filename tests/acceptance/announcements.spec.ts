@@ -2005,8 +2005,22 @@ test("Confirm posting a new announcement keeps the picture added to it", async (
   await expect(said(page, "Posted.")).toBeVisible();
   await expect(rowOf(page, text)).toBeVisible();
 
-  // Past any clean-up that a wrong rule would run on leaving the form.
-  await page.waitForTimeout(3000);
+  // Leaving the edit form of the posted announcement runs the same clean-up
+  // that deletes unsaved pictures; the picture is in use, so it must survive.
+  await click(
+    rowOf(page, text).getByRole("button", {
+      name: /^More for .*announcement$/,
+    }),
+  );
+  await click(page.getByRole("menuitem", { name: "Edit…" }));
+  await expect(textBox(page)).toHaveValue(text);
+  await expect(page.getByText("flyer.jpg").first()).toBeVisible();
+  await cancelForm(page);
+  const leave = leaveDialog(page).getByRole("button", { name: "Leave" });
+  if (await leave.isVisible()) await click(leave);
+  await onManage(page);
+  await expect(rowOf(page, text)).toBeVisible();
+
   expect((await picture.row())?.deletedAt ?? null).toBeNull();
   expect(await r2Keys()).toContain(picture.key);
   await shot(page, testInfo, "posted-announcement-picture-kept");
