@@ -59,7 +59,7 @@ export function CopyContactButtons({
   }
 
   return (
-    <span className="flex gap-2">
+    <span className="flex flex-wrap gap-2">
       {fields.map((field) => (
         <Button
           key={field}
