@@ -1,13 +1,4 @@
-import {
-  and,
-  desc,
-  eq,
-  inArray,
-  isNull,
-  notExists,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notExists, sql } from "drizzle-orm";
 import type { Database } from "./db/index.ts";
 import { eventDrafts, events, storedFiles } from "./db/schema.ts";
 import {
@@ -83,14 +74,6 @@ export async function listEventDrafts(
     ...r,
     files: files.filter((f) => f.belongsToId === r.id && f.confirmedAt).length,
   }));
-}
-
-/**
- * True for a stored file that belongs to an event draft: the daily clean-up
- * leaves it alone. A condition for a query over `storedFiles`.
- */
-export function usedByEventDraft(): SQL {
-  return sql`(${storedFiles.belongsToType} = 'event' and exists (select 1 from ${eventDrafts} where ${eventDrafts.id}::text = ${storedFiles.belongsToId}))`;
 }
 
 /** The files and pictures still there that belong to these drafts. */
