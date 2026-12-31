@@ -3,7 +3,7 @@ import { inPace, type Pace } from "../lib/progress-status.ts";
 import { allIn } from "./in-turn.ts";
 import type { Database } from "./db/index.ts";
 import { memberAccountTypes } from "./db/schema.ts";
-import { loadNamesOrFormer } from "./members/name.ts";
+import { loadMemberNames } from "./members/name.ts";
 import {
   requirementProgress,
   type RequirementProgressRow,
@@ -29,7 +29,7 @@ export async function loadProgressTable(
   ]);
   const ids = rows.map((row) => row.memberId);
   const [names, held] = await allIn(db, [
-    () => loadNamesOrFormer(db, ids),
+    () => loadMemberNames(db, ids),
     async () =>
       ids.length === 0
         ? []

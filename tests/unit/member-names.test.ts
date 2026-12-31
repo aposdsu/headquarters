@@ -69,7 +69,7 @@ const HERE = [
   "app/(app)/(shell)/groups/data.ts › loadList",
   "app/(app)/(shell)/groups/page.tsx › GroupsPage",
   "app/(app)/(shell)/requirements/[id]/adjustments.ts › loadAdjustable",
-  "app/(app)/(shell)/requirements/[id]/progress-data.ts › loadProgressTable",
+  "server/progress-table.ts › loadProgressTable",
   "app/(app)/(shell)/settings/chapter/calendars/who-can-see.ts › audienceNames",
   "app/(app)/_shell/load.ts › loadShell",
   "app/(app)/system/admins/page.tsx › AdminsPage",
