@@ -28,11 +28,11 @@ export type ButtonWeight = "main" | "equal";
 // "@min-[460px]" is the row's own width from which buttons keep their natural
 // width; the same number is in every class below.
 const ROW =
-  "flex flex-wrap gap-2 @min-[460px]:flex-row @min-[460px]:flex-nowrap @min-[460px]:justify-end has-[>:nth-child(3)]:flex-col-reverse has-[>:nth-child(3)]:flex-nowrap has-[>:nth-child(3)]:[&>*]:w-full has-[>:nth-child(3)]:[&>*]:flex-none @min-[460px]:has-[>:nth-child(3)]:flex-row @min-[460px]:has-[>:nth-child(3)]:[&>*]:w-auto";
+  "flex flex-wrap gap-2 @min-[460px]:flex-row @min-[460px]:flex-nowrap @min-[460px]:justify-end has-[>:nth-child(3)]:flex-col has-[>:nth-child(3)]:flex-nowrap has-[>:nth-child(3)]:[&>*]:w-full has-[>:nth-child(3)]:[&>*]:flex-none @min-[460px]:has-[>:nth-child(3)]:flex-row @min-[460px]:has-[>:nth-child(3)]:[&>*]:w-auto";
 
 const WEIGHT = {
   equal: "[&>*]:min-w-fit [&>*]:flex-1 @min-[460px]:[&>*]:flex-none",
-  main: "flex-row-reverse [&>:last-child]:min-w-fit [&>:last-child]:flex-1 @min-[460px]:[&>:last-child]:flex-none",
+  main: "[&>:last-child]:order-first [&>:last-child]:min-w-fit [&>:last-child]:flex-1 @min-[460px]:[&>:last-child]:order-none @min-[460px]:[&>:last-child]:flex-none",
 };
 
 export function buttonRowClass(weight: ButtonWeight = "main") {
