@@ -19,11 +19,11 @@ import { main, makeMember, tag } from "./roster-helpers";
 // test takes the admin role tests' database lock, and removes the admin rows,
 // grants and notifications it made.
 //
-// Where it is: Roles given is /roles (its Admins tab is /roles?tab=admins, with
-// "Add an admin"), and "Give a role" is a dialog (a sheet on phones) with
-// "Role" and "Recipient" fields and a "Give role" button; its refusal is a
-// line in the dialog. A member's page has a Roles box with "Give a role" and
-// "Make an admin…". A refusal reads "You can't give a role to yourself." and
+// Where it is: Role assignments is /roles (its Admins tab is /roles?tab=admins, with
+// "Add an admin"), and "Assign a role" is a dialog (a sheet on phones) with
+// "Role" and "Recipient" fields and an "Assign" button; its refusal is a
+// line in the dialog. A member's page has a Roles box with "Assign a role" and
+// "Make an admin…". A refusal reads "You can't assign a role to yourself." and
 // "Another person who can assign roles has to do it."
 
 needsDatabase();
@@ -160,7 +160,7 @@ test(
 );
 
 test(
-  "Confirm someone with Assign roles who gives a role to themselves from Roles given is refused with the same line, and no grant is made",
+  "Confirm someone with Assign roles who assigns a role to themselves from Role assignments is refused with the same line, and no grant is made",
   { tag: "@both" },
   async ({ context, page }, testInfo) => {
     const officer = await officerWith("assign-roles");
@@ -170,14 +170,16 @@ test(
       .from(grants)
       .where(eq(grants.memberId, officer.id));
     await page.goto("/roles");
-    await click(page.getByRole("button", { name: "Give a role" }).first());
+    await click(page.getByRole("button", { name: "Assign a role" }).first());
     await dialog(page)
       .getByLabel("Role")
       .selectOption({ label: "Event organiser" });
     await choosePerson(page, officer.lastName);
-    await click(dialog(page).getByRole("button", { name: "Give role" }));
+    await click(
+      dialog(page).getByRole("button", { name: "Assign", exact: true }),
+    );
     await expect(
-      dialog(page).getByText("You can't give a role to yourself."),
+      dialog(page).getByText("You can't assign a role to yourself."),
     ).toBeVisible();
     await expect(
       dialog(page).getByText(
@@ -194,7 +196,54 @@ test(
 );
 
 test(
-  "Confirm someone with Assign roles gives a role to another member from their page, sees it in the Roles box, and takes it away with its x",
+  "Confirm someone with Assign roles who assigns a role a member already has for the term is refused in the dialog naming the role, and no second assignment is made",
+  { tag: "@both" },
+  async ({ context, page }, testInfo) => {
+    const officer = await officerWith("assign-roles");
+    await signIn(context, officer.email);
+    const person = await makeMember({ lastName: `Cc${tag()}` });
+    try {
+      await page.goto("/roles");
+      for (const attempt of [1, 2]) {
+        await click(
+          page.getByRole("button", { name: "Assign a role" }).first(),
+        );
+        await dialog(page)
+          .getByLabel("Role")
+          .selectOption({ label: "Event organiser" });
+        await choosePerson(page, person.lastName);
+        await click(
+          dialog(page).getByRole("button", { name: "Assign", exact: true }),
+        );
+        if (attempt === 1) {
+          await expect(
+            page.getByText(/^Assigned Event organiser to /),
+          ).toBeVisible();
+          await expect(dialog(page)).toBeHidden();
+        }
+      }
+      await expect(
+        dialog(page).getByText(
+          new RegExp(
+            `Event organiser is already granted to .*${person.lastName}`,
+          ),
+        ),
+      ).toBeVisible();
+      await shot(page, testInfo, "assign-roles-already-assigned-refused");
+      expect(
+        await getDb()
+          .select()
+          .from(grants)
+          .where(eq(grants.memberId, person.id)),
+      ).toHaveLength(1);
+    } finally {
+      await getDb().delete(grants).where(eq(grants.memberId, person.id));
+    }
+  },
+);
+
+test(
+  "Confirm someone with Assign roles assigns a role to another member from their page, sees it in the Roles box, and takes it away with its x",
   { tag: "@both" },
   async ({ context, page }, testInfo) => {
     const officer = await officerWith("assign-roles");
@@ -204,15 +253,19 @@ test(
     try {
       await page.goto(`/members/${person.id}`);
       const box = main(page).getByRole("region", { name: "Roles" });
-      await click(box.getByRole("button", { name: "Give a role" }));
+      await click(box.getByRole("button", { name: "Assign a role" }));
       await expect(
-        dialog(page).getByRole("heading", { name: `Give a role to ${name}` }),
+        dialog(page).getByRole("heading", { name: `Assign a role to ${name}` }),
       ).toBeVisible();
       await dialog(page)
         .getByLabel("Role")
         .selectOption({ label: "Event organiser" });
-      await click(dialog(page).getByRole("button", { name: "Give role" }));
-      await expect(page.getByText(/^Gave Event organiser to /)).toBeVisible();
+      await click(
+        dialog(page).getByRole("button", { name: "Assign", exact: true }),
+      );
+      await expect(
+        page.getByText(/^Assigned Event organiser to /),
+      ).toBeVisible();
       await expect(box.getByText("Event organiser")).toBeVisible();
       await shot(page, testInfo, "assign-roles-given-from-member");
 
@@ -222,9 +275,11 @@ test(
         }),
       );
       await expect(
-        dialog(page).getByRole("heading", { name: "Remove this grant?" }),
+        dialog(page).getByRole("heading", { name: "Remove this assignment?" }),
       ).toBeVisible();
-      await click(dialog(page).getByRole("button", { name: "Remove grant" }));
+      await click(
+        dialog(page).getByRole("button", { name: "Remove assignment" }),
+      );
       await expect(box.getByText("No roles given directly.")).toBeVisible();
       expect(
         await getDb()
@@ -239,7 +294,7 @@ test(
 );
 
 test(
-  "Confirm an officer with only Change permissions has no Roles given page and no Roles box on a member's page, and Permissions has no Grants or Admins tabs",
+  "Confirm an officer with only Change permissions has no Role assignments page and no Roles box on a member's page, and Permissions has no Grants or Admins tabs",
   { tag: "@both" },
   async ({ context, page }, testInfo) => {
     const officer = await officerWith("change-permissions");
@@ -256,7 +311,9 @@ test(
     await expect(
       main(page).getByRole("link", { name: /^Event organiser/ }),
     ).toBeVisible();
-    await expect(page.getByRole("tab", { name: /^Grants/ })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: /^Assignments/ })).toHaveCount(
+      0,
+    );
     await expect(page.getByRole("tab", { name: /^Admins/ })).toHaveCount(0);
 
     await page.goto(`/members/${person.id}`);
@@ -264,14 +321,14 @@ test(
     await expect(main(page).getByRole("region", { name: "Roles" })).toHaveCount(
       0,
     );
-    await expect(page.getByRole("button", { name: "Give a role" })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("button", { name: "Assign a role" }),
+    ).toHaveCount(0);
   },
 );
 
 test(
-  "Confirm the old Grants and Admins addresses on Permissions open Roles given",
+  "Confirm the old Grants and Admins addresses on Permissions open Role assignments",
   { tag: "@both" },
   async ({ context, page }) => {
     const officer = await officerWith("assign-roles");

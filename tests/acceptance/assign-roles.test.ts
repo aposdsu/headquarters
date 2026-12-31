@@ -13,8 +13,8 @@
 //   - Giving a role to oneself, directly or through a position, group or
 //     account type that covers oneself, or making oneself an admin, is
 //     { ok: false, error: "invalid-input" } whose messages hold
-//     "You can't give a role to yourself." (or "You can't make yourself an
-//     admin.", or "You can't give a role to {holder}, because it covers
+//     "You can't assign a role to yourself." (or "You can't make yourself an
+//     admin.", or "You can't assign a role to {holder}, because it covers
 //     you.") and "Another person who can assign roles has to do it."
 //   - Making someone an admin tells every other current admin once, a row in
 //     `notifications` of kind "admin-made" whose text names who was made an
@@ -378,8 +378,37 @@ describe("giving and taking away roles", () => {
   });
 });
 
+describe("a role is assigned once", () => {
+  it("Confirm assigning a role the member already has for that term is refused naming the role, the member and the term, and nothing is saved", async () => {
+    const w = await world();
+    await w.admin();
+    const me = await w.grantedOnly("assign-roles");
+    const r = await w.role();
+    const person = await w.member();
+    const actor = { memberId: me.id };
+    const first = await w.roleActions.grantRole(w.db, actor, {
+      roleId: r.id,
+      termId: w.spring.id,
+      memberId: person.id,
+    });
+    expect(first.ok, JSON.stringify(first)).toBe(true);
+    const before = await w.snapshot();
+    const again = await w.roleActions.grantRole(w.db, actor, {
+      roleId: r.id,
+      termId: w.spring.id,
+      memberId: person.id,
+    });
+    expectRefusedWith(
+      again,
+      `${r.name} is already granted to `,
+      `for ${w.spring.name}.`,
+    );
+    expect(await w.snapshot()).toEqual(before);
+  });
+});
+
 describe("nobody gives a role to themselves", () => {
-  it("Confirm giving a role to oneself is refused with a line saying another person has to do it, and nothing is saved", async () => {
+  it("Confirm assigning a role to oneself is refused with a line saying another person has to do it, and nothing is saved", async () => {
     const w = await world();
     await w.admin();
     const me = await w.grantedOnly("assign-roles");
@@ -390,11 +419,11 @@ describe("nobody gives a role to themselves", () => {
       { memberId: me.id },
       { roleId: r.id, termId: w.spring.id, memberId: me.id },
     );
-    expectRefusedWith(res, "You can't give a role to yourself.", ANOTHER);
+    expectRefusedWith(res, "You can't assign a role to yourself.", ANOTHER);
     expect(await w.snapshot()).toEqual(before);
   });
 
-  it("Confirm giving a role to a position, a group or an account type that covers oneself is refused naming it, and a position or group that doesn't is fine", async () => {
+  it("Confirm assigning a role to a position, a group or an account type that covers oneself is refused naming it, and a position or group that doesn't is fine", async () => {
     const w = await world();
     await w.admin();
     const me = await w.grantedOnly("assign-roles");

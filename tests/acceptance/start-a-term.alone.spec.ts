@@ -474,7 +474,7 @@ test.describe("Reviewing what carries over", () => {
       m.getByText(`${holders.all - holders.alumni} of ${holders.all} carry on`),
     ).toBeVisible();
 
-    // Roles given.
+    // Role assignments.
     await expect(
       m.getByText(
         `What each position, group and person can do beyond every member. They're added to any role already given for ${term.name}, so untick one that shouldn't carry over.`,
@@ -484,7 +484,7 @@ test.describe("Reviewing what carries over", () => {
     await expect(tick(page, c.personal.name)).not.toBeChecked();
     await expect(
       m.getByText(
-        `Given to ${c.stays.name}. Roles given to one person start unticked.`,
+        `Assigned to ${c.stays.name}. Roles assigned to one person start unticked.`,
       ),
     ).toBeVisible();
 
@@ -1150,7 +1150,7 @@ test.describe("Reviewing what carries over", () => {
       await expect(m.getByText("Set it up", { exact: true })).toBeVisible();
       const rows: [string, string | RegExp, boolean][] = [
         ["Assign positions", /\d+ of \d+ filled|Done/, true],
-        ["Give roles", `None for ${term.name}`, true],
+        ["Assign roles", `None for ${term.name}`, true],
         ["Set requirements", `None for ${term.name}`, true],
         ["Set statuses", /\d+ members? (has|have) none|Done/, true],
         ["Set dues", /./, switchOn("dues")],

@@ -38,13 +38,15 @@ test("Confirm the permissions addresses answer not found while roles-and-grants 
     await expect(menu.getByRole("link", { name: "Permissions" })).toHaveCount(
       0,
     );
-    await expect(menu.getByRole("link", { name: "Roles given" })).toHaveCount(
-      0,
-    );
+    await expect(
+      menu.getByRole("link", { name: "Role assignments" }),
+    ).toHaveCount(0);
     await expect(
       page
         .getByRole("main")
-        .getByRole("link", { name: /Permissions|Roles given|Give a role|New role/ }),
+        .getByRole("link", {
+          name: /Permissions|Role assignments|Assign a role|New role/,
+        }),
     ).toHaveCount(0);
   }
 });

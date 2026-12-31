@@ -9,7 +9,7 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { main, makeMember, tag } from "./roster-helpers";
 
-// The Admins tab of Roles given. Who can change what, the last-admin
+// The Admins tab of Role assignments. Who can change what, the last-admin
 // refusals in every action, and terms leaving the role alone are tested in
 // admin-role.test.ts (Vitest).
 //
@@ -18,7 +18,7 @@ import { main, makeMember, tag } from "./roster-helpers";
 // while another expects there to be only one. Each test makes its own members (a random tag in the last
 // name) and removes the admin rows it made.
 //
-// Assumed from the design: the Admins tab is on Roles given, /roles?tab=admins,
+// Assumed from the design: the Admins tab is on Role assignments, /roles?tab=admins,
 // and is named "Admins" followed by its count. Add an admin is a dialog (a sheet on phones)
 // with a picker (a combobox whose results are options named by the member's
 // name). A row's "..." button is named "More for {name}".
@@ -165,7 +165,7 @@ test("Confirm an admin gives the admin role to an alum with an HQ account by nam
   }
 });
 
-test("Confirm the Admin role's page has no form and links to Roles given", async ({
+test("Confirm the Admin role's page has no form and links to Role assignments", async ({
   context,
   page,
 }) => {
@@ -174,9 +174,9 @@ test("Confirm the Admin role's page has no form and links to Roles given", async
   await click(main(page).getByRole("link", { name: /^Admin/ }));
   await expect(
     page.getByText(
-      "Admins have every permission. The role is given from a member's page or Roles given, and has no term.",
+      "Admins have every permission. The role is assigned from a member's page or Role assignments, and has no term.",
     ),
   ).toBeVisible();
-  await click(page.getByRole("link", { name: "Go to Roles given" }));
+  await click(page.getByRole("link", { name: "Go to Role assignments" }));
   await expect(page).toHaveURL(/\/roles\?tab=admins/);
 });

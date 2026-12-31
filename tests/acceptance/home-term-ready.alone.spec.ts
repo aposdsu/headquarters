@@ -223,7 +223,7 @@ async function expectRow(
 }
 
 const NAME_SOMEONE = "Name someone in Assign positions";
-const GIVE_ROLES = "Give them roles in Permissions, under Grants";
+const GIVE_ROLES = "Assign roles to them in Role assignments";
 
 /**
  * Opens Home and waits for the box to have loaded. Someone who can fix nothing
@@ -293,9 +293,7 @@ test("Confirm a coming term's box says when it starts and who is missing and has
   await expect(page).toHaveURL(/\/groups(\?.*)?$/);
   await openHome(page);
   await click(links(page, grants(term.id)).first());
-  await expect(page).toHaveURL(
-    new RegExp(`/roles\\?term=${term.id}$`),
-  );
+  await expect(page).toHaveURL(new RegExp(`/roles\\?term=${term.id}$`));
 });
 
 test("Confirm each sentence about what officers can't do has its own row, starting 'Apart from admins, ' when some of them are admins", async ({
@@ -352,7 +350,12 @@ test("Confirm each kind of row shows only to someone with its permission, and ev
     await member(`Or${tag()}`),
     await member(`No${tag()}`),
   ];
-  await give(THIS_TERM, ["change-permissions"], "member_id", granter.id);
+  await give(
+    THIS_TERM,
+    ["change-permissions", "assign-roles"],
+    "member_id",
+    granter.id,
+  );
   await give(
     THIS_TERM,
     ["manage-groups-and-positions"],
