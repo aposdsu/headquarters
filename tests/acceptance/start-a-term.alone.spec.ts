@@ -86,7 +86,7 @@ function watchRequests(page: Page) {
 async function open(page: Page, termId: string) {
   await page.goto(reviewPath(termId));
   await expect(
-    page.getByRole("heading", { name: /What carr(ies|ied) over to/ }).first(),
+    page.getByRole("heading", { name: /Carry-over to/ }).first(),
   ).toBeVisible();
 }
 
@@ -1143,7 +1143,7 @@ test.describe("Reviewing what carries over", () => {
       const m = main(page);
       await expect(
         page.getByRole("heading", {
-          name: `What ${carried} over to ${term.name}`,
+          name: `Carry-over to ${term.name}`,
         }),
       ).toBeVisible();
       await expect(
@@ -1254,9 +1254,9 @@ test("Confirm with Start a new term switched off there's no review page and no w
   // The page has begun to arrive before it finds there's nothing to show, so
   // the answer is a 200 that says it's gone.
   await expect(page.getByRole("heading", { name: GONE_HEADING })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: /What carr(ies|ied) over/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /Carry-over/ })).toHaveCount(
+    0,
+  );
   await expect(save(page)).toHaveCount(0);
   await expect(main(page).getByRole("checkbox")).toHaveCount(0);
   await page.goto(`${TERMS}/${SPRING}`);
