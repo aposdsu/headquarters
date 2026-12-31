@@ -13,6 +13,7 @@ import {
 } from "@/components/log/log-table";
 import { ViewMenu } from "@/components/log/view-menu";
 import { Button, buttonClass } from "@/components/ui/button";
+import { ByWidth, FIRST_ROWS } from "@/components/ui/by-width";
 import { DateFilter } from "@/components/ui/date-filter";
 import { fieldClass } from "@/components/ui/field";
 import { SearchField } from "@/components/ui/search-field";
@@ -100,6 +101,8 @@ export function LogsView({
 }) {
   const router = useRouter();
   const path = usePathname();
+  // Until the scripts run this says wide, so the View menu and the table are
+  // drawn, and the styles leave them out on phones.
   const wide = useMedia(TABLET_UP);
   const [pending, start] = useTransition();
   const [search, setSearch] = useState(query.search);
@@ -293,18 +296,20 @@ export function LogsView({
         )}
         <span className="flex-1" />
         {wide && (
-          <ViewMenu
-            view={view}
-            groups={[
-              { value: "none", label: "None" },
-              { value: "day", label: "Day" },
-            ]}
-            columns={LOG_COLUMNS[tab]
-              .slice(2)
-              .map((c) => ({ value: c.id, label: c.label }))}
-            showRowHeight
-            onChange={setView}
-          />
+          <div className="contents max-md:hidden max-md:noscript:contents">
+            <ViewMenu
+              view={view}
+              groups={[
+                { value: "none", label: "None" },
+                { value: "day", label: "Day" },
+              ]}
+              columns={LOG_COLUMNS[tab]
+                .slice(2)
+                .map((c) => ({ value: c.id, label: c.label }))}
+              showRowHeight
+              onChange={setView}
+            />
+          </div>
         )}
       </div>
 
@@ -341,43 +346,41 @@ export function LogsView({
               Nothing has been recorded yet.
             </p>
           )
-        ) : wide ? (
-          <LogTable
-            label="Logs"
-            columns={columns}
-            rows={rows}
-            rowKey={(r) => r.key}
-            sort={{ by: "time", dir: query.dir }}
-            onSort={() => filter({ dir: query.dir === "desc" ? "asc" : "" })}
-            rowHeight={view.rowHeight}
-            groups={groups}
-            groupOf={(r) => r.day}
-            openKey={openKey}
-            onOpen={openRow}
-          />
         ) : (
-          <ul className="divide-y divide-border-muted rounded-md border border-border-default bg-canvas">
-            {rows.map((r) => (
-              <li key={r.key}>
-                <button
-                  type="button"
-                  onClick={() => openRow(r)}
-                  className="flex w-full flex-col gap-1 px-4 py-3 text-left focus-inside"
-                >
-                  <span className={TYPE.itemTitle}>
-                    {r.record || r.person || r.action}
-                  </span>
-                  <span className="flex flex-wrap items-center gap-2">
-                    <Status row={r} />
-                    {r.detail}
-                  </span>
-                  <span className={cn("text-fg-muted", TYPE.small)}>
-                    {[r.person, r.time].filter(Boolean).join(" · ")}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <ByWidth
+            desktop={wide}
+            at="md"
+            // Always: without scripts every screen then keeps the table, which
+            // has more of each entry than a phone's rows.
+            cut
+            // A phone's row is about 82px tall, more when its words wrap.
+            reserve={Math.max(0, rows.length - FIRST_ROWS) * 90}
+          >
+            {(table, first) =>
+              table ? (
+                <LogTable
+                  label="Logs"
+                  columns={columns}
+                  rows={rows}
+                  rowKey={(r) => r.key}
+                  sort={{ by: "time", dir: query.dir }}
+                  onSort={() =>
+                    filter({ dir: query.dir === "desc" ? "asc" : "" })
+                  }
+                  rowHeight={view.rowHeight}
+                  groups={groups}
+                  groupOf={(r) => r.day}
+                  openKey={openKey}
+                  onOpen={openRow}
+                />
+              ) : (
+                <PhoneRows
+                  rows={first ? rows.slice(0, FIRST_ROWS) : rows}
+                  onOpen={openRow}
+                />
+              )
+            }
+          </ByWidth>
         )}
         {!empty && total > pageSize && (
           <Pagination
@@ -476,5 +479,39 @@ export function LogsView({
         </EntryPanel>
       )}
     </Page>
+  );
+}
+
+/** Phones: a row each, its subject, then its status and detail, who and when. */
+function PhoneRows({
+  rows,
+  onOpen,
+}: {
+  rows: LogRow[];
+  onOpen: (row: LogRow) => void;
+}) {
+  return (
+    <ul className="divide-y divide-border-muted rounded-md border border-border-default bg-canvas">
+      {rows.map((r) => (
+        <li key={r.key}>
+          <button
+            type="button"
+            onClick={() => onOpen(r)}
+            className="flex w-full flex-col gap-1 px-4 py-3 text-left focus-inside"
+          >
+            <span className={TYPE.itemTitle}>
+              {r.record || r.person || r.action}
+            </span>
+            <span className="flex flex-wrap items-center gap-2">
+              <Status row={r} />
+              {r.detail}
+            </span>
+            <span className={cn("text-fg-muted", TYPE.small)}>
+              {[r.person, r.time].filter(Boolean).join(" · ")}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

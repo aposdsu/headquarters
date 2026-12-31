@@ -3287,3 +3287,38 @@ test("Confirm the officer table on a phone is drawn without a computer's Downloa
   await expectNoTableBar();
   expect(Math.abs((await topOf(first)) - drawnAt)).toBeLessThanOrEqual(1);
 });
+
+test("Confirm the officer table on a phone without JavaScript shows how many members there are and no Show more button that does nothing", async ({
+  browser,
+  page,
+}) => {
+  test.skip(!isPhone(page), "A computer has pages under its table.");
+  // More than one page of members.
+  await makeMany(`Nojs${tag()}`, 60, seedAccountTypes.active.id);
+  const officer = await officerWith("manage-the-roster");
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    await signIn(context, officer.email);
+    const phone = await context.newPage();
+    await phone.goto(TABLE);
+    // Without scripts the content isn't moved inside the page's main part.
+    const list = phone.getByRole("region", {
+      name: "Members",
+      exact: true,
+    });
+    await expect(
+      list.getByRole("link").filter({ visible: true }).first(),
+    ).toBeVisible();
+    await expect(phone.getByRole("button", { name: /^Show more/ })).toHaveCount(
+      0,
+    );
+    await expect(
+      phone
+        .getByText(/\bof [\d,]+\b/)
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
