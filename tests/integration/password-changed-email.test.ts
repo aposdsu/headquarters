@@ -402,7 +402,7 @@ it("tells an account with no member to run the recovery command", async () => {
   expect(sent[0]!.to).toEqual({ address: email });
   // Forgot password doesn't work for it, and officers can't help.
   const recover =
-    "If that wasn't you, run the recovery command. It sets a new password and signs out every device. HQ's README says how, under Recovering the system admin login.";
+    "If that wasn't you, run the recovery command. It sets a new password and signs out every device. Chapter App's README says how, under Recovering the system admin login.";
   expect(sent[0]!.text).toBe(
     `Hi,\n\nYour password was changed on Thu, Mar 18 at 4:12 PM. ${recover}\n`,
   );

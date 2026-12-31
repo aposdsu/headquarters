@@ -393,7 +393,7 @@ const NEEDED: [string, (address: string) => Promise<unknown>][] = [
         .values({ groupId: group!.id, name: "Treasurer", accountEmail });
     },
   ],
-  ["where replies to HQ's emails go", (a) => chapterSetting("contactEmail", a)],
+  ["where replies to the app's emails go", (a) => chapterSetting("contactEmail", a)],
   [
     "the chapter's contact address, from the hosting settings",
     async (a) => vi.stubEnv("CHAPTER_CONTACT_EMAIL", a),
