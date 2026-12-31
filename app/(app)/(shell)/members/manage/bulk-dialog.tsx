@@ -171,7 +171,8 @@ function PeopleBox({
   const [all, setAll] = useState(false);
   const visible = all ? rows : rows.slice(0, SHOWN);
   return (
-    <section
+    <div
+      role="group"
       aria-labelledby={id}
       className="overflow-hidden rounded-md border border-border-default"
     >
@@ -216,6 +217,6 @@ function PeopleBox({
           Show more
         </button>
       )}
-    </section>
+    </div>
   );
 }
