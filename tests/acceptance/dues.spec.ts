@@ -47,8 +47,17 @@ import {
   expectNoDialog,
   openMoneyByLinks,
 } from "./discard-helpers";
-import { sidewaysScroll } from "./layout-helpers";
-import { enlarge } from "./large-text-helpers";
+import {
+  expectFigureBeside,
+  lineCount,
+  sidewaysScroll,
+} from "./layout-helpers";
+import {
+  enlarge,
+  expectStackedBoxes,
+  expectWholeWords,
+  splitWords,
+} from "./large-text-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
 // What each action does with the numbers is in dues.test.ts.
@@ -3131,4 +3140,108 @@ test("Confirm Who owes what with its totals hidden never scrolls sideways on a t
   await expect(downloadButton(page)).toBeVisible();
   await expect.poll(() => sidewaysScroll(page)).toBeLessThanOrEqual(0);
   await shot(page, testInfo, "who owes what at large text");
+});
+
+for (const [tabName, address, others] of [
+  ["Who owes what", "/money", ["Due dates", "Overdue"]],
+  ["Dues and fees", "/money?tab=dues-and-fees", ["Due dates"]],
+] as const) {
+  test(`Confirm with the page's text at 200% a tablet's ${tabName} totals go one box under another with no word split and nothing scrolling sideways, and are two across at normal size`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const t = tag();
+    const type = await makeAccountType(`Wide box type ${t}`);
+    const treasurer = await makeDownloadingTreasurer(t);
+    const member = await makeMember({
+      lastName: `Widebox${t}`,
+      typeId: type.id,
+    });
+    await arrangeDues(treasurer, type.id, "85.00");
+    // A chapter's totals run to five figures, and a box has to hold them.
+    await addFeeFor(treasurer, [member.id], `Retreat ${t}`, "9500.00");
+    await arrangeFee(treasurer, {
+      name: `Late banquet ${t}`,
+      amount: "12.00",
+      dueOn: "2020-01-15",
+      memberIds: [member.id],
+    });
+
+    await signIn(context, treasurer.email);
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto(address);
+    const column = totalsColumn(page);
+    const names = [seedTerms.fall2026.name, ...others];
+    const boxes = names.map(
+      (name) =>
+        [name, column.getByRole("region", { name, exact: true })] as [
+          string,
+          import("@playwright/test").Locator,
+        ],
+    );
+    for (const [, box] of boxes) await expect(box).toBeVisible();
+
+    // At normal size the first two boxes share a line.
+    await expect
+      .poll(async () => {
+        const first = (await boxes[0]![1].boundingBox())!;
+        const second = (await boxes[1]![1].boundingBox())!;
+        return (
+          first.x + first.width <= second.x && Math.abs(first.y - second.y) < 2
+        );
+      })
+      .toBe(true);
+
+    await enlarge(page, "page");
+    await shot(page, testInfo, `large-text-totals-${tabName}`);
+    await expectStackedBoxes(page, column, boxes);
+  });
+}
+
+test("Confirm with the page's text at 200% the totals beside the list on a desktop keep every word of a due date's name whole", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const treasurer = await makeDownloadingTreasurer(t);
+  const member = await makeMember({ lastName: `Sidebox${t}` });
+  await addFeeFor(treasurer, [member.id], `Retreat banquet ${t}`, "95.00");
+
+  await signIn(context, treasurer.email);
+  // The narrowest desktop layout, where the column has the least room.
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto("/money");
+  const due = totalsColumn(page).getByRole("region", {
+    name: "Due dates",
+    exact: true,
+  });
+  await expect(due).toContainText(`Retreat banquet ${t}`);
+
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-text-desktop-due-dates");
+  await expectWholeWords(page, [["Due dates", due]]);
+});
+
+test("Confirm a long fee name in Due dates wraps between words with its date still beside it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeDownloadingTreasurer(t);
+  const member = await makeMember({ lastName: `Longfee${t}` });
+  const fee = `Spring formal banquet, awards night and alumni reception ${t}`;
+  await addFeeFor(treasurer, [member.id], fee, "95.00");
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  const due = totalsColumn(page).getByRole("region", {
+    name: "Due dates",
+    exact: true,
+  });
+  await expectFigureBeside(due, fee);
+  const name = due.getByRole("term").filter({ hasText: fee });
+  expect(await lineCount(name), "lines the name takes").toBeGreaterThan(1);
+  expect(await splitWords(name), "words split between lines").toEqual([]);
+  await shot(page, testInfo, "long-fee-name-due-dates");
 });

@@ -126,22 +126,25 @@ export function TotalsBox({
       </h2>
       <dl>
         {rows.map((r) => (
+          // Where the name's longest word and the figure don't fit side by
+          // side, the figure goes under the name. Words as a figure wrap
+          // beside the name instead, the same way round.
           <div
             key={r.key ?? r.name}
-            className="flex justify-between gap-2 border-border-muted px-4 py-2 not-first:border-t"
+            className="flex flex-wrap justify-between gap-x-2 border-border-muted px-4 py-2 not-first:border-t"
           >
             <dt
               className={cn(
-                "text-fg-muted",
-                r.words ? "shrink-0" : "min-w-0 break-words",
+                "min-w-0 break-words text-fg-muted",
+                !r.words && "grow basis-[min-content]",
               )}
             >
               {r.name}
             </dt>
             <dd
               className={cn(
-                "text-right tabular-nums",
-                r.words ? "min-w-0 break-words" : "shrink-0",
+                "ml-auto max-w-full min-w-0 text-right break-words tabular-nums",
+                r.words && "grow basis-[min-content]",
                 (r.strong || r.danger) && "font-semibold",
                 r.danger && "text-danger-fg",
               )}
@@ -185,7 +188,9 @@ export function TotalsGrid({
       <aside
         aria-label="Totals"
         className={cn(
-          "grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-2 lg:col-start-2 lg:row-start-1 lg:grid-cols-1",
+          // Two across only while each box would be 15rem wide, so larger text
+          // stacks them.
+          "grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(min(100%,max(15rem,calc(50%-0.5rem))),1fr))] lg:col-start-2 lg:row-start-1 lg:grid-cols-1",
           // Phones have no button to bring them back.
           hidden && "md:hidden",
         )}
