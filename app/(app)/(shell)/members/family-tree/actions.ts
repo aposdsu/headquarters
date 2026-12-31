@@ -42,7 +42,7 @@ export async function saveFamily(input: unknown) {
   return call(updateFamily, input);
 }
 
-/** From Membership's What PNMs see. */
+/** From Membership's PNM visibility. */
 export async function saveWhatPnmsSee(input: unknown) {
   return call(setWhatPnmsSee, input);
 }

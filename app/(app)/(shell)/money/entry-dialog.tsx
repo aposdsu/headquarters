@@ -51,6 +51,8 @@ export function EntryDialog({
   entry,
   budgets = [],
   spendingOn,
+  deleting: deleteOnly = false,
+  onDeleted,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -62,6 +64,10 @@ export function EntryDialog({
   budgets?: BudgetOption[];
   /** Record spending: money out, from this budget. */
   spendingOn?: string;
+  /** Opened by "Delete…" in the details panel: only the confirmation. */
+  deleting?: boolean;
+  /** After the entry is deleted. */
+  onDeleted?: () => void;
 }) {
   const start = () => ({
     direction: (entry?.direction ?? (spendingOn ? "out" : "")) as
@@ -76,7 +82,7 @@ export function EntryDialog({
   const [f, setF] = useState(start);
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState(deleteOnly);
   const set = (patch: Partial<typeof f>) => setF((x) => ({ ...x, ...patch }));
   const budget = budgets.find((b) => b.id === f.budgetId);
   const typed = readMoney(f.amount);
@@ -145,6 +151,7 @@ export function EntryDialog({
         toast.success("Deleted.");
         setSaving(false);
         close();
+        onDeleted?.();
         return;
       }
       throw new Error(result.error);
@@ -335,7 +342,7 @@ export function EntryDialog({
       {entry && (
         <Confirm
           open={open && deleting}
-          onCancel={() => setDeleting(false)}
+          onCancel={() => (deleteOnly ? close() : setDeleting(false))}
           discardBehind={changed ? close : undefined}
           title="Delete this entry?"
           button="Delete entry"

@@ -393,6 +393,6 @@ export const setWhatPnmsSee = defineAction({
       } ${change.shown ? "to" : "from"} PNMs`,
       recordType: "chapter-settings",
       recordId: "chapter",
-      recordName: "What PNMs see",
+      recordName: "PNM visibility",
     },
 });
