@@ -456,6 +456,11 @@ test("Confirm Privacy settings lists the people you blocked, and Unblock takes e
     .poll(async () => (await blockedBy(me.id)).sort())
     .toEqual([first.id, second.id].sort());
 
+  // The new toast comes up under the pointer, where Undo was, and stays while
+  // it's there. On a desktop it lies over the next Unblock, so move off it.
+  await page.mouse.move(0, 0);
+  await expect(toast(page, "Blocked Pat.")).toHaveCount(0);
+
   await click(button(item(first.name), /^Unblock/));
   await expect(item(first.name)).toHaveCount(0);
   await expect.poll(() => blockedBy(me.id)).toEqual([second.id]);
