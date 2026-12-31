@@ -9,7 +9,7 @@ import { useOnline } from "@/components/use-online";
 import { saved } from "@/lib/utils";
 import { blockAgain, unblockPerson } from "./actions";
 
-// Settings › You › Privacy: "People you blocked" in Messages.
+// Settings › You › Privacy: "Blocked members" in Messages.
 
 type Blocked = {
   id: string;
@@ -67,13 +67,11 @@ export function BlockedPeople({ start }: { start: Blocked[] }) {
         id="blocked-people"
         className="border-b border-border-default bg-canvas-subtle px-4 py-3 text-base leading-6 font-semibold"
       >
-        People you blocked
+        Blocked members
       </h3>
       {people.length === 0 ? (
         <p className="px-4 py-3 text-fg-muted">
-          {
-            "You haven't blocked anyone. You can block someone from your chat with them."
-          }
+          {"No blocked members. Block someone from your chat with them."}
         </p>
       ) : (
         <ul>

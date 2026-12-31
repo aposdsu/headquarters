@@ -45,6 +45,6 @@ it("leaves out deleted choices, and says when nobody is left", async () => {
     { audience: none },
   ]);
   expect(words({ audience: some })).toBe("Social committee");
-  expect(words({ audience: none })).toBe("Nobody chosen");
+  expect(words({ audience: none })).toBe("Not set");
   expect(words({ audience: "everyone" })).toBe("Everyone in the chapter");
 });

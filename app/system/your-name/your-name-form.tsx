@@ -66,9 +66,7 @@ export function YourNameForm() {
         </Flash>
       )}
       <NeedsJavaScriptNote>
-        {/* Placeholder copy, as the setup page's. */}
-        Giving your name needs JavaScript. Turn it on in your browser to
-        continue.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <NameFields

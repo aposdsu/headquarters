@@ -78,8 +78,7 @@ export function ErrorButtons() {
       </p>
       <noscript>
         <p className="rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-          Causing an error needs JavaScript. Turn it on in your browser to check
-          that errors reach PostHog.
+          This page needs JavaScript. Turn it on in your browser.
         </p>
       </noscript>
       {result && (
