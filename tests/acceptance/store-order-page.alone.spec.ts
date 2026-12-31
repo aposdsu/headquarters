@@ -209,6 +209,7 @@ test("Confirm ordering opens the order page headed with its number, with the toa
     .click();
   await page.getByRole("button", { name: /^Order/ }).click();
 
+  await page.waitForURL(/\/store\/orders\//);
   const [mine] = await getDb()
     .select({ number: storeOrders.number })
     .from(storeOrders)
