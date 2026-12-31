@@ -404,7 +404,6 @@ beforeEach(async () => {
       email: ADDRESS,
       phone: PHONE,
       accountId: "jordan-account",
-      apoonlineId: secret("apo id"),
       importedPnmClass: secret("Fall 1987"),
       progressSort: "name",
     })
@@ -1392,7 +1391,9 @@ describe("deleting an account", () => {
     const preview = await previewPeopleImport(
       t.db,
       { memberId: maya },
-      { rows: [{ name: "Jordan Quillfeather", email: "" }] },
+      {
+        rows: [{ name: "Jordan Quillfeather", email: "jq@example.test" }],
+      },
     );
     expect(preview).toMatchObject({
       ok: true,
@@ -1427,13 +1428,12 @@ describe("deleting an account", () => {
     expect(await finishDeletions(t.db)).toBe(1);
     const own = async () =>
       (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0]!;
-    const { apoonlineId } = await own();
-    expect(apoonlineId).toMatch(/^deleted:[0-9a-f]{8}:[0-9a-f]{64}$/);
+    expect((await own()).importedPnmClass).toBeNull();
     for (const table of [s.memberNotes, s.blogLikes, s.notifications]) {
       expect(await t.db.$count(table, eq(table.memberId, jordan))).toBe(0);
     }
     expect(await finishDeletions(t.db)).toBe(1);
-    expect((await own()).apoonlineId).toBe(apoonlineId);
+    expect((await own()).importedPnmClass).toBeNull();
   });
 
   it("says how many of a fee's members have a deleted account, since a raise leaves theirs", async () => {
@@ -1528,7 +1528,7 @@ describe("deleting an account", () => {
       .where(eq(s.members.id, jordan));
     const id = async () =>
       (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0]!
-        .apoonlineId;
+        .importedPnmClass;
     const before = await id();
 
     vi.stubEnv("BETTER_AUTH_SECRET", "");
@@ -1568,11 +1568,7 @@ describe("deleting an account", () => {
 
     vi.stubEnv("BETTER_AUTH_SECRET", "the-apps-own");
     expect(await finishDeletions(t.db, { hosted: true })).toBe(1);
-    expect(await id()).toMatch(/^deleted:/);
-    // The marks alone show another secret too.
-    await t.db.delete(s.twoFactors);
-    vi.stubEnv("BETTER_AUTH_SECRET", "another");
-    await expect(finishDeletions(t.db)).rejects.toThrow("isn't the one");
+    expect(await id()).toBeNull();
   });
 
   it("starts as a command", () => {
