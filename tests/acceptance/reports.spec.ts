@@ -1104,7 +1104,7 @@ test("Confirm Overview's Requirements box, above Who's behind, gives each requir
   }
 });
 
-test("Confirm the term's box on Overview gives Members, Behind on something, On pace and Met everything, the last three adding up to Members", async ({
+test("Confirm the term's box on Overview gives Members, On pace and Met everything with no row for who is behind, which Who's behind counts, and the three add up to Members", async ({
   context,
   page,
 }, testInfo) => {
@@ -1129,8 +1129,12 @@ test("Confirm the term's box on Overview gives Members, Behind on something, On 
       expect(found, `"${label}" with its count in ${text}`).toBeTruthy();
       return Number(found![1]!.replace(/,/g, ""));
     };
+    await expect(box).not.toContainText(/behind/i);
     const all = count("Members");
-    const behind = count("Behind on something");
+    const see = await whosBehind(page)
+      .getByRole("link", { name: /^See all [\d,]+ in Member progress$/ })
+      .innerText();
+    const behind = Number(see.match(/[\d,]+/)![0]!.replace(/,/g, ""));
     expect(all).toBeGreaterThanOrEqual(1);
     expect(behind).toBeGreaterThanOrEqual(1);
     expect(behind + count("On pace") + count("Met everything")).toBe(all);
@@ -1227,8 +1231,9 @@ test("Confirm moving to an earlier term shows that term's requirements, members 
   ).toBeVisible();
   await expect(requirementsBox(page)).not.toContainText(/Week \d+ of \d+/);
   await expect(termBox(page, seedTerms.spring2026.name)).toContainText(
-    /Behind on something\s*[1-9]/,
+    /Members\s*[1-9]/,
   );
+  await expect(whosBehind(page)).toContainText(/Who.s behind\s*[1-9]/);
   await expect(termBox(page, seedTerms.fall2026.name)).toHaveCount(0);
   await shot(page, testInfo, "overview-earlier-term");
 

@@ -19,7 +19,7 @@ import { createRequirement } from "../../server/actions/requirements.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import { fromWallClock } from "../../server/events.ts";
-import { isPhone, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { THIS_TERM, makeMember } from "./roster-helpers";
 import { execMemberId } from "./events-helpers";
 
@@ -39,8 +39,10 @@ import { execMemberId } from "./events-helpers";
 // What the tests expect that the design gives no exact accessible name for:
 // - a row on phones is one link whose text holds the whole line; on desktop the
 //   table has a link named by the event's title and a row named by its cells;
-// - the box header is a heading ("Waiting to be closed", "Closed events to approve")
-//   with its counter next to it in the same header;
+// - a box header is a heading with its counter next to it ("Closed events to
+//   approve"; "Waiting to be closed" too, for someone with no Mine and All tabs);
+// - with the tabs, the box has no header and is a region named "Waiting to be
+//   closed";
 // - a row opens /events/<id>/close.
 
 needsDatabase();
@@ -148,8 +150,12 @@ async function asMember(browser: Browser, who: Who) {
   await signIn(context, who.email);
   const page = await context.newPage();
   await page.goto("/closing-queue");
+  // Named by its heading, or only for screen readers under Mine and All.
   await expect(
-    page.getByRole("heading", { name: /Waiting to be closed/ }),
+    page
+      .getByRole("region", { name: "Waiting to be closed", exact: true })
+      .or(page.getByRole("heading", { name: /Waiting to be closed/ }))
+      .first(),
   ).toBeVisible();
   return page;
 }
@@ -651,4 +657,36 @@ test("Confirm an event that ended at exactly midnight shows the day it was on, n
   }
   await expect(row).not.toContainText(day(midnight, timeZone));
   await shot(page, testInfo, "queue-ended-at-midnight");
+});
+
+test("Confirm someone who can close every event sees no title or count on the box under Mine and All, which say how many, and the box keeps its name", async ({
+  browser,
+}, testInfo) => {
+  const t = tag();
+  const closer = await person(`Closer${t}`);
+  await giveCloseEvents(closer.id);
+  const event = await makeEvent({
+    title: `Queue ${t} untitled`,
+    endedDaysAgo: 2.1,
+    organiserId: closer.id,
+  });
+
+  const page = await asMember(browser, closer);
+  const box = MAIN(page).getByRole("region", {
+    name: "Waiting to be closed",
+    exact: true,
+  });
+  for (const tab of ["Mine", "All"]) {
+    await click(MAIN(page).getByRole("tab", { name: new RegExp(`^${tab}`) }));
+    await expect(box.getByRole("link", { name: event.title })).toBeVisible();
+    await expect(box.getByRole("heading")).toHaveCount(0);
+    await expect(MAIN(page).getByText("Waiting to be closed")).toHaveCount(0);
+  }
+  await expect(MAIN(page).getByRole("tab", { name: /^Mine/ })).toHaveText(
+    /^Mine\s*1$/,
+  );
+  await expect(MAIN(page).getByRole("tab", { name: /^All/ })).toHaveText(
+    /^All\s*[\d,]+$/,
+  );
+  await shot(page, testInfo, "queue-box-without-title");
 });
