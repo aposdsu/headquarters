@@ -19,7 +19,7 @@ import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 // tiles (each a link named for the item) and, for the Treasurer, "New item" and
 // the tabs "Items" and "Orders". An item page has "Size" (choices named by size,
 // as radios or buttons), a "Quantity" field and an "Order" button. Placing an
-// order opens the order page with the heading "Order <number> placed" and the
+// order opens the order page with the heading "Order <number>" and the
 // labelled facts "Pay", "To" and "Note". The Treasurer's Orders tab has a "Show"
 // select ("Not paid", "Paid", "Picked up", "All", each with a count in its list
 // but not once chosen) in a box named "Orders", and table
@@ -159,7 +159,7 @@ test("Confirm a member orders an item in a size, the order is unpaid, and the or
   await page.getByLabel("Quantity").fill("2");
   await click(page.getByRole("button", { name: /^Order/ }));
 
-  const heading = page.getByRole("heading", { name: /^Order \d+ placed$/ });
+  const heading = page.getByRole("heading", { name: /^Order \d+$/ });
   await expect(heading).toBeVisible();
   const number = /\d+/.exec((await heading.textContent()) ?? "")![0];
   await expect(page.getByText("Pay for it on Venmo.")).toBeVisible();
