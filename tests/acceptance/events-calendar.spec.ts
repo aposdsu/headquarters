@@ -5140,13 +5140,19 @@ test.describe("Calendars only some members can see, in the Filter panel", () => 
         if (onPhone()) {
           const lock = iconAfter(panel, some.name);
           await expect(lock).toBeVisible();
+          // What a phone user gets in place of the tooltip: the row's name.
+          await expect(
+            panel.getByRole("checkbox", {
+              name: `${some.name}, only some members can see it`,
+              exact: true,
+            }),
+          ).toBeVisible();
+          // Run the page's own timers past the tooltip's 400ms delay, so a
+          // tooltip a tap opens would be there when we look.
+          await page.clock.install();
           await lock.tap();
-          await page.waitForTimeout(1500);
-          await expectShown(
-            page,
-            `Only some members can see ${some.name}`,
-            false,
-          );
+          await page.clock.fastForward(1000);
+          await expect(page.getByRole("tooltip")).toHaveCount(0);
           return;
         }
         // Hover the lock first: its tooltip showing proves the delay has run
