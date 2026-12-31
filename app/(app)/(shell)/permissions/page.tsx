@@ -66,7 +66,7 @@ export default async function PermissionsPage({
       <div className="max-w-[1280px]">
         <NewRoleButton variant="default" className="mt-4 w-full md:hidden" />
         <NeedsJavaScript>
-          Making roles needs JavaScript. Turn it on in your browser to use it.
+          Making roles needs JavaScript. Turn it on in your browser.
         </NeedsJavaScript>
         {people && (
           <LookUpPerson
