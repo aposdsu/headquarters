@@ -5,7 +5,7 @@ import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
-  hiddenGoogleCalendars,
+  notBusyGoogleCalendars,
   memberAccountTypes,
   members,
   requirementTargets,
@@ -143,7 +143,7 @@ async function connectedMember(
   await connect(g.userId, g.address);
   if (hide) {
     await db
-      .insert(hiddenGoogleCalendars)
+      .insert(notBusyGoogleCalendars)
       .values({ memberId: me!.id, calendarId: hide.id });
   }
   const context = await browser.newContext();
@@ -233,7 +233,7 @@ test("Confirm an event page flashes a clash with a busy event from a shown Googl
   }
 });
 
-test("Confirm the event page has no clash flash for the event's own copy in Google Calendar, an event in a hidden Google calendar, an event that doesn't overlap, or a member who hasn't connected", async ({
+test("Confirm the event page has no clash flash for the event's own copy in Google Calendar, an event in a Google calendar that doesn't count as busy, an event that doesn't overlap, or a member who hasn't connected", async ({
   browser,
 }) => {
   const calendar = await makeCalendar();

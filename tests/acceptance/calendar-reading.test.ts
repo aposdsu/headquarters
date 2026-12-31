@@ -5,7 +5,9 @@
 // The interface these tests build to:
 //   server/google/member-calendar.ts  CALENDAR_SCOPES, loadOwnEvents(db, memberId, {from, to}, deps)
 //        -> not-connected | ok {calendars, events} | failed | access-ended
-//   server/actions/google-calendar.ts setGoogleCalendarShown(db, actor, {calendarId, shown}),
+//   server/actions/google-calendar.ts setGoogleCalendarShown(db, actor, {calendarId, shown}) (the Events
+//        filter: only what is shown, never busy times),
+//        setGoogleCalendarBusy(db, actor, {calendarId, busy}) (Settings > Count as busy; table not_busy_calendars),
 //        disconnectGoogleCalendar(db, actor, {}) (queues one "google-calendar-revoke" outbox row)
 //   server/jobs/handlers.ts           handlers["google-calendar-revoke"]
 // A connected member is a Better Auth `account` row (provider "google-calendar")
@@ -246,11 +248,12 @@ describe("Own events", () => {
     const first = await w.read(m.memberId);
     expect(first.status).toBe("ok");
     expect(first.calendars).toEqual([
-      { id: ADDRESS, name: "Personal", shown: true },
+      { id: ADDRESS, name: "Personal", shown: true, countsAsBusy: true },
       {
         id: "cs-classes@group.calendar.google.com",
         name: "CS classes",
         shown: true,
+        countsAsBusy: true,
       },
     ]);
     expect(
@@ -300,7 +303,7 @@ describe("Own events", () => {
       expect(kept, `the database keeps "${title}"`).not.toContain(title);
   });
 
-  it("Confirm a hidden calendar's events stop showing, and showing it again brings them back", async () => {
+  it("Confirm a calendar hidden in the Events filter stops showing its events, showing it again brings them back, and neither changes Count as busy", async () => {
     const w = await world();
     const m = await w.makeMember(1);
     await w.connect(m.userId);
@@ -320,18 +323,121 @@ describe("Own events", () => {
     expect(
       hidden.events.map((e: { calendarName: string }) => e.calendarName),
     ).not.toContain("CS classes");
+    const csRow = hidden.calendars.find((c: { id: string }) => c.id === cs);
+    expect(csRow.shown).toBe(false);
+    expect(csRow.countsAsBusy).toBe(true);
     expect(
-      hidden.calendars.find((c: { id: string }) => c.id === cs).shown,
-    ).toBe(false);
-    expect(
-      hidden.calendars.find((c: { id: string }) => c.id === ADDRESS).shown,
-    ).toBe(true);
+      hidden.calendars.find((c: { id: string }) => c.id === ADDRESS),
+    ).toMatchObject({ shown: true, countsAsBusy: true });
 
     await setGoogleCalendarShown(w.db, actor, { calendarId: cs, shown: true });
     const back = await w.read(m.memberId);
     expect(back.events.map((e: { title: string }) => e.title)).toContain(
       "CS 210 lab",
     );
+  });
+
+  it("Confirm a calendar that doesn't count as busy still shows its events, marked not busy, and the Filter's choice is untouched", async () => {
+    const w = await world();
+    const m = await w.makeMember(1);
+    await w.connect(m.userId);
+    const { setGoogleCalendarBusy } = await load(
+      "@root/server/actions/google-calendar.ts",
+    );
+    const actor = { memberId: m.memberId };
+    const cs = "cs-classes@group.calendar.google.com";
+
+    expect(
+      await setGoogleCalendarBusy(w.db, actor, { calendarId: cs, busy: false }),
+    ).toMatchObject({ ok: true });
+    const result = await w.read(m.memberId);
+    const lab = result.events.find(
+      (e: { title: string }) => e.title === "CS 210 lab",
+    );
+    expect(lab, "the event still shows").toBeTruthy();
+    expect(lab.busy).toBe(false);
+    expect(
+      result.events.find((e: { title: string }) => e.title === "Dentist").busy,
+    ).toBe(true);
+    expect(
+      result.calendars.find((c: { id: string }) => c.id === cs),
+    ).toMatchObject({ shown: true, countsAsBusy: false });
+    expect(
+      result.calendars.find((c: { id: string }) => c.id === ADDRESS),
+    ).toMatchObject({ shown: true, countsAsBusy: true });
+
+    await setGoogleCalendarBusy(w.db, actor, { calendarId: cs, busy: true });
+    const back = await w.read(m.memberId);
+    expect(
+      back.events.find((e: { title: string }) => e.title === "CS 210 lab").busy,
+    ).toBe(true);
+  });
+
+  it("Confirm an event Google shows as Free or that the member declined is never busy, whatever Count as busy says", async () => {
+    const w = await world();
+    const m = await w.makeMember(1);
+    await w.connect(m.userId);
+    w.fake.set([
+      {
+        id: ADDRESS,
+        name: "Personal",
+        events: [
+          {
+            title: "Birthday",
+            start: "2027-02-12T18:00:00Z",
+            end: "2027-02-12T19:00:00Z",
+            free: true,
+          },
+          {
+            title: "Declined",
+            start: "2027-02-12T20:00:00Z",
+            end: "2027-02-12T21:00:00Z",
+            declined: true,
+          },
+        ],
+      },
+    ]);
+    const result = await w.read(m.memberId);
+    expect(
+      result.events.map((e: { title: string; busy: boolean }) => [
+        e.title,
+        e.busy,
+      ]),
+    ).toEqual([
+      ["Birthday", false],
+      ["Declined", false],
+    ]);
+  });
+
+  it("Confirm the Count as busy action is for any member, changes only that member's own choice, and rejects input that isn't a calendar and a yes or no", async () => {
+    const w = await world();
+    const m = await w.makeMember(1);
+    const other = await w.makeMember(2);
+    await w.connect(m.userId);
+    await w.connect(other.userId, "other@example.com");
+    const { setGoogleCalendarBusy } = await load(
+      "@root/server/actions/google-calendar.ts",
+    );
+    await setGoogleCalendarBusy(
+      w.db,
+      { memberId: m.memberId },
+      { calendarId: ADDRESS, busy: false },
+    );
+    const mine = await w.read(m.memberId);
+    expect(
+      mine.calendars.find((c: { id: string }) => c.id === ADDRESS).countsAsBusy,
+    ).toBe(false);
+    const theirs = await w.read(other.memberId);
+    expect(
+      theirs.calendars.every((c: { countsAsBusy: boolean }) => c.countsAsBusy),
+    ).toBe(true);
+    expect(
+      await setGoogleCalendarBusy(
+        w.db,
+        { memberId: m.memberId },
+        { calendarId: ADDRESS, busy: "no" },
+      ),
+    ).toMatchObject({ ok: false, error: "invalid-input" });
   });
 });
 
@@ -362,14 +468,25 @@ describe("Disconnecting", () => {
     const w = await world();
     const m = await w.makeMember(1);
     const { accessToken, refreshToken } = await w.connect(m.userId);
-    const { setGoogleCalendarShown, disconnectGoogleCalendar } = await load(
-      "@root/server/actions/google-calendar.ts",
-    );
+    const {
+      setGoogleCalendarShown,
+      setGoogleCalendarBusy,
+      disconnectGoogleCalendar,
+    } = await load("@root/server/actions/google-calendar.ts");
     const actor = { memberId: m.memberId };
     await setGoogleCalendarShown(w.db, actor, {
       calendarId: "cs-classes@group.calendar.google.com",
       shown: false,
     });
+    await setGoogleCalendarBusy(w.db, actor, {
+      calendarId: "cs-classes@group.calendar.google.com",
+      busy: false,
+    });
+    for (const table of ["hidden_calendars", "not_busy_calendars"])
+      expect(
+        (await w.client.query(`select 1 from ${table}`)).rows,
+        `${table} has the choice before disconnecting`,
+      ).toHaveLength(1);
 
     expect(await disconnectGoogleCalendar(w.db, actor, {})).toMatchObject({
       ok: true,
@@ -397,12 +514,22 @@ describe("Disconnecting", () => {
     for (const secret of [REFRESH, accessToken, refreshToken])
       expect(kept, "a token is still kept").not.toContain(secret);
 
-    // Connecting again starts fresh: the calendar hidden before is shown.
+    // Both choices are deleted.
+    for (const table of ["hidden_calendars", "not_busy_calendars"])
+      expect(
+        (await w.client.query(`select 1 from ${table}`)).rows,
+        `${table} still has the choice`,
+      ).toHaveLength(0);
+
+    // Connecting again starts fresh: shown, and counting as busy.
     await w.connect(m.userId);
     const again = await w.read(m.memberId);
-    expect(again.calendars.every((c: { shown: boolean }) => c.shown)).toBe(
-      true,
-    );
+    expect(
+      again.calendars.every(
+        (c: { shown: boolean; countsAsBusy: boolean }) =>
+          c.shown && c.countsAsBusy,
+      ),
+    ).toBe(true);
   });
   for (const who of ["the member", "another member"] as const)
     it(`Confirm a late revoke leaves the connection alone when ${who} has connected the same Google account again`, async () => {
@@ -476,14 +603,22 @@ describe("The calendar-reading switch is off", () => {
     const w = await world({ switchState: "off" });
     const m = await w.makeMember(1);
     await w.connect(m.userId);
-    const { setGoogleCalendarShown, disconnectGoogleCalendar } = await load(
-      "@root/server/actions/google-calendar.ts",
-    );
+    const {
+      setGoogleCalendarShown,
+      setGoogleCalendarBusy,
+      disconnectGoogleCalendar,
+    } = await load("@root/server/actions/google-calendar.ts");
     const actor = { memberId: m.memberId };
     expect(
       await setGoogleCalendarShown(w.db, actor, {
         calendarId: ADDRESS,
         shown: false,
+      }),
+    ).toEqual({ ok: false, error: "not-found" });
+    expect(
+      await setGoogleCalendarBusy(w.db, actor, {
+        calendarId: ADDRESS,
+        busy: false,
       }),
     ).toEqual({ ok: false, error: "not-found" });
     expect(await disconnectGoogleCalendar(w.db, actor, {})).toEqual({
