@@ -3,10 +3,10 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { eventDrafts, events } from "../db/schema.ts";
-import { draftFiles } from "../event-drafts.ts";
+import { countDraftFiles, draftFiles, getEventDraft } from "../event-drafts.ts";
 import { can, editsACalendar, loadAccess } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
-import { defineAction, Forbidden, NotFound } from "./define.ts";
+import { defineAction, defineRead, Forbidden, NotFound } from "./define.ts";
 
 const FEATURE = "events";
 
@@ -112,3 +112,16 @@ export async function dropDraftOfEvent(
     .delete(eventDrafts)
     .where(and(eq(eventDrafts.id, id), eq(eventDrafts.memberId, memberId)));
 }
+
+/** How many pictures and files are on the draft, for the question about discarding it. */
+export const describeEventDraft = defineRead({
+  input: z.object({ id: z.uuid() }),
+  permission: "any-member",
+  feature: FEATURE,
+  run: async ({ db, actor, input }) => {
+    if (!(await getEventDraft(db, actor.memberId, input.id))) {
+      throw new NotFound("Draft");
+    }
+    return { files: await countDraftFiles(db, input.id) };
+  },
+});

@@ -175,6 +175,8 @@ const COLUMNS: Record<string, string> = {
   "event_chairs.member_id":
     "Past events they ran. They come off every one still to come.",
   "event_chair_credits.member_id": "Credit for past events they ran.",
+  "event_drafts.member_id": CLEARED,
+  "event_drafts.form": "The draft is deleted with its pictures and files.",
   "event_files.added_by": "Files and photos they added to events.",
   "event_guests.email":
     "A guest is kept with the event and isn't matched to a member.",

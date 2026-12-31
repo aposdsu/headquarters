@@ -67,6 +67,7 @@ import {
   termStarts,
   verifications,
 } from "../db/schema.ts";
+import { discardDraftsOf } from "../event-drafts.ts";
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
 import { WEEKLY_EVENTS_KIND } from "../email/weekly-events.ts";
 import { dropFromAlerts } from "../meter-alerts.ts";
@@ -101,6 +102,7 @@ export async function forgetMember(
   await forgetEmail(tx, member, addresses);
   await forgetSharing(tx, stopped);
   await forgetFormAnswers(tx, member.id, by);
+  await discardDraftsOf(tx, member.id, by, "Its maker's account was deleted");
   await forgetEventsToCome(tx, member.id, at);
   await forgetWords(tx, member.id);
   await forgetPicks(tx, member.id);
