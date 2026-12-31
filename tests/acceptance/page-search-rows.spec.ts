@@ -191,12 +191,14 @@ test("Confirm a list with only a Filter has it in the list's own header row, at 
     await context.clearCookies();
     await signIn(context, SEEDED.exec);
     await page.goto("/leaderboards");
-    // The board's box, named by the requirement it ranks.
+    // The board's box; its header row starts with the count text.
     const board = main(page).getByRole("region").first();
     failures.push(
       ...(await filterProblem(
         page,
-        board.getByRole("heading", { level: 2 }),
+        board
+          .getByText(/You're \d+\w* of \d+|\d+ members|\d+ PNM classes/)
+          .first(),
         board,
         `Leaderboards at ${width}`,
       )),
