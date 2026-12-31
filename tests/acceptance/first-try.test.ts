@@ -523,6 +523,7 @@ const NOT_NEW_FROM_THE_ID = [
   "account-types.delete",
   "account-types.move",
   "announcements.delete",
+  "announcements.pin",
   "announcements.post-now",
   "calendars.delete",
   "credit.delete",

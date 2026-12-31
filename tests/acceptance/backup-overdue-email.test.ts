@@ -254,6 +254,22 @@ describe("Overdue backup email", () => {
     expect(w.sentTo()).toEqual(BOTH);
   });
 
+  it("Confirm the email calls the app by its name, in its subject and its words", async () => {
+    const w = await world([59], { switchState: "everyone" });
+    await w.sweep();
+    expect(w.sent()).toHaveLength(2);
+    // The text read here starts with the subject.
+    for (const m of w.sent()) {
+      const text = m.text.replace(/&#39;|&#x27;|&apos;/gi, "'");
+      expect(text).toContain(
+        "Chapter App's nightly database backup is overdue",
+      );
+      expect(text).toContain(
+        "Chapter App's newest database backup finished on",
+      );
+    }
+  });
+
   it("Confirm with no switch row nothing is queued in production, and the email goes out elsewhere", async () => {
     process.env.VERCEL_ENV = "production";
     const prod = await world([59], { switchState: null });

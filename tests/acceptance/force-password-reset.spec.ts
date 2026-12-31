@@ -149,7 +149,7 @@ const resetRows = async (accountId: string) =>
  */
 const done = (name: string, what: "Password" | "Sign-in" = "Password") =>
   new RegExp(
-    `^${what} reset\\. (${name} was emailed a link|HQ will try to send ${name} a link|${name} can't sign in until HQ can send email again)\\.$`,
+    `^${what} reset\\. (${name} was emailed a link|The app will try to send ${name} a link|${name} can't sign in until the app can send email again)\\.$`,
   );
 
 /** Better Auth's link in the newest queued reset email for this account. */
@@ -202,7 +202,7 @@ test("Confirm an officer with the permission forces a reset from the More action
     dialog.getByRole("heading", { name: `Reset Pat Okafor${t}'s password?` }),
   ).toBeVisible();
   await expect(dialog).toContainText(
-    "They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working.",
+    "They're signed out on every device, and the app emails them a link to set a new one. Their current password stops working.",
   );
   await expect(dialog).not.toContainText("Google");
   await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
@@ -371,7 +371,7 @@ const RESETS = [
     },
     title: (name: string) => `Reset ${name}'s password?`,
     words:
-      "They're signed out on every device, and HQ emails them a link to set a new one. Their current password stops working. Google sign-in is disconnected too. They can connect it again afterwards, in Settings.",
+      "They're signed out on every device, and the app emails them a link to set a new one. Their current password stops working. Google sign-in is disconnected too. They can connect it again afterwards, in Settings.",
     press: "Reset password",
     what: "Password" as const,
   },
@@ -380,7 +380,7 @@ const RESETS = [
     make: makeGoogleOnly,
     title: (name: string) => `Reset how ${name} signs in?`,
     words:
-      "They're signed out on every device and Google sign-in is disconnected. HQ emails them a link to set a password. They can connect Google again afterwards, in Settings.",
+      "They're signed out on every device and Google sign-in is disconnected. The app emails them a link to set a password. They can connect Google again afterwards, in Settings.",
     press: "Reset sign-in",
     what: "Sign-in" as const,
   },

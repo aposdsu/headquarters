@@ -3,6 +3,7 @@ import { requireFeature } from "@/server/features/page";
 import { loadChoices, shownKinds } from "@/server/notifications/preferences";
 import { loadPushSetup } from "@/server/notifications/push-setup";
 import { getRequestAccess } from "@/server/request";
+import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { NotificationChoices } from "./choices";
 
 // Settings › You › Notifications, behind `notifications`.
@@ -20,7 +21,8 @@ export default async function NotificationSettingsPage({
   const access = await getRequestAccess();
   if (!access) return null;
   const db = getDb();
-  const [choices, kinds, push, { kind } = {}] = await Promise.all([
+  const [settings, choices, kinds, push, { kind } = {}] = await Promise.all([
+    getChapterSettings(db),
     loadChoices(db, access.memberId),
     shownKinds(db, access),
     loadPushSetup(db, access),
@@ -28,6 +30,7 @@ export default async function NotificationSettingsPage({
   ]);
   return (
     <NotificationChoices
+      appName={appName(settings)}
       choices={choices}
       kinds={kinds}
       opened={kind}

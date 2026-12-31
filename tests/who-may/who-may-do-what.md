@@ -138,6 +138,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | announcements.closeBanner | Everyone signed in |
 | announcements.deleteAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | announcements.markPopupsSeen | Everyone signed in |
+| announcements.pinAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | announcements.postAnnouncement | Post announcements |
 | announcements.postScheduledAnnouncementNow | Post announcements, an executive-board one only for its poster, the executive board and admins |
 | announcements.updateAnnouncement | Post announcements, an executive-board one only for its poster, the executive board and admins |

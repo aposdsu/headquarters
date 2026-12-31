@@ -82,7 +82,7 @@ export function readMessage(rawJson: string) {
 }
 
 const WHY =
-  "You get this because the system admin chose you for this alert in HQ's settings.";
+  "You get this because the system admin chose you for this alert in Chapter App's settings.";
 
 const entities = (s: string) =>
   s.replace(/&#39;|&#x27;|&apos;/gi, "'").replace(/&amp;/g, "&");

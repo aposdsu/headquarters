@@ -11,6 +11,7 @@ import {
   isNotNull,
   isNull,
   lte,
+  sql,
 } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import {
@@ -213,6 +214,8 @@ export type AnnouncementView = {
   /** When a scheduled one posts. */
   postAt: string | null;
   edited: boolean;
+  /** Shown first, up to 3 at once. */
+  pinned: boolean;
   priority: Priority;
   execBoard: boolean;
   /** "Actives, PNMs": who it's for. */
@@ -277,6 +280,7 @@ async function toViews(db: Database, rows: Row[]): Promise<AnnouncementView[]> {
       postedAt: r.postedAt?.toISOString() ?? null,
       postAt: r.postAt?.toISOString() ?? null,
       edited: r.editedAt !== null,
+      pinned: r.pinnedAt !== null,
       priority: r.priority as Priority,
       execBoard: r.audience.kind === "executive-board",
       audienceLine: audienceLine(r.audience, named),
@@ -325,7 +329,7 @@ export function mayManage(
 }
 
 /**
- * The posted announcements this member may read, newest first, narrowed by
+ * The posted announcements this member may read, pinned first and then newest first, narrowed by
  * a search of their text, poster and audience. `limit` keeps only the newest;
  * `managing` lists every one they may manage instead, for Manage
  * announcements, which checks they may post.
@@ -345,7 +349,7 @@ export async function listAnnouncements(
   // Home shows the newest few on every visit, so only those are read whole.
   // Searching needs the names, so it reads them all.
   if (limit !== undefined && !search.trim()) {
-    return toViews(db, await newestPosted(db, mayRead, limit));
+    return toViews(db, shownPinned(await newestPosted(db, mayRead, limit)));
   }
   // ponytail: every posted announcement is read and checked here; a
   // chapter posts a few hundred a year. Filter in SQL if that grows.
@@ -353,12 +357,42 @@ export async function listAnnouncements(
     .select()
     .from(announcements)
     .where(isNotNull(announcements.postedAt))
-    .orderBy(...NEWEST_FIRST);
-  const views = await toViews(db, rows.filter(mayRead));
+    .orderBy(...PINNED_FIRST);
+  const views = await toViews(db, shownPinned(rows.filter(mayRead)));
   return views.filter((v) => matches(v, search)).slice(0, limit);
 }
 
-const NEWEST_FIRST = [desc(announcements.postedAt), desc(announcements.id)];
+/** Pinned ones first, the most recently pinned first, then the rest, each newest first. */
+const PINNED_FIRST = [
+  sql`${announcements.pinnedAt} desc nulls last`,
+  desc(announcements.postedAt),
+  desc(announcements.id),
+];
+
+/** How many pinned ones any reader sees. */
+const SHOWN_PINNED = 3;
+
+/**
+ * Pinned ones first, as many as a reader may see: the most recently pinned
+ * keep their pin, and the rest sit where their posting date puts them. Who
+ * can read a pinned one is hidden from those who can't, so this is what keeps
+ * the limit the same for every reader.
+ */
+function shownPinned(rows: Row[]): Row[] {
+  const byPin = rows
+    .filter((r) => r.pinnedAt)
+    .toSorted((a, b) => b.pinnedAt!.getTime() - a.pinnedAt!.getTime());
+  const kept = new Set(byPin.slice(0, SHOWN_PINNED).map((r) => r.id));
+  const plain = rows
+    .filter((r) => !kept.has(r.id))
+    .map((r) => ({ ...r, pinnedAt: null }))
+    .toSorted(
+      (a, b) =>
+        (b.postedAt?.getTime() ?? 0) - (a.postedAt?.getTime() ?? 0) ||
+        (a.id < b.id ? 1 : -1),
+    );
+  return [...byPin.slice(0, SHOWN_PINNED), ...plain];
+}
 
 /**
  * The newest posted announcements that pass `mayRead`. Who each is for is read
@@ -380,7 +414,7 @@ async function newestPosted(
       })
       .from(announcements)
       .where(isNotNull(announcements.postedAt))
-      .orderBy(...NEWEST_FIRST)
+      .orderBy(...PINNED_FIRST)
       .limit(batch)
       .offset(offset);
     ids.push(...rows.filter(mayRead).map((r) => r.id));
@@ -391,7 +425,7 @@ async function newestPosted(
     .select()
     .from(announcements)
     .where(inArray(announcements.id, ids.slice(0, limit)))
-    .orderBy(...NEWEST_FIRST);
+    .orderBy(...PINNED_FIRST);
 }
 
 /**

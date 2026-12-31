@@ -22,6 +22,7 @@ export default async function NotificationSettingsExamplePage() {
       className="mx-auto w-full max-w-[640px] p-4"
     >
       <NotificationChoices
+        appName="APO App"
         choices={CHOICES}
         kinds={SETTING_KINDS.map((k) => k.id)}
         push={null}

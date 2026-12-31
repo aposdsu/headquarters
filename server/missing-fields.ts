@@ -268,6 +268,19 @@ async function emailVisibility(db: Database, access: Access) {
 }
 
 /**
+ * The names of what the chapter asks of this member that their profile still
+ * lacks, in profile order; none once the chapter has stopped asking them.
+ */
+export async function ownMissingFieldNames(
+  db: Database,
+  memberId: string,
+): Promise<string[]> {
+  const { people } = await readProfiles(db);
+  const own = people.find((p) => p.id === memberId);
+  return own && !own.isFinished ? own.fields.map((f) => f.name) : [];
+}
+
+/**
  * For Membership, which opens on the same people with the left-out status as a
  * filter of its own: which fields everyone is missing, that status's members
  * too. Ids and field names only, for someone `seesProfilesToFix` lets in.

@@ -83,7 +83,7 @@ test("says why an email of theirs keeps its calendars, and to change it first", 
   ).toEqual({
     title: "An email of theirs keeps its Google calendars",
     detail:
-      "It's also where replies to HQ's emails go. If that should change, change it in Settings, under General, before you remove them. It's also Treasurer's account. If that should change, change it on that position's page before you remove them.",
+      "It's also where replies to the app's emails go. If that should change, change it in Settings, under General, before you remove them. It's also Treasurer's account. If that should change, change it on that position's page before you remove them.",
   });
   expect(
     keepsCalendarsLine(
@@ -91,7 +91,7 @@ test("says why an email of theirs keeps its calendars, and to change it first", 
       "delete their account",
     )?.detail,
   ).toBe(
-    "It's also the chapter's contact address. If that should change, ask whoever looks after HQ's hosting to change it before you delete their account. It's also the advisor's address. If that should change, ask the system admin to change it before you delete their account.",
+    "It's also the chapter's contact address. If that should change, ask whoever looks after the app's hosting to change it before you delete their account. It's also the advisor's address. If that should change, ask the system admin to change it before you delete their account.",
   );
 });
 

@@ -117,9 +117,12 @@ export default async function SettingsExamplePage({
               color,
               workspaceDomain: "example.org",
               progressSoFar: false,
+              behindEmailDays: "14",
               showEndedPositions: true,
             }}
             requirements
+            currentTerm={null}
+            today="2027-01-01"
             accountsOnDomain={0}
             logoUrl={null}
             otherZones={otherTimeZones("America/Los_Angeles")}

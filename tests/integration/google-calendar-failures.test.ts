@@ -451,7 +451,7 @@ it("notes a copy on a calendar Google can't find, and takes it off once it's fou
     );
   // It doesn't name the event.
   expect((await told()).map((n) => plainText(n.parts as TextPart[]))).toEqual([
-    "HQ couldn't take an event off Open in Google, because it can't find that calendar there. People may still see the event on it. HQ takes it off if it finds the calendar again. Until then, compare Open in Google Calendar with HQ, and ask an admin to delete anything that shouldn't be there.",
+    "Chapter App couldn't take an event off Open in Google, because it can't find that calendar there. People may still see the event on it. Chapter App takes it off if it finds the calendar again. Until then, compare Open in Google Calendar with Chapter App, and ask an admin to delete anything that shouldn't be there.",
   ]);
 
   // Another change while it's still missing keeps the note, and says no more.

@@ -28,7 +28,7 @@ erDiagram
 
 **`mailbox_reads`**: where HQ last read a Google account's mailbox for bounces.
 
-**`announcements`**: a post to members. `posted_by` (not null), `text`, `image_file_id` (stored file, kind announcement-image) and `image_description`, `audience` (jsonb tagged union, `lib/announcements.ts`), `priority` (standard, important), `card_links`, `post_at` (scheduled), `posted_at` (null while waiting; indexed), `edited_at`. Delete: hard.
+**`announcements`**: a post to members. `posted_by` (not null), `text`, `image_file_id` (stored file, kind announcement-image) and `image_description`, `audience` (jsonb tagged union, `lib/announcements.ts`), `priority` (standard, important), `card_links`, `post_at` (scheduled), `posted_at` (null while waiting; indexed), `edited_at`, `pinned_at` (when it was pinned, or null; pinned ones are shown first, the most recently pinned first, and no reader sees more than 3; officers can pin up to 3 of those they can manage, kept by `announcements.pin`). Delete: hard.
 
 ### Actions
 
@@ -36,4 +36,4 @@ erDiagram
 - **settings** (`notification-settings.ts`): `notification-settings.choose` · any-member.
 - **push** (`push.ts`, feature `push-notifications`): `push.subscribe`, `push.unsubscribe` · any-member (their own devices).
 - **bugs** (`bugs.ts`, feature `bug-reports`): `bugs.report` · any-member.
-- **announcements** (`announcements.ts`, feature `announcements`, permission post-announcements): `announcements.post`, `announcements.update`, `announcements.post-now`, `announcements.delete`.
+- **announcements** (`announcements.ts`, feature `announcements`, permission post-announcements): `announcements.post`, `announcements.update`, `announcements.post-now`, `announcements.pin`, `announcements.delete`.

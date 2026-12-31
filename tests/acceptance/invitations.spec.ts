@@ -342,7 +342,7 @@ test("Confirm Fix email on a bouncing row sends the invitation again to the corr
   const field = dialog.getByLabel("Email", { exact: true });
   await expect(field).toHaveValue(grace.email);
   await expect(
-    dialog.getByText("HQ sends a new invitation to this address."),
+    dialog.getByText("The app sends a new invitation to this address."),
   ).toBeVisible();
   await field.fill(fixed);
   await shot(page, testInfo, "fix-email");
@@ -873,7 +873,7 @@ test("Confirm each Not sent invitation says on which day it wasn't sent and why"
     [nameless, `Not sent ${shortDate(due)}. They had no email that day.`],
     [
       tooLate,
-      `Not sent ${shortDate(longAgo)}. HQ stopped trying after 30 days.`,
+      `Not sent ${shortDate(longAgo)}. The app stopped trying after 30 days.`,
     ],
     [moved, "Their email was changed, so the old invitation stopped."],
     [unknown, `Not sent ${shortDate(due)}.`],

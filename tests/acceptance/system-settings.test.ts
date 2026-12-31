@@ -392,7 +392,7 @@ describe("Meter alerts in the daily sweep", () => {
 
     expect(w.sent()).toHaveLength(1);
     expectAlertLayout(w.sent()[0]!, {
-      subject: "HQ alert: files stored at 81%",
+      subject: "Chapter App alert: files stored at 81%",
       firstLine: "Files stored: 8.1 of 10 GB",
       systemPage: "https://hq.example.test/system",
     });

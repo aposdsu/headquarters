@@ -45,7 +45,7 @@ export function useEmailState(): EmailState | undefined {
 export function CantSendFlash({ children }: { children: React.ReactNode }) {
   return (
     <Flash variant="attention" className="mt-4">
-      <p>HQ can&apos;t send email right now.</p>
+      <p>The app can&apos;t send email right now.</p>
       <p>{children}</p>
     </Flash>
   );
@@ -59,8 +59,8 @@ export const NO_LINK_YET =
 export function EmailPausedLine() {
   return (
     <p className={cn("mt-2 text-center text-fg-muted", TYPE.small)}>
-      HQ&apos;s email is limited right now. If the link isn&apos;t there in a
-      few minutes, try again later.
+      The app&apos;s email is limited right now. If the link isn&apos;t there in
+      a few minutes, try again later.
     </p>
   );
 }

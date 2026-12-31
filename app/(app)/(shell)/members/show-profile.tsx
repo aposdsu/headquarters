@@ -4,6 +4,7 @@ import { blogImpact } from "@/server/blog/read";
 import { getDb } from "@/server/db";
 import { emailNow } from "@/server/email/now";
 import { requireFeature } from "@/server/features/page";
+import { ownMissingFieldNames } from "@/server/missing-fields";
 import { loadBounces } from "@/server/members/email-bounces";
 import { loadProfile } from "@/server/members/roster";
 import { resetOffer } from "@/server/forced-reset";
@@ -143,6 +144,11 @@ export async function showProfile(memberId: string | null) {
         }
       }
       progress={progress.ok ? progress.data : undefined}
+      missingFields={
+        viewer.memberId === profile.id && !profile.removed
+          ? await ownMissingFieldNames(db, profile.id)
+          : undefined
+      }
       timeline={
         timelineOn && (
           <MemberTimeline

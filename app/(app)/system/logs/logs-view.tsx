@@ -1,5 +1,6 @@
 "use client";
 
+import { timeSentence } from "@/lib/time-zones";
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -191,7 +192,7 @@ export function LogsView({
     <Page
       title="Logs"
       width="full"
-      sub={`${TAB_LINES[tab]} ${timeZoneLabel} time.`}
+      sub={`${TAB_LINES[tab]} ${timeSentence(timeZoneLabel)}`}
       actions={
         <DownloadCsvButton
           download={() =>

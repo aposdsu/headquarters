@@ -31,12 +31,13 @@ type Status = Pick<AccountStatus, "state" | "waiting" | "stopped" | "cantSend">;
 
 /** Under the sending account when it lacks the permission to send. */
 export const CANT_SEND =
-  "HQ doesn't have permission to send email from this account.";
+  "The app doesn't have permission to send email from this account.";
 /** When no account can be used, on the System page. */
-export const NONE_WORKS = "HQ can't use any of its Google accounts right now.";
+export const NONE_WORKS =
+  "The app can't use any of its Google accounts right now.";
 /** The line after it, for anyone but the system admin. */
 export const ASK_SYSTEM_ADMIN =
-  "A setting HQ needs is missing or wrong, and only the system admin can fix it. Ask them to open the System page, which tells them how.";
+  "A setting the app needs is missing or wrong, and only the system admin can fix it. Ask them to open the System page, which tells them how.";
 
 /**
  * Whether an account that was connected can't be used, for whatever reason but
@@ -80,7 +81,7 @@ function refusal(
               "clear some out",
             ]
           : [
-              `Google Workspace doesn't let HQ use the ${account} account.`,
+              `Google Workspace doesn't let the app use the ${account} account.`,
               "allow it",
             ];
   const ask = `Ask whoever manages the chapter's Google Workspace to ${what}.`;
@@ -125,7 +126,7 @@ export function googleWarning(
       : "";
   if (bad.some((a) => a.state === "not-working")) {
     return {
-      lead: "HQ can't send email.",
+      lead: "The app can't send email.",
       text: sentences(
         "Calendar changes and uploads to shared files have stopped too.",
         ASK_THE_SYSTEM_ADMIN,
@@ -135,14 +136,14 @@ export function googleWarning(
   }
   if (bad.length > 1) {
     const all = bad.length === 3;
-    const accounts = `${all ? "All 3" : "2"} of HQ's accounts`;
+    const accounts = `${all ? "All 3" : "2"} of its Google accounts`;
     const text = !bad.every((a) => a.state === "broken")
       ? `${accounts} aren't working.`
       : cannotWork(files)
         ? `Google ended its access to ${accounts.replace("All", "all")}.`
         : "Email and calendar changes are waiting until it's fixed.";
     return {
-      lead: "HQ lost its Google connection.",
+      lead: "The app lost its Google connection.",
       text: sentences(text, alsoDue, calendarNotSetUp, ASK_THE_SYSTEM_ADMIN),
     };
   }
@@ -150,7 +151,7 @@ export function googleWarning(
     const held = heldEmail(sending.waiting, due);
     const refused = refusal("sending", sending, held);
     return {
-      lead: "HQ can't send email.",
+      lead: "The app can't send email.",
       text: refused
         ? sentences(refused, calendarNotSetUp)
         : sentences(
@@ -176,7 +177,7 @@ export function googleWarning(
   }
   if (calendarText) {
     return {
-      lead: "HQ can't update calendars.",
+      lead: "The app can't update calendars.",
       text: sentences(
         calendarText,
         cannotWork(files) ? "Uploads to shared files are off." : "",
@@ -186,7 +187,7 @@ export function googleWarning(
   }
   if (cannotWork(files)) {
     return {
-      lead: "HQ can't upload files.",
+      lead: "The app can't upload files.",
       text:
         refusal("files", files, "") ??
         sentences(
@@ -210,13 +211,13 @@ function aboutSetUp(
   if (!notSetUp(sending)) return null;
   if (sending.waiting > 0) {
     return {
-      lead: "HQ can't send email.",
+      lead: "The app can't send email.",
       text: `The sending account isn't set up. ${heldEmail(sending.waiting, due)}`,
     };
   }
   return (
     due && {
-      lead: "HQ can't send email yet.",
+      lead: "The app can't send email yet.",
       text: `${howMany(due.count)} due to go out on ${due.day}. ${due.count === 1 ? "It" : "They"} won't until the sending account is set up.`,
     }
   );
