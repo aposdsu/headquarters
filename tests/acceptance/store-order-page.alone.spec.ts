@@ -12,6 +12,7 @@ import {
   admins,
   chapterSettings,
   grants,
+  members,
   positionOverrides,
   rolePermissions,
   roles,
@@ -325,7 +326,7 @@ test("Confirm a picked up order's page is labelled Picked up with the day it was
     );
     if (!done.ok) throw new Error(JSON.stringify(done));
   }
-  // Midday UTC is the same Monday in every time zone a chapter is in.
+  // 19:00 UTC is the same Monday in every time zone a chapter is in.
   await db
     .update(storeOrders)
     .set({ pickedUpAt: new Date("2021-03-15T19:00:00Z") })
@@ -339,4 +340,35 @@ test("Confirm a picked up order's page is labelled Picked up with the day it was
   await expect(fact(page, "Picked up").first()).toBeVisible();
   await expect(page.getByText("Picked up Mon, Mar 15.")).toBeVisible();
   await shot(page, testInfo, "store-order-page-picked-up");
+});
+
+test("Confirm a paid order's page doesn't name someone who runs the store but was removed from the chapter", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  await isolateStoreManagers(true);
+  const maya = await makeManager("Maya", `Chen${t}`);
+  const gone = await makeManager("Priya", `Raman${t}`);
+  const db = getDb();
+  // Removing someone leaves their admin row and grants where they were.
+  await db.insert(admins).values({ memberId: gone.id });
+  await db
+    .update(members)
+    .set({ removedAt: new Date() })
+    .where(eq(members.id, gone.id));
+  const { buyer, order } = await orderFor(1, maya.id, t);
+  const paid = await markOrderPaid(
+    db,
+    { memberId: maya.id },
+    { orderId: order.id },
+  );
+  if (!paid.ok) throw new Error(JSON.stringify(paid));
+
+  await signIn(context, buyer.email);
+  await page.goto(`/store/orders/${order.id}`);
+  await expect(
+    page.getByText(`Pick it up from Maya Chen${t}, who runs the store.`),
+  ).toBeVisible();
+  await expect(page.getByText(`Raman${t}`)).toHaveCount(0);
 });
