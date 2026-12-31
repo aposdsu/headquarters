@@ -1,14 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { MemberAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
+import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import {
   rawValue,
   pickedValue,
+  shownAs,
+  shownValue,
   toRow,
   type Column,
   type TableMember,
@@ -18,6 +22,9 @@ import { CellEditor, inputClass } from "./cell-editor";
 // Edit…: one field set for every selected member who doesn't already have it.
 
 const count = (n: number) => (n === 1 ? "1 member" : `${n} members`);
+
+/** A box lists this many people until "Show more" shows the rest. */
+const SHOWN = 10;
 
 export function BulkDialog({
   members,
@@ -42,25 +49,20 @@ export function BulkDialog({
     column?.type === "positions"
       ? m.positionIds.includes(value)
       : rawValue(m, field) === value;
-  const changing = column && value ? members.filter((m) => !has(m)) : [];
-  const already = members.length - changing.length;
+  const picked = column && value ? column : undefined;
+  const changing = picked ? members.filter((m) => !has(m)) : [];
+  const staying = picked ? members.filter(has) : [];
+  const next = (m: TableMember) =>
+    column?.type === "positions"
+      ? [...m.positionIds, value].sort().join(",")
+      : value;
 
   async function save() {
     if (saving || !column) return;
     setSaving(true);
     await onSave(
       changing.map((m) =>
-        toRow(
-          m.id,
-          {
-            [field]:
-              column.type === "positions"
-                ? [...m.positionIds, value].sort().join(",")
-                : value,
-          },
-          columns,
-          m.positionIds,
-        ),
+        toRow(m.id, { [field]: next(m) }, columns, m.positionIds),
       ),
     );
     setSaving(false);
@@ -79,10 +81,10 @@ export function BulkDialog({
             <Button
               variant="primary"
               busy={saving}
-              disabled={!column || !value}
+              disabled={changing.length === 0}
               onClick={() => void save()}
             >
-              {saving ? "Saving…" : `Edit ${count(members.length)}`}
+              {saving ? "Saving…" : `Edit ${count(changing.length)}`}
             </Button>
           </>
         }
@@ -123,16 +125,100 @@ export function BulkDialog({
               )}
             </Field>
           )}
-          {column && value && (
-            <p className={cn("text-fg-muted", TYPE.small)}>
-              Sets {column.label} to {pickedValue(column, value)} for{" "}
-              {count(changing.length)}.
-              {already > 0 &&
-                ` ${already} already ${already === 1 ? "has" : "have"} it.`}
-            </p>
+          {picked && changing.length > 0 && (
+            <PeopleBox
+              key={`${field}/${value}`}
+              id="bulk-affected"
+              heading="Affected members"
+              counter={changing.length}
+              rows={changing}
+              lineOf={(m) =>
+                `${shownValue(m, picked) || "Empty"}, then ${shownAs(m, picked, next(m))}`
+              }
+            />
+          )}
+          {picked && staying.length > 0 && (
+            <PeopleBox
+              key={`${field}/${value}`}
+              id="bulk-staying"
+              heading={
+                staying.length === 1
+                  ? "1 person doesn't change"
+                  : `${staying.length} people don't change`
+              }
+              rows={staying}
+              lineOf={() => `Already ${pickedValue(picked, value)}`}
+            />
           )}
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A group of people under what happens to them, the first few until asked. */
+function PeopleBox({
+  id,
+  heading,
+  counter,
+  rows,
+  lineOf,
+}: {
+  id: string;
+  heading: string;
+  counter?: number;
+  rows: TableMember[];
+  lineOf: (m: TableMember) => string;
+}) {
+  const [all, setAll] = useState(false);
+  const visible = all ? rows : rows.slice(0, SHOWN);
+  return (
+    <div
+      role="group"
+      aria-labelledby={id}
+      className="overflow-hidden rounded-md border border-border-default"
+    >
+      <h3
+        id={id}
+        className={cn(
+          "flex items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3",
+          TYPE.sectionTitle,
+        )}
+      >
+        {heading}
+        {counter !== undefined && <Counter>{counter}</Counter>}
+      </h3>
+      <ul>
+        {visible.map((m) => (
+          <li
+            key={m.id}
+            className="flex min-h-14 items-center gap-3 border-border-muted px-4 py-2 not-first:border-t"
+          >
+            <MemberAvatar
+              initials={m.initials}
+              photoUrl={m.photoUrl}
+              size={32}
+            />
+            <span className="min-w-0 flex-1">
+              <span className={cn("block truncate", TYPE.itemTitle)}>
+                {m.name}
+              </span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {lineOf(m)}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {rows.length > visible.length && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="min-h-11 w-full border-t border-border-muted px-4 py-2 text-left text-link"
+        >
+          Show more
+        </button>
+      )}
+    </div>
   );
 }

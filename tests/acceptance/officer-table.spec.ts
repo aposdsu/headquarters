@@ -1156,9 +1156,26 @@ test("Confirm Edit… sets a field for every selected member who doesn't already
   ).toBeVisible();
   await pick(dialog.getByRole("combobox", { name: "Field" }), "Status");
   await pick(dialog.getByRole("combobox", { name: "Status" }), to.name);
-  await expect(dialog.getByText(/1 already has it\./)).toBeVisible();
+  const affected = dialog.getByRole("group", { name: "Affected members" });
+  await expect(affected).toBeVisible();
+  for (const who of changing) {
+    const line = affected.getByRole("listitem").filter({
+      hasText: full(who.lastName),
+    });
+    await expect(line).toContainText(`${from.name}, then ${to.name}`);
+  }
+  await expect(affected.getByText(full(already.lastName))).toHaveCount(0);
+  const unchanged = dialog.getByRole("group", {
+    name: "1 person doesn't change",
+  });
+  await expect(unchanged).toContainText(full(already.lastName));
+  await expect(unchanged).toContainText(`Already ${to.name}`);
+  await expect(dialog.getByText(/1 already has it\./)).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Edit 4 members" }),
+  ).toHaveCount(0);
   await shot(page, testInfo, "edit-many");
-  await click(dialog.getByRole("button", { name: "Edit 4 members" }));
+  await click(dialog.getByRole("button", { name: "Edit 3 members" }));
 
   await expect(page.getByText("Updated 3 members.")).toBeVisible();
   for (const who of changing) {
@@ -1223,6 +1240,101 @@ test("Confirm ticking the header checkbox selects the page and Select all select
   await click(control(page, "Select all 60"));
   await expect(page.getByText("60 selected")).toBeVisible();
   await shot(page, testInfo, "select-all");
+  await click(control(page, "Clear"));
+  await expect(page.getByText(/\d+ selected/)).toHaveCount(0);
+  await expect(
+    main(page).getByRole("columnheader").getByRole("checkbox"),
+  ).not.toBeChecked();
+});
+
+test("Confirm the bulk bar says how many selected rows a search hides, and Clear empties the selection", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const type = await makeAccountType(`Type${t}`);
+  const officer = await officerWith("manage-the-roster");
+  const [a, b] = await Promise.all(
+    ["A", "B"].map((n) =>
+      makeMember({ lastName: `${n}${t}`, typeId: type.id }),
+    ),
+  );
+  await signInAndOpen(page, officer, t);
+  await click(row(page, full(a.lastName)).getByRole("checkbox"));
+  await click(row(page, full(b.lastName)).getByRole("checkbox"));
+  await expect(page.getByText("2 selected")).toBeVisible();
+  await expect(page.getByText(/not shown/)).toHaveCount(0);
+  await searchField(page).fill(`A${t}`);
+  await expect(row(page, full(b.lastName))).toHaveCount(0);
+  await expect(page.getByText("2 selected")).toBeVisible();
+  await expect(page.getByText("1 not shown")).toBeVisible();
+  await click(control(page, "Clear"));
+  await expect(page.getByText(/\d+ selected/)).toHaveCount(0);
+  await searchField(page).fill(t);
+  await expect(
+    row(page, full(b.lastName)).getByRole("checkbox"),
+  ).not.toBeChecked();
+});
+
+test("Confirm Edit… lists the first 10 members who change, Show more reveals the rest, and an empty value reads Empty, then the new one", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const type = await makeAccountType(`Type${t}`);
+  const officer = await officerWith(...ALL);
+  const people = await Promise.all(
+    Array.from({ length: 12 }, (_, i) =>
+      makeMember({
+        lastName: `P${String(i).padStart(2, "0")}${t}`,
+        typeId: type.id,
+      }),
+    ),
+  );
+  await signInAndOpen(page, officer, t);
+  await click(main(page).getByRole("columnheader").getByRole("checkbox"));
+  await expect(page.getByText("12 selected")).toBeVisible();
+  await click(page.getByRole("button", { name: "Edit…" }));
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByRole("heading", { name: "Edit 12 members" }),
+  ).toBeVisible();
+  await pick(dialog.getByRole("combobox", { name: "Field" }), "Phone");
+  await dialog.getByRole("textbox", { name: "Phone" }).fill("6195550123");
+  const affected = dialog.getByRole("group", { name: "Affected members" });
+  await expect(affected.getByRole("listitem")).toHaveCount(10);
+  await expect(
+    affected.getByText("Empty, then +1 (619) 555-0123").first(),
+  ).toBeVisible();
+  await expect(dialog.getByText(/doesn't change|don't change/)).toHaveCount(0);
+  await click(affected.getByRole("button", { name: "Show more" }));
+  await expect(affected.getByRole("listitem")).toHaveCount(people.length);
+  await expect(
+    dialog.getByRole("button", { name: "Edit 12 members" }),
+  ).toBeEnabled();
+});
+
+test("Confirm Edit… disables its button when nobody changes and lists them all as already having the value", async ({
+  page,
+}) => {
+  test.skip(isPhone(page), DESKTOP_ONLY);
+  const t = tag();
+  const to = await makeAccountType(`To${t}`);
+  const officer = await officerWith(...ALL);
+  await Promise.all(
+    ["A", "B"].map((n) => makeMember({ lastName: `${n}${t}`, typeId: to.id })),
+  );
+  await signInAndOpen(page, officer, t);
+  await click(main(page).getByRole("columnheader").getByRole("checkbox"));
+  await click(page.getByRole("button", { name: "Edit…" }));
+  const dialog = page.getByRole("dialog");
+  await pick(dialog.getByRole("combobox", { name: "Field" }), "Status");
+  await pick(dialog.getByRole("combobox", { name: "Status" }), to.name);
+  await expect(dialog.getByText("2 people don't change")).toBeVisible();
+  await expect(dialog.getByText(`Already ${to.name}`).first()).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Edit 0 members" }),
+  ).toBeDisabled();
 });
 
 test("Confirm choosing All in Rows per page shows the whole filtered list on one page, and the choice is remembered", async ({
