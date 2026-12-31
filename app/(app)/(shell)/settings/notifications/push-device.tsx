@@ -45,10 +45,12 @@ async function unsubscribe(): Promise<boolean> {
 
 /** The flash above the table and the line under it, for this device. */
 export function PushDevice({
+  appName,
   setup: { publicKey, endpoints, stopped },
   online,
   children,
 }: {
+  appName: string;
   setup: PushSetup;
   online: boolean;
   children: ReactNode;
@@ -113,14 +115,14 @@ export function PushDevice({
         <Flash variant="attention" action={turnOnButton}>
           Push stopped on this device.
           <span className="block">
-            HQ&apos;s setup for push changed. Turn it on again to keep getting
-            it here.
+            The app&apos;s setup for push changed. Turn it on again to keep
+            getting it here.
           </span>
         </Flash>
       )}
       {state === "blocked" && (
         <Flash variant="attention">
-          This browser blocks notifications from HQ.
+          This browser blocks notifications from {appName}.
           <span className="block">
             Allow them in the browser&apos;s site settings to get push here.
           </span>
@@ -131,12 +133,12 @@ export function PushDevice({
           variant="info"
           action={
             <Link href="/help#home-screen" className="text-link">
-              How to add HQ
+              How to add {appName}
             </Link>
           }
         >
-          To get push on an iPhone or iPad, add HQ to your Home Screen and open
-          it from there.
+          To get push on an iPhone or iPad, add {appName} to your Home Screen
+          and open it from there.
         </Flash>
       )}
       {children}

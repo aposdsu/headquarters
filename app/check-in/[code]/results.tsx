@@ -113,7 +113,7 @@ export function ScanResult({
         <AuthScreen
           icon={attention(<MapPin aria-hidden />)}
           heading="Too far from the event"
-          line={`HQ placed you ${result.distance} from ${result.place ?? "the event"}. ${result.photoHref ? "If you're there, send a photo instead." : askOrganiser}`}
+          line={`The app placed you ${result.distance} from ${result.place ?? "the event"}. ${result.photoHref ? "If you're there, send a photo instead." : askOrganiser}`}
         >
           {sendPhoto(result.photoHref)}
         </AuthScreen>
@@ -122,7 +122,7 @@ export function ScanResult({
       return (
         <AuthScreen
           icon={attention(<MapPin aria-hidden />)}
-          heading="HQ couldn't get your location"
+          heading="The app couldn't get your location"
           line={`Allow location for this site in your browser's settings and scan again${result.photoHref ? ", or send a photo instead." : `. ${askOrganiser}`}`}
         >
           {sendPhoto(result.photoHref)}

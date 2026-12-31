@@ -129,6 +129,6 @@ function overpaidLine(
   const over = money(Math.max(...members.map((m) => m.overCents)));
   const [first] = members;
   return members.length === 1
-    ? `${first.name} has paid ${money(first.paidCents)} toward ${term} dues, ${over} more than they'll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the ${over} outside HQ and change the payment to match.`
-    : `${members.length} ${asPeople(pluralName)} have paid more toward ${term} dues than they'll owe, up to ${over} more. It still saves, and their dues show as paid in full. The Treasurer can give back the difference outside HQ and change those payments to match.`;
+    ? `${first.name} has paid ${money(first.paidCents)} toward ${term} dues, ${over} more than they'll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the ${over} outside the app and change the payment to match.`
+    : `${members.length} ${asPeople(pluralName)} have paid more toward ${term} dues than they'll owe, up to ${over} more. It still saves, and their dues show as paid in full. The Treasurer can give back the difference outside the app and change those payments to match.`;
 }

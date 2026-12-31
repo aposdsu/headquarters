@@ -575,7 +575,7 @@ function partText(part: unknown): string {
     .join("");
 }
 
-describe("When HQ can't read a calendar", () => {
+describe("When the app can't read a calendar", () => {
   for (const status of [404, 403] as const) {
     it(`Confirm after Google answers ${status} members still see the last copy, and the people with Manage calendars are told once`, async () => {
       const w = await world();
@@ -608,7 +608,7 @@ describe("When HQ can't read a calendar", () => {
       await w.readNow(id);
 
       const message =
-        "HQ can't read Gamma Omicron anymore. Members see its events as of Wed, Feb 10.";
+        "Chapter App can't read Gamma Omicron anymore. Members see its events as of Wed, Feb 10.";
       expect(await told(w.manager.id)).toEqual([message]);
       expect(await told(second.id)).toEqual([message]);
       expect(await told(w.plain.id)).toEqual([]);

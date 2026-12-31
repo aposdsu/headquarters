@@ -183,10 +183,10 @@ test("Confirm each row of the Messages box in Privacy settings is saved when it'
     {
       name: "Online status",
       before: true,
-      after: /Nobody sees when you have HQ open/,
-      was: "People you can message see a green dot while you have HQ open. If you turn this off, you don't see it for other people either.",
+      after: /Nobody sees when you have the app open/,
+      was: "People you can message see a green dot while you have the app open. If you turn this off, you don't see it for other people either.",
       becomes:
-        "Nobody sees when you have HQ open, and you don't see it for them.",
+        "Nobody sees when you have the app open, and you don't see it for them.",
     },
     {
       name: "Join event chats automatically",

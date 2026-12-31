@@ -1286,7 +1286,7 @@ const IF_IT_COMES =
 async function expectCantSend(m: Page, second: string) {
   const flash = m
     .getByRole("status")
-    .filter({ hasText: "HQ can't send email right now." });
+    .filter({ hasText: "The app can't send email right now." });
   await expect(flash.getByText(second, { exact: true })).toBeVisible();
   await expect(m.getByText(IF_IT_COMES)).toBeVisible();
   await expect(m.getByText(/we emailed/i)).toHaveCount(0);

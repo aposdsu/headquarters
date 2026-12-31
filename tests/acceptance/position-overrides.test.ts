@@ -30,7 +30,7 @@
 //   Last-admin protection: an override that would leave nobody who can change
 //   permissions is refused inside its transaction as { ok: false, error:
 //   "invalid-input" } whose message holds both lines of the one refusal copy
-//   ("HQ can't do this. {Name} is the only person who can change
+//   ("The app can't do this. {Name} is the only person who can change
 //   permissions." and "Make someone else an admin first."), and nothing
 //   changes: no override, no audit entry. whoCanChangePermissions
 //   (server/permissions/last-admin.ts) takes overrides into account.
@@ -66,7 +66,7 @@ afterEach(async () => {
 });
 
 const LINE_1 = (name: string) =>
-  `HQ can't do this. ${name} is the only person who can change permissions.`;
+  `The app can't do this. ${name} is the only person who can change permissions.`;
 const LINE_2 = "Make someone else an admin first.";
 
 async function world() {

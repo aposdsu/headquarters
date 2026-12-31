@@ -522,8 +522,8 @@ export function AuthenticatorKey({
   return (
     <>
       <p className="lg:hidden">
-        <strong>1.</strong> Add HQ to your authenticator app, such as Google
-        Authenticator.
+        <strong>1.</strong> Add your account to your authenticator app, such as
+        Google Authenticator.
       </p>
       <p className="hidden lg:block">
         <strong>1.</strong> Scan this code with an authenticator app, such as

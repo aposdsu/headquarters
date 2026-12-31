@@ -730,7 +730,7 @@ test("Confirm a member far from the organiser's phone is refused and is not chec
     ).toBeVisible();
     // Over 1,000 feet the distance is in miles.
     await expect(
-      m.page.getByText(/HQ placed you 1\.9 miles from Mission Bay\./),
+      m.page.getByText(/The app placed you 1\.9 miles from Mission Bay\./),
     ).toBeVisible();
     await expect(
       control(m.page, "Send a photo instead").or(
@@ -751,7 +751,7 @@ test("Confirm a member far from the organiser's phone is refused and is not chec
     await nearer.page.goto(await currentPath(org.page));
     await click(nearer.page.getByRole("button", { name: "Share my location" }));
     await expect(
-      nearer.page.getByText(/HQ placed you 1,000 feet from Mission Bay\./),
+      nearer.page.getByText(/The app placed you 1,000 feet from Mission Bay\./),
     ).toBeVisible();
   } finally {
     await nearer.context.close();

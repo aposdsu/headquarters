@@ -1,5 +1,6 @@
 "use client";
 
+import { timeSentence } from "@/lib/time-zones";
 import {
   ArrowDown,
   ArrowUp,
@@ -381,7 +382,7 @@ export function AuditView({
     <Page
       title="Audit log"
       width="full"
-      sub={`Every change in HQ. ${timeZoneLabel} time.`}
+      sub={`Every change in the app. ${timeSentence(timeZoneLabel)}`}
       actions={
         <DownloadCsvButton
           download={() =>

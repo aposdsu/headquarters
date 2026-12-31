@@ -205,7 +205,7 @@ test("Confirm when a member's emails bounce, the reset dialog says to tell them 
   const dialog = await expectResetDialog(page, target.name, "Pat");
   await expect(
     dialog.getByText(
-      `Emails to ${target.email} bounce, so HQ can't tell them. Tell them yourself.`,
+      `Emails to ${target.email} bounce, so the app can't tell them. Tell them yourself.`,
     ),
   ).toBeVisible();
   await shot(page, testInfo, "reset-two-step-bouncing");

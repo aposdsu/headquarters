@@ -118,4 +118,30 @@ describe("who the audit log says made a change", () => {
     expect(entry.actorKind).toBe("member");
     expect(entry.actorMemberId).not.toBeNull();
   });
+
+  it('Confirm a change the app made itself is listed as made by The app, and filtering by "hq" finds it', async () => {
+    const w = await world();
+    const { recordAudit } = await load("server/audit-record.ts");
+    await recordAudit(w.db, "hq", {
+      action: "terms.start",
+      summary: "Started a term",
+      recordType: "term",
+      recordId: "made-up-term",
+      recordName: "Made-up Term",
+    });
+    const { listAuditLog } = await load("server/audit-log.ts");
+    const readerId = (await w.db.select().from(w.s.admins))[0].memberId;
+    const r = await listAuditLog(
+      w.db,
+      { memberId: readerId },
+      { personId: "hq" },
+    );
+    expect(r.ok).toBe(true);
+    expect(
+      (r.data.entries as { recordName: string; person: string }[]).map((e) => [
+        e.recordName,
+        e.person,
+      ]),
+    ).toEqual([["Made-up Term", "The app"]]);
+  });
 });

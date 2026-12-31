@@ -52,7 +52,7 @@ export function GoogleFlashes({
       )}
       {cameBack?.kind === "taken" && (
         <Flash variant="danger">
-          That Google account is connected to another HQ account. Choose a
+          That Google account is connected to another account. Choose a
           different one.
         </Flash>
       )}
@@ -125,8 +125,8 @@ export function GoogleSignInBox({
             </p>
             {hasPassword && insideAnApp && (
               <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-                Google may not work inside this app. Open HQ in Safari or Chrome
-                to connect it.
+                Google may not work inside this app. Open this page in Safari or
+                Chrome to connect it.
               </p>
             )}
             {hasPassword && (

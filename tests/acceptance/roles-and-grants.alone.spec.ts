@@ -141,7 +141,7 @@ const dialog = (page: Page) =>
   page.getByRole("dialog").or(page.getByRole("alertdialog")).first();
 
 const reason = () =>
-  `HQ can't do this. ${chapter!.name} is the only person who can change permissions.`;
+  `The app can't do this. ${chapter!.name} is the only person who can change permissions.`;
 const NEXT_STEP = "Make someone else an admin first.";
 
 /** The dialog stays open with the reason above its buttons. */

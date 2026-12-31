@@ -58,8 +58,8 @@ export function GoogleSignInButton({
       </div>
       {insideAnApp && (
         <p className={cn("mb-2 text-center text-fg-muted", TYPE.small)}>
-          Google may not work inside this app. Open HQ in Safari or Chrome, or
-          use your password.
+          Google may not work inside this app. Open this page in Safari or
+          Chrome, or use your password.
         </p>
       )}
       <Button busy={busy} onClick={go} size="page">

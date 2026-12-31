@@ -46,7 +46,7 @@ export function GuestAnswersRefresh({
       <span role="status">
         {readAt
           ? `Couldn't check Google for guests' answers. Last checked ${readAt}.`
-          : "Couldn't check Google for guests' answers. They'll show here once HQ reads them."}
+          : "Couldn't check Google for guests' answers. They'll show here once the app reads them."}
       </span>
     </li>
   );

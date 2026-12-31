@@ -239,7 +239,7 @@ it("makes it again once Google has said so on three days, and tells who manages 
   expect(after.Leadership).toBe(before.Leadership);
   expect(after.Service).not.toBe(before.Service);
   expect(await told()).toEqual([
-    "Service was gone from Google, so HQ made it again. Anyone who had added it to their own calendar has the old one, which won't change anymore. Ask them to add it again.",
+    "Service was gone from Google, so Chapter App made it again. Anyone who had added it to their own calendar has the old one, which won't change anymore. Ask them to add it again.",
   ]);
   await check(5);
   expect(made).toBe(3);
@@ -287,7 +287,7 @@ it("makes none when the account can't see any of them, however long, and says on
   expect(made).toBe(2);
   expect(await googleIds()).toEqual(before);
   expect([...new Set(await told())]).toEqual([
-    "HQ can't find any of its calendars in Google, so changes to events don't show there. Ask the system admin to check that HQ uses the right calendar account.",
+    "Chapter App can't find any of its calendars in Google, so changes to events don't show there. Ask the system admin to check that Chapter App uses the right calendar account.",
   ]);
 
   const hrefs = Object.fromEntries(
@@ -325,7 +325,7 @@ it("isn't talked into it by a calendar another account made, even before the fir
   expect(made).toBe(3);
   expect(await googleIds()).toMatchObject(before);
   expect(await told()).toEqual([
-    "HQ can't find some of its calendars in Google, so changes to their events don't show there. Ask the system admin to check that HQ uses the right calendar account.",
+    "Chapter App can't find some of its calendars in Google, so changes to their events don't show there. Ask the system admin to check that Chapter App uses the right calendar account.",
   ]);
 
   // The first account again: Google finds those two, and not the third.
@@ -478,7 +478,7 @@ it("keeps trying to delete a calendar Google can't find, tells who manages calen
   for (const n of [1, 2]) await sweep(n);
   expect(await deletesLeft()).toBe(1);
   expect(await told()).toEqual([
-    "HQ couldn't delete Rush from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it turns up again. Until then, ask an admin to look for Rush in Google Calendar, and to delete it there if they find it.",
+    "Chapter App couldn't delete Rush from Google, because it can't find that calendar there. People may still see it and its events. Chapter App deletes it if it turns up again. Until then, ask an admin to look for Rush in Google Calendar, and to delete it there if they find it.",
   ]);
   instead.clear();
   await sweep(3);
@@ -495,7 +495,7 @@ it("tells of one deleted before HQ kept its name with the work", async () => {
     .where(eq(s.outbox.kind, CALENDAR_DELETE_KIND));
   await sweep(1);
   expect(await told()).toEqual([
-    "HQ couldn't delete a calendar from Google, because it can't find that calendar there. People may still see it and its events. HQ deletes it if it turns up again. Until then, ask an admin to look for it in Google Calendar, and to delete it there if they find it.",
+    "Chapter App couldn't delete a calendar from Google, because it can't find that calendar there. People may still see it and its events. Chapter App deletes it if it turns up again. Until then, ask an admin to look for it in Google Calendar, and to delete it there if they find it.",
   ]);
 });
 

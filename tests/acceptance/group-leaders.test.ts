@@ -97,7 +97,7 @@ const GIVERS = (group: string) =>
     `Only someone who can change permissions can do this, because ${group} lets whoever is part of it change them.\nAsk an admin to do it.`,
   );
 const LAST_ADMIN = refused(
-  "HQ can't do this. Ann Lee is the only person who can change permissions.\nMake someone else an admin first.",
+  "The app can't do this. Ann Lee is the only person who can change permissions.\nMake someone else an admin first.",
 );
 
 let t: Awaited<ReturnType<typeof createTestDb>>;

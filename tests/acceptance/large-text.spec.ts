@@ -1038,7 +1038,7 @@ async function openLargeChoices(on: Page) {
   await on.goto("/settings/notifications");
   await enlarge(on, "browser");
   await expect(
-    on.getByText("This browser blocks notifications from HQ."),
+    on.getByText("This browser blocks notifications from APO App."),
   ).toBeVisible();
 }
 
@@ -3646,7 +3646,7 @@ test("Confirm text enlarged on a page that's already open leaves the column head
   await page.goto("/settings/notifications");
   // The last part of the page to arrive, so nothing changes after this.
   await expect(
-    page.getByText("This browser blocks notifications from HQ."),
+    page.getByText("This browser blocks notifications from APO App."),
   ).toBeVisible();
   const header = main(page).getByRole("columnheader", {
     name: "Push",
@@ -3686,7 +3686,7 @@ test("Confirm on a phone, an app bar that changes height on an open page takes t
   await page.goto("/settings/notifications");
   // The last part of the page to arrive, so nothing changes after this.
   await expect(
-    page.getByText("This browser blocks notifications from HQ."),
+    page.getByText("This browser blocks notifications from APO App."),
   ).toBeVisible();
   const header = main(page).getByRole("columnheader", {
     name: "Push",

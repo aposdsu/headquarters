@@ -41,3 +41,7 @@ export function timeZoneSummary(zone: string): string {
   const us = US_TIME_ZONES.find((z) => z.value === zone);
   return us ? us.label.split(/ \(|,/)[0] : city(zone);
 }
+
+/** "Pacific time." or "Lisbon time.", from a zone's short name. */
+export const timeSentence = (summary: string): string =>
+  summary.endsWith(" time") ? `${summary}.` : `${summary} time.`;

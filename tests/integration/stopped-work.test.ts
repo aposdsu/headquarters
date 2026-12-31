@@ -637,7 +637,7 @@ it("a refused sign-in reads as disconnected, with since when, until it works or 
       missingAccess: false,
     });
     expect(googleWarning(await status())).toMatchObject({
-      lead: "HQ can't update calendars.",
+      lead: "The app can't update calendars.",
       text: `Google ended its access to the calendar account. ${ASK_THE_SYSTEM_ADMIN}`,
     });
     api = works;
@@ -706,7 +706,7 @@ it("email counts as stopped for the permission to send, not for the one to read"
   // Admins hear of it too, and whom to ask.
   const warning = googleWarning(await status());
   expect(warning).toMatchObject({
-    lead: "HQ can't send email.",
+    lead: "The app can't send email.",
     text: "It doesn't have permission to send from the sending account. Ask the system admin to fix it. The System page tells them how.",
   });
   const page = await readSystemPage({ db: t.db, env, fetch: deps.fetch });
@@ -870,7 +870,7 @@ it("held emails wait without a try, are counted, and go out once Try now finds i
   expect((await status()).sending.waiting).toBe(3);
   expect(await sendingState(t.db, env)).toBe("stopped");
   expect(googleWarning(await status())).toEqual({
-    lead: "HQ can't send email.",
+    lead: "The app can't send email.",
     text: "Google Workspace has Gmail turned off for the sending account. 3 emails are waiting. Ask whoever manages the chapter's Google Workspace to turn it on.",
   });
 
@@ -905,7 +905,7 @@ it("one warning shows at a time: Google's, then late reminders, then push", asyn
   api = refuses(403, "domainPolicy");
   await expect(ask("sending")).rejects.toThrow();
   await noteStopped(t.db, "jobs", "token-refused");
-  expect(await warned()).toBe("HQ can't send email.");
+  expect(await warned()).toBe("The app can't send email.");
   await clearStopped(t.db, "sending", { by: "read" });
   expect(await warned()).toBe("Reminders may go out late.");
   await clearStopped(t.db, "jobs", { by: "read" });

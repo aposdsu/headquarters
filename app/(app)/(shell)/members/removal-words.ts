@@ -49,14 +49,14 @@ export function removalSummary(impact: RemovalImpact): string {
 }
 
 const WHY_KEPT = {
-  replies: "where replies to HQ's emails go",
+  replies: "where replies to the app's emails go",
   contact: "the chapter's contact address",
   advisor: "the advisor's address",
 };
 
 const WHERE_TO_CHANGE = {
   replies: "change it in Settings, under General,",
-  contact: "ask whoever looks after HQ's hosting to change it",
+  contact: "ask whoever looks after the app's hosting to change it",
   advisor: "ask the system admin to change it",
 };
 
