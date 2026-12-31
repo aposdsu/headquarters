@@ -177,7 +177,7 @@ test("Confirm an admin sees each of a member's permissions with where it comes f
     await expect(title(page, `${full(person)}'s permissions`)).toBeVisible();
     const m = main(page);
     await expect(
-      m.getByText(`Permissions in ${TERM}, and where each comes from.`),
+      m.getByText(`What they can do in ${TERM}, and where each comes from.`),
     ).toBeVisible();
     await expect(m.getByText("Not an officer")).toBeVisible();
     await expect(m.getByText("Not an admin")).toBeVisible();
@@ -406,7 +406,7 @@ test("Confirm a member with no officer permissions opens Your permissions from t
     await page.reload();
     await expect(
       main(page).getByText(
-        `Permissions in ${TERM}, and where each comes from.`,
+        `What you can do in ${TERM}, and where each comes from.`,
       ),
     ).toBeVisible();
     await expect(
@@ -465,10 +465,14 @@ test("Confirm someone with nothing beyond every member sees that said, and a sea
 
     await signIn(context, nobody.email);
     await page.goto(`/members/${nobody.id}/permissions`);
-    await expect(main(page).getByText("No extra permissions")).toBeVisible();
     await expect(
-      main(page).getByText(/permissions beyond what every member can do/),
-    ).toHaveCount(0);
+      main(page).getByText("Nothing beyond every member"),
+    ).toBeVisible();
+    await expect(
+      main(page).getByText(
+        "You have no permissions beyond what every member can do.",
+      ),
+    ).toBeVisible();
     await shot(page, testInfo, "permissions-empty");
 
     await context.clearCookies();
