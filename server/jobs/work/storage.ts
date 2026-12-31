@@ -1,7 +1,10 @@
 import { runDailyStorageCheck } from "../../storage/check.ts";
 import { DELETE_OBJECT_KIND, deleteStoredObject } from "../../storage/files.ts";
 import { sweepLinkPictures } from "../../links/pictures.ts";
-import { sweepUnconfirmedUploads, sweepUnusedUploads } from "../../storage/sweep.ts";
+import {
+  sweepUnconfirmedUploads,
+  sweepUnusedUploads,
+} from "../../storage/sweep.ts";
 import { sweepTaskUploads } from "../../task-uploads.ts";
 import type { Work } from "../handlers.ts";
 

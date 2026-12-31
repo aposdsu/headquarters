@@ -111,7 +111,8 @@ async function world() {
   return { db, fake, member, file, event, state, kept, gone };
 }
 
-const picture = (id: string) => `<p>Hi</p><img data-file-id="${id}" src="x" alt="">`;
+const picture = (id: string) =>
+  `<p>Hi</p><img data-file-id="${id}" src="x" alt="">`;
 
 it("deletes an unused upload of each kind a day old, with an audit entry from HQ", async () => {
   const w = await world();

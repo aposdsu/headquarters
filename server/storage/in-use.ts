@@ -45,10 +45,10 @@ export async function isInUse(
 ): Promise<boolean> {
   const id = file.id.toLowerCase();
   for (const table of TABLES_THAT_USE_FILES[file.kind] ?? []) {
-    const found = await db.execute(
+    const { rows } = (await db.execute(
       sql`select 1 from ${sql.raw(table)} where ${sql.raw(table)}::text like ${`%${id}%`} limit 1`,
-    );
-    if (found.rows.length) return true;
+    )) as unknown as { rows: unknown[] };
+    if (rows.length) return true;
   }
   switch (file.kind) {
     case "announcement-image": {
