@@ -853,10 +853,12 @@ export async function loadCalendarView(
     }
   }
   const googleEvents = own.status === "ok" ? own.events : [];
+  // A calendar hidden in the Filter still makes clashes, but isn't listed.
+  const shownGoogleEvents = googleEvents.filter((g) => g.shown);
 
   const copies = new Set<GoogleEvent>();
   const toEntry = (e: EventRow): ChapterEntry => {
-    const own = googleEvents.filter((g) => isCopyOf(g, e.id, memberId));
+    const own = shownGoogleEvents.filter((g) => isCopyOf(g, e.id, memberId));
     for (const g of own) copies.add(g);
     const signedUp = mine.signedUp.has(e.id);
     const waiting = mine.waiting.get(e.id) ?? null;
@@ -930,7 +932,7 @@ export async function loadCalendarView(
     };
   };
   const chapter = inPeriod.map(toEntry);
-  const google = googleEvents
+  const google = shownGoogleEvents
     .filter((g) => !copies.has(g))
     .map((g): GoogleEntry => ({
       kind: "google",

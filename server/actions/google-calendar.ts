@@ -7,6 +7,7 @@ import {
   memberCalendarAdding,
   memberEventCopies,
   memberBusyTimes,
+  notBusyGoogleCalendars,
   members,
   outbox,
   signInMethods,
@@ -27,7 +28,10 @@ import { defineAction, InvalidInput, NotFound } from "./define.ts";
 // A member's own Google Calendar connection. Connecting is Better
 // Auth's (server/auth.ts); these are what a member changes afterwards.
 
-/** Shows or hides one of the member's Google calendars in HQ. Changes nothing in Google. */
+/**
+ * Shows or hides one of the member's Google calendars on Events, from the
+ * Filter. It changes only what's shown, never busy times, and nothing in Google.
+ */
 export const setGoogleCalendarShown = defineAction({
   name: "google-calendar.show",
   input: z.object({
@@ -46,11 +50,6 @@ export const setGoogleCalendarShown = defineAction({
             eq(hiddenGoogleCalendars.calendarId, input.calendarId),
           ),
         );
-      // Its busy times weren't kept while it was hidden: read again at the next visit.
-      await tx
-        .update(memberBusySync)
-        .set({ syncedAt: new Date(0) })
-        .where(eq(memberBusySync.memberId, actor.memberId));
     } else {
       await tx
         .insert(hiddenGoogleCalendars)
@@ -63,6 +62,51 @@ export const setGoogleCalendarShown = defineAction({
     summary: input.shown
       ? "Showed a Google calendar in the app"
       : "Hid a Google calendar in the app",
+    recordType: "member",
+    recordId: memberId,
+    recordName: "Google Calendar",
+  }),
+});
+
+/**
+ * Counts one of the member's Google calendars as busy or not, from Google
+ * Calendar settings. It changes nothing in Google and not what's shown.
+ */
+export const setGoogleCalendarBusy = defineAction({
+  name: "google-calendar.set-busy",
+  input: z.object({
+    calendarId: z.string().trim().min(1).max(1024),
+    busy: z.boolean(),
+  }),
+  permission: "any-member",
+  feature: "calendar-reading",
+  run: async ({ tx, actor, input }) => {
+    if (input.busy) {
+      await tx
+        .delete(notBusyGoogleCalendars)
+        .where(
+          and(
+            eq(notBusyGoogleCalendars.memberId, actor.memberId),
+            eq(notBusyGoogleCalendars.calendarId, input.calendarId),
+          ),
+        );
+    } else {
+      await tx
+        .insert(notBusyGoogleCalendars)
+        .values({ memberId: actor.memberId, calendarId: input.calendarId })
+        .onConflictDoNothing();
+    }
+    // Busy times are kept only for calendars that count: read again at the next visit.
+    await tx
+      .update(memberBusySync)
+      .set({ syncedAt: new Date(0) })
+      .where(eq(memberBusySync.memberId, actor.memberId));
+    return { memberId: actor.memberId };
+  },
+  audit: (input, { memberId }) => ({
+    summary: input.busy
+      ? "Counted a Google calendar as busy"
+      : "Stopped counting a Google calendar as busy",
     recordType: "member",
     recordId: memberId,
     recordName: "Google Calendar",
@@ -104,6 +148,9 @@ export async function forgetGoogleCalendar(
   await tx
     .delete(hiddenGoogleCalendars)
     .where(eq(hiddenGoogleCalendars.memberId, member.id));
+  await tx
+    .delete(notBusyGoogleCalendars)
+    .where(eq(notBusyGoogleCalendars.memberId, member.id));
   // The busy times for the free-time heat map go with the connection.
   await tx
     .delete(memberBusyTimes)

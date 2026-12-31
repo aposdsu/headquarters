@@ -135,6 +135,7 @@ const COLUMNS: Record<string, string> = {
   "member_calendar_views.member_id": CLEARED,
   "hidden_chapter_calendars.member_id": CLEARED,
   "hidden_calendars.member_id": CLEARED,
+  "not_busy_calendars.member_id": CLEARED,
   "member_calendar_adding.member_id": CLEARED,
   "member_event_copies.member_id": CLEARED,
   "member_busy_sync.member_id": CLEARED,

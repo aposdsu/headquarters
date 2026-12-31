@@ -3,7 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { hiddenGoogleCalendars, members, signInMethods } from "../db/schema.ts";
+import {
+  hiddenGoogleCalendars,
+  members,
+  notBusyGoogleCalendars,
+  signInMethods,
+} from "../db/schema.ts";
 import { googleUrl } from "./urls.ts";
 import { outsideFetch } from "../mocks/outside.ts";
 
@@ -39,7 +44,14 @@ export type MemberGoogleDeps = {
   timeoutMs?: number;
 };
 
-export type GoogleCalendar = { id: string; name: string; shown: boolean };
+export type GoogleCalendar = {
+  id: string;
+  name: string;
+  /** Whether its events show on Events (the Filter's choice). */
+  shown: boolean;
+  /** Whether its events make the member busy (Google Calendar settings). */
+  countsAsBusy: boolean;
+};
 
 export type GoogleEvent = {
   calendarId: string;
@@ -57,6 +69,8 @@ export type GoogleEvent = {
    * "free" (a birthday, say) and one the member declined.
    */
   busy: boolean;
+  /** Whether its calendar is shown on Events; busy events of a hidden one are still read. */
+  shown: boolean;
   /** What tells a copy of a chapter event: its id, iCalendar UID and description. */
   id?: string;
   iCalUID?: string;
@@ -158,7 +172,8 @@ async function isUnreadable(response: Response): Promise<boolean> {
 }
 
 /**
- * The member's Google calendars and, from the ones they show, their events
+ * The member's Google calendars and, from the ones they show or count as busy,
+ * their events
  * between `from` and `to`, read from Google now. Never throws for Google's
  * sake: a slow or failing Google is `failed`, so the page still works.
  */
@@ -200,6 +215,14 @@ export async function loadOwnEvents(
           .where(eq(hiddenGoogleCalendars.memberId, memberId))
       ).map((h) => h.id),
     );
+    const notBusy = new Set(
+      (
+        await db
+          .select({ id: notBusyGoogleCalendars.calendarId })
+          .from(notBusyGoogleCalendars)
+          .where(eq(notBusyGoogleCalendars.memberId, memberId))
+      ).map((h) => h.id),
+    );
     const list = await everyPage((next) =>
       get(`${CALENDAR_LIST_URL}?maxResults=250${next}`, token, CalendarList),
     );
@@ -208,6 +231,7 @@ export async function loadOwnEvents(
       id: c.id,
       name: c.summaryOverride ?? c.summary ?? c.id,
       shown: !hidden.has(c.id),
+      countsAsBusy: !notBusy.has(c.id),
     }));
     if (!range) return { status: "ok", calendars, events: [] };
     const query = new URLSearchParams({
@@ -219,7 +243,7 @@ export async function loadOwnEvents(
     });
     const perCalendar = await Promise.all(
       calendars
-        .filter((c) => c.shown)
+        .filter((c) => c.shown || c.countsAsBusy)
         .map(async (c) => {
           const found = await everyPage((next) =>
             get(
@@ -364,7 +388,9 @@ function toEvent(
       start,
       end,
       allDay,
+      shown: calendar.shown,
       busy:
+        calendar.countsAsBusy &&
         e.transparency !== "transparent" &&
         !e.attendees?.some((a) => a.self && a.responseStatus === "declined"),
       ...(e.id ? { id: e.id } : {}),
