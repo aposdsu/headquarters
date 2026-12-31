@@ -9,14 +9,14 @@ import { choosePhoto, cropDialog, makePhoto } from "./profile-photo-helpers";
 import { makeAccountType, makeMember } from "./roster-helpers";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 
-// The Button row (DESIGN.md > Components > Button row, Dialog and sheet), by
-// where the buttons are drawn. On phones: a drawer's buttons are the last thing
-// in its scrolling content and cover nothing; a main button and one other sit
-// side by side, the main one on the left filling the width and the other at its
-// natural width, Cancel drawn as plain text; the discard question's two answers
-// are equal-width buttons. On desktop: both at natural width, right-aligned,
-// Cancel first. Delete confirmations' equal widths and the pages' save bars are
-// a later ticket's. Phone width unless tagged.
+// The button row, by where the buttons are drawn. On phones: a drawer's buttons
+// are the last thing in its scrolling content and cover nothing; a main button
+// and one other sit side by side, the main one on the left filling the width and
+// the other at its natural width, Cancel drawn as plain text; the discard
+// question's two answers are equal-width buttons; when the labels don't fit on
+// one line the pair stacks with the main button on top. On desktop: both at
+// natural width, right-aligned, Cancel first. Delete confirmations' equal widths
+// and the pages' save bars are covered elsewhere. Phone width unless tagged.
 
 needsDatabase();
 
@@ -34,7 +34,6 @@ async function box(target: Locator): Promise<Box> {
       const now = JSON.stringify(await target.boundingBox());
       const same = now === last;
       last = now;
-      if (!same) await new Promise((r) => setTimeout(r, 100));
       return same;
     })
     .toBe(true);
@@ -79,7 +78,6 @@ async function scroller(button: Locator) {
  * pinned), and at no scroll position does its box cover another control.
  */
 async function expectFooterInContent(
-  page: Page,
   dialog: Locator,
   buttons: Locator[],
   footerNames: RegExp,
@@ -100,7 +98,6 @@ async function expectFooterInContent(
   let previousScroll = 0;
   for (const at of positions) {
     await scrolling.evaluate((n, y) => (n.scrollTop = y), at);
-    await page.waitForTimeout(100);
     const now = await footerBox();
     if (previousTop !== null) {
       // Pinned would stay put; in the content it moves up by what was scrolled.
@@ -224,7 +221,6 @@ test("Confirm Crop your photo's buttons are part of its scrolling content on a p
   for (const width of MIN_WIDTHS) {
     await page.setViewportSize({ width, height: 420 });
     await expectFooterInContent(
-      page,
       dialog,
       [
         dialog.getByRole("button", { name: "Save photo", exact: true }),
@@ -250,7 +246,6 @@ test("Confirm another drawer taller than the screen, the attendance filter, has 
   for (const width of MIN_WIDTHS) {
     await page.setViewportSize({ width, height: 360 });
     await expectFooterInContent(
-      page,
       dialog,
       [
         dialog.getByRole("button", { name: "Clear all", exact: true }),
@@ -285,6 +280,44 @@ test("Confirm Crop your photo has only Save photo, wide and on the left, and Can
     await expectDrawnAsButton(save, "Save photo");
   }
   await shot(page, testInfo, "crop-buttons");
+});
+
+test("Confirm when the labels don't fit on one line, at 320 pixels wide with a doubled text size, Crop your photo's buttons stack with Save photo above Cancel, inside the sheet, with no sideways overflow", async ({
+  context,
+  page,
+  browser,
+}, testInfo) => {
+  const dialog = await cropFor({ context, page, browser });
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "200%";
+  });
+  const save = dialog.getByRole("button", { name: "Save photo", exact: true });
+  const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
+  const [d, s, c] = [await box(dialog), await box(save), await box(cancel)];
+  expect(s.y + s.height, "Save photo sits above Cancel").toBeLessThanOrEqual(
+    c.y + 2,
+  );
+  for (const [name, b] of [
+    ["Save photo", s],
+    ["Cancel", c],
+  ] as const) {
+    expect(b.x, `${name} starts inside the sheet`).toBeGreaterThanOrEqual(
+      d.x - 1,
+    );
+    expect(
+      b.x + b.width,
+      `${name} ends inside the sheet`,
+    ).toBeLessThanOrEqual(d.x + d.width + 1);
+  }
+  const overflow = await dialog.evaluate((el) => ({
+    scroll: el.scrollWidth,
+    client: el.clientWidth,
+  }));
+  expect(overflow.scroll, "no sideways overflow").toBeLessThanOrEqual(
+    overflow.client,
+  );
+  await shot(page, testInfo, "crop-buttons-stacked");
 });
 
 test("Confirm the discard question's Keep editing and Discard are on one line at equal widths, both drawn as buttons, Discard red", async ({
