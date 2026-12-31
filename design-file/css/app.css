@@ -3339,6 +3339,9 @@
 .app-ui .tbl .who.cm-name > a, .app-ui .tbl .who.cm-name > span:not(.lbl) { flex: 0 1 auto; min-width: 120px; overflow-wrap: anywhere; } /* a long name wraps in its own space, at least 120px wide */
 .app-ui .tbl .who.cm-name > .lbl { flex: none; }
 .app-ui .rte-btn.cm-fn { padding: 0 8px; }
+/* The First name tag in a group email: a filled-in field, the accent status label's colors filled; one piece the cursor steps over. */
+.app-ui .cm-tag { display: inline; padding: 0 4px; border: 1px solid var(--link); border-radius: 4px; background: var(--accent-muted); color: var(--link); white-space: nowrap; cursor: default; }
+.app-ui .cm-tag:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 /* Components › Box › When the aside doesn't fit (Kingsley, 2026-12-09): the title keeps its one line and the aside drops onto
    its own line under it, still right-aligned. The title wraps only when it alone is wider than the box. */
 .app-ui .box-h { flex-wrap: wrap; row-gap: 8px; }
