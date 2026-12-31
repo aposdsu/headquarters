@@ -60,7 +60,7 @@ test("Confirm an admin finds the Admins tab with its explanation, the seeded adm
   const m = main(page);
   await expect(
     m.getByText(
-      "Admins can change everyone's permissions. The role has no term, and hand-overs never change it.",
+      "Admins can change everyone's permissions. The role doesn't end with the term.",
     ),
   ).toBeVisible();
   await expect(m.getByText("Riley Nguyen", { exact: true })).toBeVisible();
@@ -146,9 +146,7 @@ test("Confirm an admin gives the admin role to an alum with an HQ account by nam
       confirm.getByRole("heading", { name: `Remove ${name} as an admin?` }),
     ).toBeVisible();
     await expect(
-      confirm.getByText(
-        "They lose every admin permission now. Anything else they've been granted stays. This is recorded in the audit log.",
-      ),
+      confirm.getByText("They lose admin permissions now. Other grants stay."),
     ).toBeVisible();
     await shot(page, testInfo, "remove-admin-confirmation");
     await click(confirm.getByRole("button", { name: "Remove admin" }));
