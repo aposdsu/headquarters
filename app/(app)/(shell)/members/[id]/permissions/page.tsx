@@ -78,15 +78,15 @@ export default async function MemberPermissionsPage({
   const all = [...rows(found.permissions), ...rows(found.takenAway, true)];
 
   const officer = found.officerPositions;
-  const who = own ? "you" : "they";
   return (
     <Page
       title={own ? "Your permissions" : `${name}'s permissions`}
       width="list"
     >
       <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
-        What {who} can do {found.termName ? `in ${found.termName}` : "now"}, and
-        where each comes from.
+        {found.termName
+          ? `Permissions in ${found.termName}, and where each comes from.`
+          : "Current permissions, and where each comes from."}
       </p>
       <Facts
         facts={[
@@ -100,11 +100,7 @@ export default async function MemberPermissionsPage({
       {all.length === 0 ? (
         <div className="mt-4 flex flex-col items-center gap-2 rounded-md border border-border-default bg-canvas p-8 text-center">
           <KeyRound aria-hidden className="size-6 text-fg-muted" />
-          <h2 className={TYPE.sectionTitle}>Nothing beyond every member</h2>
-          <p className="text-fg-muted">
-            {own ? "You have" : `${firstName} has`} no permissions beyond what
-            every member can do.
-          </p>
+          <h2 className={TYPE.sectionTitle}>No extra permissions</h2>
         </div>
       ) : (
         <SourceList rows={all} />

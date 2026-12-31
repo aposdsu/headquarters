@@ -83,7 +83,7 @@ test("Confirm Tab reaches each file field once, on the button in sight, which En
   for (const field of ["file-field-empty", "file-field-error"]) {
     await expect(choose(field)).toHaveAccessibleDescription(/Choose a file/);
     await expect(choose(field)).toHaveAccessibleDescription(
-      /A CSV file with a column of names/,
+      /A CSV file with names/,
     );
   }
   await expect(choose("file-field-error")).toHaveAccessibleDescription(
