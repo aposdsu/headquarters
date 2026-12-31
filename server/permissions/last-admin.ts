@@ -25,7 +25,7 @@ import { allIn } from "../in-turn.ts";
 // (actions/define.ts), which compares this before and after its work.
 
 export const lastAdminMessage = (name: string) =>
-  `HQ can't do this. ${name} is the only person who can change permissions.\nMake someone else an admin first.`;
+  `The app can't do this. ${name} is the only person who can change permissions.\nMake someone else an admin first.`;
 
 /**
  * Everyone who has the permission today: the admins, and whoever else the
