@@ -207,6 +207,18 @@ async function world({
         ],
         types: [{ id: active.id, name: "Active" }],
         linked: false,
+        termId: term.id,
+        termName: "Fall 2026",
+        totals: {
+          members: 1,
+          behind: 0,
+          cantMeet: 0,
+          onPace: 1,
+          met: 0,
+          creditThisWeek: 0,
+          eventsSoFar: 0,
+        },
+        canDownload: false,
       }),
     );
     const body = /<tbody>([\s\S]*)<\/tbody>/.exec(html)![1]!;
