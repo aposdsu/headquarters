@@ -6,7 +6,6 @@ import { startTransition, useRef, useState } from "react";
 import { toast } from "sonner";
 import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
-import { useUnsavedUploads } from "@/components/use-unsaved-uploads";
 import { KeptNotice, useKeptPage } from "@/components/kept-page";
 import { MoneyInput } from "@/components/money-field";
 import { useKeptRows } from "@/components/signed-out/use-kept-rows";
@@ -24,12 +23,7 @@ import { moneyText, readMoney } from "@/lib/money";
 import { renderSquare, startCrop } from "@/lib/photo-crop";
 import { cn, couldnt, within15s } from "@/lib/utils";
 import { FormButtons } from "../members/form-buttons";
-import {
-  deleteItem,
-  discardPhotoUpload,
-  saveItem,
-  startPhotoUpload,
-} from "./actions";
+import { deleteItem, saveItem, startPhotoUpload } from "./actions";
 import { itemVersion } from "./item-version";
 import { ItemPhoto } from "./parts";
 
@@ -175,12 +169,7 @@ function Form({
       }
     : reported;
 
-  const uploaded = useUnsavedUploads(discardPhotoUpload);
-  const { go, question } = useAskBeforeLeaving({
-    changed,
-    saving,
-    onLeave: uploaded.discardAll,
-  });
+  const { go, question } = useAskBeforeLeaving({ changed, saving });
 
   const edit =
     <T,>(set: (v: T) => void) =>
@@ -246,7 +235,6 @@ function Form({
       });
       if (!put.ok) throw new Error(`Upload answered ${put.status}.`);
       if (photo.kind === "new") URL.revokeObjectURL(photo.preview);
-      uploaded.track(link.data.fileId);
       setPhoto({
         kind: "new",
         fileId: link.data.fileId,

@@ -2,11 +2,7 @@
 
 import { refresh } from "next/cache";
 import type { Action, ActionResult } from "@/server/actions/define";
-import {
-  confirmUpload,
-  discardUpload,
-  requestUpload,
-} from "@/server/actions/files";
+import { confirmUpload, requestUpload } from "@/server/actions/files";
 import {
   cancelOrder,
   createStoreItem,
@@ -104,7 +100,3 @@ export const markPickedUp = async (input: unknown) =>
   run(markOrdersPickedUp, input);
 export const markNotPickedUp = async (input: unknown) =>
   run(markOrdersNotPickedUp, input);
-
-/** Deletes a photo uploaded for an item that was never saved. */
-export const discardPhotoUpload = async (input: unknown) =>
-  discardUpload(getDb(), await getRequestActor(), input);
