@@ -66,7 +66,9 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
         order({ id: key, itemId: item.id, size, quantity }),
       );
       if (result.ok) {
-        saidKeptFirst(result);
+        if (!saidKeptFirst(result)) {
+          toast.success(`Order ${result.data.number} placed.`);
+        }
         // The page is kept for when the member comes back, so it's left
         // ready for another order, under a new key.
         startTransition(() => {

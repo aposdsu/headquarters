@@ -20,6 +20,7 @@ import {
   shot,
 } from "./shell-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
+import { clickReady } from "./events-calendar-helpers";
 import { LAST_TERM, THIS_TERM, main, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
 import { REFUSED_OR_NOT_FOUND } from "./refused-page";
@@ -1063,7 +1064,9 @@ test("Confirm Assign next term switches the list to that term until Done, and go
   await hold(g.ids[0]!, next.id, NEXT_TERM);
   await signIn(context, SEEDED.admin);
   await page.goto("/groups");
-  await click(list(page).getByRole("button", { name: `Assign ${NEXT}` }));
+  // The server's HTML already shows the button, and it does nothing until the
+  // page's scripts have taken it over.
+  await clickReady(list(page).getByRole("button", { name: `Assign ${NEXT}` }));
 
   await expect(list(page).getByRole("heading", { name: NEXT })).toBeVisible();
   await expect(

@@ -4,10 +4,12 @@ import { getDb } from "../../server/db/index.ts";
 import {
   createStoreItem,
   markOrderPaid,
+  markOrderPickedUp,
   placeOrder,
 } from "../../server/actions/store.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { THIS_TERM, makeMember, makeTreasurer, tag } from "./dues-helpers";
+import { grantOnly } from "./invitations-helpers";
 import { overflowOfBoxes, sidewaysScroll } from "./layout-helpers";
 import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 
@@ -19,7 +21,7 @@ import { click, isPhone, needsDatabase, openMenu, shot } from "./shell-helpers";
 // tiles (each a link named for the item) and, for the Treasurer, "New item" and
 // the tabs "Items" and "Orders". An item page has "Size" (choices named by size,
 // as radios or buttons), a "Quantity" field and an "Order" button. Placing an
-// order opens the order page with the heading "Order <number> placed" and the
+// order opens the order page with the heading "Order <number>" and the
 // labelled facts "Pay", "To" and "Note". The Treasurer's Orders tab has a "Show"
 // select ("Not paid", "Paid", "Picked up", "All", each with a count in its list
 // but not once chosen) in a box named "Orders", and table
@@ -159,7 +161,7 @@ test("Confirm a member orders an item in a size, the order is unpaid, and the or
   await page.getByLabel("Quantity").fill("2");
   await click(page.getByRole("button", { name: /^Order/ }));
 
-  const heading = page.getByRole("heading", { name: /^Order \d+ placed$/ });
+  const heading = page.getByRole("heading", { name: /^Order \d+$/ });
   await expect(heading).toBeVisible();
   const number = /\d+/.exec((await heading.textContent()) ?? "")![0];
   await expect(page.getByText("Pay for it on Venmo.")).toBeVisible();
@@ -189,7 +191,9 @@ test("Confirm ordering without choosing a size asks for one and saves nothing", 
   await click(page.getByRole("link", { name: new RegExp(name) }));
   await click(page.getByRole("button", { name: /^Order/ }));
   await expect(page.getByText("Choose a size.")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /placed$/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^Order \d+$/ })).toHaveCount(
+    0,
+  );
 });
 
 test("Confirm the Treasurer marks an order paid, the member is notified and sees it paid, and the Treasurer then marks it picked up", async ({
@@ -553,4 +557,115 @@ test("Confirm opening a single order from its link counts only the order it list
   ).toHaveText(/^\s*All\s*$/);
   await expect.poll(() => countsBeside(box)).toEqual(["1"]);
   await shot(page, testInfo, "store-single-order-count");
+});
+
+/**
+ * A Treasurer who reached one order by its link on the member's money account,
+ * with other orders in every status beside it in the full list.
+ */
+async function openOneOrderFromAccount(
+  context: import("@playwright/test").BrowserContext,
+  page: import("@playwright/test").Page,
+) {
+  const t = tag();
+  const treasurer = await makeStoreManager(`Treasurer${t}`);
+  await grantOnly(treasurer.id, "manage-dues-and-fees");
+  const itemName = `Windbreaker ${t}`;
+  const itemId = await seedItem(treasurer.id, itemName);
+  const actor = { memberId: treasurer.id };
+  const order = async (lastName: string) => {
+    const member = await makeMember({ lastName, signIn: true });
+    const r = await placeOrder(
+      getDb(),
+      { memberId: member.id },
+      { itemId, size: "M", quantity: 1 },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return { memberId: member.id, orderId: r.data.id as string };
+  };
+  const linked = await order(`Linked${t}`);
+  await order(`Waiting${t}`);
+  const paid = await order(`Settled${t}`);
+  const done = await order(`Collected${t}`);
+  for (const o of [paid, done]) {
+    const r = await markOrderPaid(getDb(), actor, { orderId: o.orderId });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+  }
+  const picked = await markOrderPickedUp(getDb(), actor, {
+    orderId: done.orderId,
+  });
+  if (!picked.ok) throw new Error(JSON.stringify(picked));
+
+  const box = page
+    .getByRole("main")
+    .getByRole("region", { name: "Orders", exact: true });
+  const select = box.getByRole("combobox", { name: "Show", exact: true });
+  const rows = box.getByRole("row").filter({ hasText: t });
+  /** Which of this test's four buyers the list holds, in no order. */
+  const listed = () =>
+    expect.poll(async () =>
+      (await rows.allInnerTexts())
+        .map(
+          (text) => text.match(/(Linked|Waiting|Settled|Collected)(?=\w)/)![1],
+        )
+        .sort(),
+    );
+  const onlyTheLinked = async () => {
+    await expect(page).toHaveURL(new RegExp(`order=${linked.orderId}`));
+    await listed().toEqual(["Linked"]);
+    await expect(box.getByRole("row")).toHaveCount(2);
+    await expect(select).toHaveText(/^\s*All\s*$/);
+  };
+
+  await signIn(context, treasurer.email);
+  await page.goto(`/money/members/${linked.memberId}`);
+  await click(
+    page.getByRole("main").getByRole("link", { name: new RegExp(itemName) }),
+  );
+  await onlyTheLinked();
+  return { t, box, select, listed, onlyTheLinked };
+}
+
+const EVERY_ORDER = ["Collected", "Linked", "Settled", "Waiting"];
+
+for (const [choice, buyers] of [
+  ["all", EVERY_ORDER],
+  ["not-paid", ["Linked", "Waiting"]],
+  ["paid", ["Settled"]],
+  ["picked-up", ["Collected"]],
+] as const) {
+  test(`Confirm choosing ${CHOICES[choice]} under Show while one order is open lists that choice, and Back returns to the one order`, async ({
+    context,
+    page,
+  }, testInfo) => {
+    const { select, listed, onlyTheLinked } = await openOneOrderFromAccount(
+      context,
+      page,
+    );
+
+    await show(page, choice);
+    await expect(page).not.toHaveURL(/[?&]order=/);
+    await listed().toEqual([...buyers]);
+    await expect(select).toHaveText(new RegExp(`^\\s*${CHOICES[choice]}\\s*$`));
+    await shot(page, testInfo, `store-show-${choice}-from-one-order`);
+
+    await page.goBack();
+    await onlyTheLinked();
+  });
+}
+
+test("Confirm switching from one open order to Items and back to Orders lists every order waiting to be paid", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { select, listed } = await openOneOrderFromAccount(context, page);
+
+  await click(page.getByRole("tab", { name: /^Items/ }));
+  await expect(page).not.toHaveURL(/tab=orders/);
+  await click(page.getByRole("tab", { name: /^Orders/ }));
+  await expect(page).toHaveURL(/tab=orders/);
+  await listed().toEqual(["Linked", "Waiting"]);
+  await expect(select).toHaveText(/^\s*Not paid\s*$/);
+  await expect(page).not.toHaveURL(/[?&]order=/);
+  await shot(page, testInfo, "store-orders-after-items");
 });

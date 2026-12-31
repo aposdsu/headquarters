@@ -140,9 +140,15 @@ export function OrdersTable({
     const q = new URLSearchParams(params);
     if (next === "not-paid") q.delete("show");
     else q.set("show", next);
+    // One order's link lists only that order. A choice leaves it behind, and
+    // adds to the history so Back returns to it.
+    const leavingOrder = q.has("order");
+    q.delete("order");
     setSelected([]);
     setPage(0);
-    router.replace(`${path}?${q.toString()}`, { scroll: false });
+    router[leavingOrder ? "push" : "replace"](`${path}?${q.toString()}`, {
+      scroll: false,
+    });
   }
 
   async function mark(rows: OrderRow[], to: "paid" | "picked-up") {
@@ -390,7 +396,10 @@ export function OrdersTable({
             <>
               <Select
                 aria-label="Show"
-                value={show}
+                // While one order is open, nothing is chosen, so that choosing
+                // what the closed select reads still counts as a choice.
+                value={params.has("order") ? "" : show}
+                placeholder={SHOW_LABEL[show]}
                 onChange={(next) => choose(next as Show)}
                 options={(
                   ["not-paid", "paid", "picked-up", "all"] as const
@@ -399,7 +408,7 @@ export function OrdersTable({
                   label: `${SHOW_LABEL[s]} (${s === "all" ? all : counts[s]})`,
                   closed: SHOW_LABEL[s],
                 }))}
-                className="w-40"
+                className="w-40 data-[placeholder]:text-fg-default"
               />
               {/* The Orders tab already counts the ones not paid. This counts
                   the rows listed, which one order's own link cuts to one. */}
