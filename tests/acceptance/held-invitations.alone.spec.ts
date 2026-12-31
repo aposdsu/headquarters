@@ -88,7 +88,7 @@ test(
         .or(page.getByRole("link", { name: "See invitations" }))
         .first(),
     );
-    await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+    await expect(page).toHaveURL(new RegExp(`${INVITATIONS}\\?show=held$`));
     const show = page.getByRole("combobox", { name: /^Show/ });
     await expect(show).toContainText("Not invited yet");
 
