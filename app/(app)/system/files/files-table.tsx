@@ -508,7 +508,7 @@ export function FilesTable({
             <p className={cn("text-fg-muted tabular-nums", TYPE.small)}>
               {Math.min(more, shown.length)} of {shown.length}
             </p>
-            {more < shown.length ? (
+            {more < shown.length && (
               <Button
                 onClick={() => {
                   const first = more;
@@ -523,14 +523,8 @@ export function FilesTable({
                   );
                 }}
               >
-                {shown.length - more > STEP
-                  ? `Show ${STEP} more`
-                  : `Show the last ${shown.length - more}`}
+                Show more
               </Button>
-            ) : (
-              <p className={cn("text-fg-muted", TYPE.small)}>
-                That&apos;s all {shown.length}.
-              </p>
             )}
             <p aria-live="polite" className="sr-only">
               {said}
@@ -803,7 +797,7 @@ function ConfirmDelete({
         >
           {!one && (
             <div className="mt-1">
-              <p className="font-semibold">What changes</p>
+              <p className="font-semibold">Changes</p>
               <ul className="mt-2 overflow-hidden rounded-md border border-border-default">
                 {changes(files).map(({ line, places }) => (
                   <li

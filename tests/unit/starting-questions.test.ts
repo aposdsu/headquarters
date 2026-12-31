@@ -39,7 +39,7 @@ it("says what comes along when a later term is made current, while another runs 
   const change = { isCurrent: true };
   const [running] = ask("2027-04-10", { change });
   expect(running!.description).toBe(
-    "Spring 2027 stops being current. Requirements switch to Fall 2027 now. The ones ticked in What carries over come with it. Everything else follows the dates, so it switches on Aug 24.",
+    "Spring 2027 stops being current. Requirements switch to Fall 2027 now. The ones ticked in Carry-over come with it. Everything else follows the dates, so it switches on Aug 24.",
   );
   expect(running!.unreviewed).toBeUndefined();
   const [between] = ask("2027-06-10", {
@@ -47,7 +47,7 @@ it("says what comes along when a later term is made current, while another runs 
     carries: { reviewed: false },
   });
   expect(between!.description).toBe(
-    "Spring 2027 stops being current. Fall 2027 starts now, with what's ticked in What carries over. Officers get their permissions on Aug 24, its first day.",
+    "Spring 2027 stops being current. Fall 2027 starts now, with what's ticked in Carry-over. Officers get their permissions on Aug 24, its first day.",
   );
   expect(between!.unreviewed).toBe(true);
   // Only the second starts the term, so only its answer agrees to that.
@@ -55,7 +55,7 @@ it("says what comes along when a later term is made current, while another runs 
   // HQ doesn't carry anything over to it, so nothing is claimed.
   expect(
     ask("2027-06-10", { change, carries: null })[0]!.description,
-  ).not.toContain("What carries over");
+  ).not.toContain("Carry-over");
 });
 
 it("asks before a new term that already includes today starts, but not for one that's over or the first", () => {
@@ -89,7 +89,7 @@ it("asks before new dates start a term, and says when nobody has reviewed it", (
   expect(question).toMatchObject({
     title: "Start Fall 2027 now?",
     description:
-      "With these dates it includes today, so what's ticked in What carries over takes effect as soon as you save.",
+      "With these dates it includes today, so what's ticked in Carry-over takes effect as soon as you save.",
     button: "Save and start",
     starts: true,
     unreviewed: true,
@@ -112,7 +112,7 @@ it("still asks when HQ says saving starts it and the page didn't know", () => {
   ).toMatchObject([
     {
       description:
-        "With these dates it starts tomorrow, and the app starts a term just before midnight, so what's ticked in What carries over takes effect as soon as you save.",
+        "With these dates it starts tomorrow, and the app starts a term just before midnight, so what's ticked in Carry-over takes effect as soon as you save.",
       button: "Save and start",
     },
   ]);
@@ -144,7 +144,7 @@ it("asks before making a term current starts it with no current term to replace"
   expect(question).toMatchObject({
     title: "Make Fall 2027 the current term?",
     description:
-      "Fall 2027 starts now, with what's ticked in What carries over. Officers get their permissions on Aug 24, its first day.",
+      "Fall 2027 starts now, with what's ticked in Carry-over. Officers get their permissions on Aug 24, its first day.",
     button: "Make current",
     starts: true,
   });
@@ -163,7 +163,7 @@ it("asks again, in the words for a break, when a page was opened before the last
   expect(questions).toHaveLength(1);
   expect(questions[0]).toMatchObject({
     description:
-      "Spring 2027 stops being current. Fall 2027 starts now, with what's ticked in What carries over. Officers get their permissions on Aug 24, its first day.",
+      "Spring 2027 stops being current. Fall 2027 starts now, with what's ticked in Carry-over. Officers get their permissions on Aug 24, its first day.",
     replaces: "spring",
     starts: true,
   });

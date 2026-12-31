@@ -19,7 +19,7 @@ import { cn, failedText, within15s } from "@/lib/utils";
 import type { CalendarEditor, EditorKind } from "@/server/calendar-editors";
 import { changeEditors } from "./actions";
 
-// A calendar's Who can edit box: the positions, groups, roles and members who
+// A calendar's Edit access box: the positions, groups, roles and members who
 // create, change, cancel and delete its events, and choose its editors. It
 // saves on its own, apart from the calendar's form.
 
@@ -153,7 +153,7 @@ export function WhoCanEdit({
     >
       <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3">
         <h3 id="who-can-edit" className={TYPE.sectionTitle}>
-          Who can edit
+          Edit access
         </h3>
         <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
           {editors.length}
@@ -167,8 +167,7 @@ export function WhoCanEdit({
       <ul>
         {editors.length === 0 && (
           <li className="flex min-h-14 items-center border-t border-border-muted px-4 py-2 text-fg-muted lg:min-h-12">
-            Nobody is listed. Only people with Edit all calendars can edit its
-            events.
+            No editors. Only people with Edit all calendars can edit its events.
           </li>
         )}
         {editors.map((e) => (
@@ -213,8 +212,7 @@ export function WhoCanEdit({
               Everyone with Edit all calendars
             </span>
             <span className={cn("block", TYPE.small)}>
-              They edit every calendar without being listed. The executive
-              board, to start.
+              Can edit every calendar.
             </span>
           </span>
         </li>
@@ -256,8 +254,7 @@ export function WhoCanEdit({
           }
         >
           <p className={cn("mb-2 text-fg-muted", TYPE.small)}>
-            Mostly positions, so edit access follows whoever holds the job each
-            term.
+            Choose positions, so access follows the holder each term.
           </p>
           <MemberSearch
             members={addable}
@@ -270,7 +267,7 @@ export function WhoCanEdit({
             }
             label="Add editors"
             placeholder="Search positions, groups, roles and members"
-            noMatch={(search) => `Nothing matches "${search}".`}
+            noMatch={(search) => `No results for "${search}".`}
             autoFocus
           />
         </DialogContent>

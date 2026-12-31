@@ -8,7 +8,7 @@
 //
 // The Privacy settings tests use the signed-in app, and put blocks straight into
 // the `message_blocks` table. They assume the list there is a region named
-// "People you blocked" with a list item for each person.
+// "Blocked members" with a list item for each person.
 import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
@@ -22,7 +22,7 @@ needsDatabase();
 const PAGE = "/test/components/messages";
 const HIDDEN = /^Message from someone you blocked\./;
 const NOBODY =
-  /^You haven.t blocked anyone\. You can block someone from your chat with them\.$/;
+  /^No blocked members\. Block someone from your chat with them\.$/;
 
 const list = (page: Page) =>
   page.getByRole("region", { name: "Messages", exact: true });
@@ -410,7 +410,7 @@ const blockedBy = async (blocker: string) =>
   ).map((found) => found.id);
 
 const blockedList = (page: Page) =>
-  page.getByRole("region", { name: "People you blocked", exact: true });
+  page.getByRole("region", { name: "Blocked members", exact: true });
 
 test("Confirm Privacy settings lists the people you blocked, and Unblock takes each one off", async ({
   context,
@@ -529,7 +529,7 @@ test("Confirm someone you blocked who is already in the group is listed in Add p
   await expect(choice(page, "Grace Liu")).toContainText("Already in the group");
 });
 
-test("Confirm People you blocked is up to date each time Privacy settings is opened again", async ({
+test("Confirm Blocked members is up to date each time Privacy settings is opened again", async ({
   context,
   page,
 }) => {

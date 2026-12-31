@@ -239,7 +239,7 @@ function OpenEventsForm({
             <CheckboxRow
               checked={fields.chairsCanEditEvents}
               onCheckedChange={(on) => set({ chairsCanEditEvents: on })}
-              detail="The organiser and chairs of an event can change it, cancel it and delete it, even without edit access to its calendar. Off: only the calendar's editors can."
+              detail="Organisers and chairs can change, cancel and delete their event without edit access to its calendar."
             >
               Chairs can edit their events
             </CheckboxRow>
@@ -272,7 +272,7 @@ function OpenEventsForm({
             className="mt-2"
             checked={fields.chairCredit}
             onCheckedChange={(on) => set({ chairCredit: on })}
-            detail="On the event form, the organiser can give chosen chairs extra credit, for a requirement and amount they pick. It's given when the event closes, never on its own."
+            detail="Organisers can give chosen chairs extra credit, added when the event closes."
           >
             Extra credit for chairs
           </CheckboxRow>
@@ -284,7 +284,7 @@ function OpenEventsForm({
               className="mt-2"
               checked={fields.askFirst}
               onCheckedChange={(on) => set({ askFirst: on })}
-              detail="Off: when a spot opens, the next person waiting gets it at once and is told. On: each member joining chooses, and a spot is held for anyone who chose Ask me first, for as long as you set. In the last 3 hours before sign-ups lock, everyone is moved in at once."
+              detail="On: members can choose to be asked before taking a spot. Off: the next person gets it automatically. In the last 3 hours before sign-ups lock, spots are always filled automatically."
             >
               Members can choose &ldquo;Ask me first&rdquo;
             </CheckboxRow>
@@ -293,7 +293,7 @@ function OpenEventsForm({
                 <DurationField
                   id="hold"
                   label="Hold a spot for"
-                  hint="How long someone who chose Ask me first has to accept a spot, from 1 to 48 hours. Only waking hours count."
+                  hint="From 1 to 48 hours. Only waking hours count."
                   value={fields.hold}
                   onChange={(hold) => set({ hold })}
                   error={errors.hold}
@@ -355,7 +355,7 @@ function OpenEventsForm({
           <h2 className={TYPE.sectionTitle}>Closing events</h2>
           <div className="mt-2">
             <RadioGroup
-              label="Who gets the Close task"
+              label="Close task recipient"
               value={fields.closeTaskTo}
               onChange={(closeTaskTo) => set({ closeTaskTo })}
               options={[
@@ -367,7 +367,7 @@ function OpenEventsForm({
                 {
                   value: "everyone-who-can-close",
                   label: "Everyone who can close the event",
-                  hint: "Each of them gets the task, and it's done for everyone once one of them closes the event.",
+                  hint: "Done for everyone once one person closes the event.",
                 },
               ]}
             />
@@ -376,7 +376,7 @@ function OpenEventsForm({
             className="mt-4"
             checked={fields.closeNeedsApproval}
             onCheckedChange={(on) => set({ closeNeedsApproval: on })}
-            detail="After someone closes an event, the organiser or anyone else who can close events approves it. Members' hours and credit count from the approval. Whoever closed it can't approve it."
+            detail="The organiser, or someone else who can close events, approves the close before hours and credit count. The closer can't approve it."
           >
             Closing needs a second approval
           </CheckboxRow>
