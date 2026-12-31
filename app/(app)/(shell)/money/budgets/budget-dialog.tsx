@@ -296,7 +296,7 @@ export function BudgetDialog({
           {mode !== "edit" && (
             <fieldset className="flex flex-col gap-2">
               {mode === "new" && (
-                <legend className="font-semibold">Who can see this</legend>
+                <legend className="font-semibold">Visibility</legend>
               )}
               <p className={cn("text-fg-muted", TYPE.small)}>
                 The Treasurer and the President always see every budget.

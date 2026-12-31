@@ -16,7 +16,7 @@ const ROWS = 8;
 const PHONE_ROWS = 5;
 
 /**
- * Who's behind, on the report card: the members furthest behind, with what
+ * Members behind, on the report card: the members furthest behind, with what
  * they're behind on and any credit still waiting to be counted, so nobody is
  * chased for hours they've put in. The copy buttons take everyone behind.
  */
@@ -45,7 +45,7 @@ export function WhosBehind({
       >
         <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
           <h2 id="whos-behind" className={TYPE.sectionTitle}>
-            Who&apos;s behind
+            Members behind
           </h2>
           <Counter>{total}</Counter>
           <span className="ml-auto max-md:hidden">{copyButtons}</span>
@@ -57,7 +57,7 @@ export function WhosBehind({
         )}
         {rows.length === 0 ? (
           <p className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
-            No one is behind.
+            No members behind.
           </p>
         ) : (
           <ul>
@@ -91,13 +91,14 @@ export function WhosBehind({
             <li>
               <Link
                 href={`/reports/progress?term=${term.slug}&show=behind`}
+                aria-label="See all in Member progress"
                 prefetch={false}
                 className={cn(
                   "flex items-center justify-between px-4 py-2.5 text-link hover:bg-control-hover max-lg:min-h-11",
                   TYPE.body,
                 )}
               >
-                See all {total} in Member progress
+                See all
                 <ChevronRight aria-hidden className="size-4 text-fg-muted" />
               </Link>
             </li>
