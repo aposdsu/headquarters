@@ -84,7 +84,12 @@ async function filterBy(
     .poll(() => new URL(page.url()).searchParams.get("from"))
     .toBe(from);
   await expect.poll(() => new URL(page.url()).searchParams.get("to")).toBe(to);
-  if (category) await choose(page, "Category", category);
+  if (category) {
+    await choose(page, "Category", category);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("category"))
+      .toBe(category);
+  }
   if (isPhone(page)) await page.keyboard.press("Escape");
 }
 
@@ -277,9 +282,17 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await expect(confirm.getByText("Delete this entry?")).toBeVisible();
   await shot(page, testInfo, "delete entry confirmation");
   await click(confirm.getByRole("button", { name: "Delete entry" }).last());
+  // While the panel is open the page behind it is hidden from role queries, so
+  // wait until nothing is open before looking for what is left on the ledger.
+  // Deleting closes the panel by itself: pressing Escape as well could go back
+  // twice and drop the filters.
+  await expectNoDialog(page);
+  await expect(page).not.toHaveURL(/entry=/);
   await expect(main(page).getByText(`Paper ${t}`)).toHaveCount(0);
+  // With other entries on the ledger the filters match nothing; when this was
+  // the only entry, the ledger is empty.
   await expect(
-    main(page).getByText("Nothing matches these filters."),
+    main(page).getByText(/^Nothing (matches these filters|in the ledger yet)/),
   ).toBeVisible();
 });
 

@@ -52,6 +52,7 @@ export function EntryDialog({
   budgets = [],
   spendingOn,
   deleting: deleteOnly = false,
+  onDeleted,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -65,6 +66,8 @@ export function EntryDialog({
   spendingOn?: string;
   /** Opened by "Delete…" in the details panel: only the confirmation. */
   deleting?: boolean;
+  /** After the entry is deleted. */
+  onDeleted?: () => void;
 }) {
   const start = () => ({
     direction: (entry?.direction ?? (spendingOn ? "out" : "")) as
@@ -148,6 +151,7 @@ export function EntryDialog({
         toast.success("Deleted.");
         setSaving(false);
         close();
+        onDeleted?.();
         return;
       }
       throw new Error(result.error);

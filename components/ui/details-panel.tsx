@@ -196,9 +196,13 @@ export function DetailsPanel({
         // Focus goes back to the row open last, the one Up and Down reached,
         // even when it was opened by clicking a cell rather than a control.
         onCloseAutoFocus={(e) => {
-          const opener = document.querySelector<HTMLElement>(
-            `[data-panel-row="${row}"]`,
-          );
+          // A list can draw a row twice, once for each width; the one on
+          // screen is the one to go back to.
+          const opener = [
+            ...document.querySelectorAll<HTMLElement>(
+              `[data-panel-row="${row}"]`,
+            ),
+          ].find((el) => el.getClientRects().length > 0);
           if (!opener) return;
           e.preventDefault();
           opener.focus();
