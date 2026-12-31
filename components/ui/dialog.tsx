@@ -20,7 +20,7 @@ import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
-import { ButtonRow, type ButtonWeight } from "./button-row";
+import { ButtonRow, plainCancel, type ButtonWeight } from "./button-row";
 import { DialogError, KEEPS_ERROR } from "./dialog-error";
 import { useReturnFocus } from "./return-focus";
 
@@ -248,7 +248,9 @@ export function DialogContent({
             </div>
           )}
           {footer && (
-            <DialogFooter weight={footerWeight}>{footer}</DialogFooter>
+            <DialogFooter weight={footerWeight}>
+              {plainCancel(footer)}
+            </DialogFooter>
           )}
         </div>
         {asking && (

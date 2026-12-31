@@ -1,5 +1,14 @@
-import type { ComponentProps } from "react";
+import {
+  Children,
+  cloneElement,
+  Fragment,
+  isValidElement,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { cn } from "@/lib/utils";
+import { Button } from "./button";
 
 /**
  * How a set of buttons that ends a task is laid out, for the sticky action bar,
@@ -46,4 +55,29 @@ export function ButtonRow({
       <div {...props} className={cn(buttonRowClass(weight), className)} />
     </div>
   );
+}
+
+/**
+ * Cancel only closes, so it's plain text, not a button that competes with the
+ * main one. Turns a default "Cancel" button into the invisible one, wherever it
+ * sits in the row (inside a close control, say).
+ */
+export function plainCancel(children: ReactNode): ReactNode {
+  return Children.map(children, (child) => {
+    if (!isValidElement(child)) return child;
+    const el = child as ReactElement<{
+      children?: ReactNode;
+      variant?: string;
+      asChild?: boolean;
+    }>;
+    if (el.type === Fragment || el.props.asChild)
+      return cloneElement(el, undefined, plainCancel(el.props.children));
+    if (
+      el.type === Button &&
+      el.props.children === "Cancel" &&
+      (el.props.variant ?? "default") === "default"
+    )
+      return cloneElement(el, { variant: "invisible" });
+    return child;
+  });
 }
