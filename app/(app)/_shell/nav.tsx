@@ -316,14 +316,17 @@ function NavLink({
       "text-fg-default focus-inside",
       iconsOnly
         ? "relative flex min-h-8 w-10 items-center justify-center rounded-md hover:bg-control-hover"
-        : navItem(size),
+        : // A name whose longest word doesn't fit beside the icon goes under it.
+          cn(navItem(size), "flex-wrap gap-y-0"),
       current && "bg-control-hover font-semibold",
     ),
   };
   const content = (
     <>
       <Icon aria-hidden className="size-4 shrink-0 text-fg-muted" />
-      {!iconsOnly && <span className="min-w-0">{item.label}</span>}
+      {!iconsOnly && <span className="min-w-0 grow basis-[min-content] break-words">
+          {item.label}
+        </span>}
       {unread !== null &&
         (iconsOnly ? (
           <BellBadge count={unread} ring="canvas" dot />
