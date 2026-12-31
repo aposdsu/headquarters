@@ -143,7 +143,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
   const me = (await loadMemberNames(db, [access.memberId])).get(
     access.memberId,
   );
-  if (me) {
+  if (me && on("roster")) {
     groups.push({
       slug: "edit-profile",
       section: "You",
