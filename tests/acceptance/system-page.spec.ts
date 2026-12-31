@@ -241,7 +241,7 @@ test("Confirm a month on pace to run out shows the date and the paid plan's cost
   });
 });
 
-test("Confirm hours on pace to run out say so with the date, cost under the row and the danger fill, and come first in the Limits box", async ({
+test("Confirm hours on pace to run out give their date in the notice only, not again under Limits, with the cost under the row, the danger fill and first place in the Limits box", async ({
   page,
   shared,
 }, testInfo) => {
@@ -262,10 +262,16 @@ test("Confirm hours on pace to run out say so with the date, cost under the row 
     // out 2.5 days from now, so the two are never on the same day.
     const hoursDay = await chapterDays(opened, 10 / 9);
     const dataDay = await chapterDays(opened, 2.5);
-    for (const day of [hoursDay, dataDay])
-      await expect(
-        page.getByText(new RegExp(`Runs out ${day} at this pace`)),
-      ).toBeVisible();
+    await expect(
+      page.getByText(new RegExp(`Runs out ${dataDay} at this pace`)),
+    ).toBeVisible();
+    // The notice says when the hours run out, so their meter doesn't again.
+    const hoursRow = meter(page, /Database hours/).locator("..");
+    await expect(hoursRow).toContainText("90 of 100 hours");
+    await expect(hoursRow).not.toContainText(/Runs out [A-Z][a-z]{2} \d/);
+    await expect(
+      page.getByText(new RegExp(`[Rr]uns? out ${hoursDay}`)),
+    ).toHaveCount(1);
     await expect(
       page.getByText(
         /The paid plan would cost about \$\d+\.\d\d for the rest of [A-Z][a-z]+\./,

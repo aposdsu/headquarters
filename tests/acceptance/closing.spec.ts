@@ -1781,3 +1781,30 @@ test("Confirm deleting an event that isn't closed, or was closed giving no credi
     await expect(dialog).toHaveCount(0);
   }
 });
+
+test("Confirm how many are still undecided is said once: under Close event on desktop, and in the Attendance header on phones and tablets", async ({
+  browser,
+}, testInfo) => {
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await endedEvent(organiser.id);
+  const page = await sessionFor(browser, organiser.email);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/events/${ev.id}/close`);
+  await expect(personRow(page, ev.approve.name).first()).toBeVisible();
+
+  const underClose = MAIN(page).getByText(
+    /^3 (undecided|people have no decision yet)\.$/,
+  );
+  const inHeader = MAIN(page).getByText("3 to decide", { exact: true });
+  await expect(underClose).toBeVisible();
+  await expect(MAIN(page).getByText(/to decide/)).toBeHidden();
+  await shot(page, testInfo, "close-undecided-desktop");
+
+  // Nothing sits under Close event at these widths, so the header says it.
+  for (const width of [768, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(inHeader).toBeVisible();
+    await expect(underClose).toBeHidden();
+  }
+  await shot(page, testInfo, "close-undecided-phone");
+});

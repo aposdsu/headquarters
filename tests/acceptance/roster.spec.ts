@@ -32,6 +32,7 @@ import {
   tag,
   viewChoice,
 } from "./roster-helpers";
+import { applyFilter, chooseMany } from "./member-filters-helpers";
 import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
 // Member profiles and the roster, screens: tabs per account type with this
@@ -192,7 +193,8 @@ test("Confirm switching to Cards shows each member as a card with name, pronouns
   const text = await card.innerText();
   expect(text).not.toContain("555-0150");
   expect(text).not.toContain(lex.email);
-  await expect(page.getByText("2 members", { exact: true })).toBeVisible();
+  // The tab says how many, so nothing over the cards repeats it.
+  await expect(page.getByText("2 members", { exact: true })).toHaveCount(0);
   await shot(page, testInfo, "members-cards");
 
   // Remembered across a reload.
@@ -1124,4 +1126,47 @@ test("Confirm the status tabs on a tablet are drawn with the same tabs and More 
   await closeAgain(tab, menu);
 
   expect(await names()).toEqual(drawn);
+});
+
+test("Confirm the Members box says how many it found only while a search or a filter is on, in List and in Cards, and keeps its name", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Found${t}`);
+  const held = await makeMember({ lastName: `Holder${t}`, typeId: type.id });
+  await givePosition(held.id, `Historian ${t}`);
+  await makeMember({ lastName: `Other${t}`, typeId: type.id });
+
+  await signIn(context, SEEDED.plain);
+  await page.goto("/members");
+  await openTab(page, new RegExp(`^Found${t}\\s*2$`));
+  const box = main(page).getByRole("region", { name: "Members", exact: true });
+  const counts = main(page).getByRole("heading", {
+    name: /^[\d,]+ members?$/,
+  });
+  const entry = (name: string) => memberEntry(page, `Pat ${name}${t}`);
+
+  for (const view of ["List", "Cards"] as const) {
+    await click(viewChoice(page, view));
+    await expect(entry("Other")).toBeVisible();
+    await expect(box).toBeVisible();
+    await expect(counts).toHaveCount(0);
+
+    await searchField(page).fill(`Holder${t}`);
+    await expect(entry("Other")).toHaveCount(0);
+    await expect(counts).toHaveText("1 member");
+    await expect(box.getByRole("heading", { name: "1 member" })).toBeVisible();
+    await searchField(page).fill("");
+    await expect(entry("Other")).toBeVisible();
+    await expect(counts).toHaveCount(0);
+  }
+
+  await click(viewChoice(page, "List"));
+  await chooseMany(page, "Position", [`Historian ${t}`]);
+  await applyFilter(page);
+  await expect(entry("Other")).toHaveCount(0);
+  await expect(box.getByRole("heading", { name: "1 member" })).toBeVisible();
+  await expect(counts).toHaveCount(1);
+  await shot(page, testInfo, "members-found-count");
 });

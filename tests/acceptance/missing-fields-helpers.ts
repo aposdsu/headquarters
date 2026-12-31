@@ -2,10 +2,11 @@
 //
 // Assumed markup (everything is found by role and visible text):
 // - "Missing fields" and "Email bounces" are regions named by their headings,
-//   each with its count; on desktop each holds a table, on phones a list, and a
+//   each with its count beside the heading; on desktop each holds a table, on phones a list, and a
 //   member's row or item holds a link to their profile;
 // - "Show" is a select (a native one or one that opens a list) in the "Missing
-//   fields" region, its options read "Any field (14)", "Major (9)";
+//   fields" region, its options read "Any field" (no count: the heading's count
+//   says it), then one per field with its count, "Major (9)";
 // - "Show all 14" and "Fix in Membership" are links or buttons in their region.
 //
 // The lists cover the whole chapter and the database is shared, so a test finds

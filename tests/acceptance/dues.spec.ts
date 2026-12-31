@@ -47,6 +47,8 @@ import {
   expectNoDialog,
   openMoneyByLinks,
 } from "./discard-helpers";
+import { sidewaysScroll } from "./layout-helpers";
+import { enlarge } from "./large-text-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
 // What each action does with the numbers is in dues.test.ts.
@@ -3239,4 +3241,26 @@ test("Confirm History has no Show earlier button when nothing is older than last
   await expect(
     history.getByRole("button", { name: "Show earlier" }),
   ).toHaveCount(0);
+});
+
+test("Confirm Who owes what with its totals hidden never scrolls sideways on a tablet with text at twice its size", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeDownloadingTreasurer(t);
+  const member = await makeMember({ lastName: `Wide${t}` });
+  await addFeeFor(treasurer, [member.id], `Formal ${t}`, "15.00");
+
+  await signIn(context, treasurer.email);
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/money");
+  await chooseTotals(page, hideTotals(page));
+  await expect(totalsColumn(page)).toBeHidden();
+  await enlarge(page, "page");
+
+  await expect(copyEmails(page)).toBeVisible();
+  await expect(downloadButton(page)).toBeVisible();
+  await expect.poll(() => sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await shot(page, testInfo, "who owes what at large text");
 });
