@@ -57,17 +57,17 @@ test(
   },
 );
 
-test(
-  "Confirm Edit profile's summary is just the member's name when they have no pronouns",
-  async ({ context, page }, testInfo) => {
-    const m = await makeMember(null);
-    await signIn(context, m.email);
-    await page.goto("/settings");
-    await expect(editRow(page)).toContainText(m.name);
-    await expect(editRow(page)).not.toContainText("·");
-    await shot(page, testInfo, "settings-edit-profile-no-pronouns");
-  },
-);
+test("Confirm Edit profile's summary is just the member's name when they have no pronouns", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMember(null);
+  await signIn(context, m.email);
+  await page.goto("/settings");
+  await expect(editRow(page)).toContainText(m.name);
+  await expect(editRow(page)).not.toContainText("·");
+  await shot(page, testInfo, "settings-edit-profile-no-pronouns");
+});
 
 test(
   "Confirm choosing Edit profile opens the member's own Edit profile page, and it is not the current item in the sub-navigation",
@@ -91,16 +91,16 @@ test(
   },
 );
 
-test(
-  "Confirm Settings does not show the line Your name, pronouns and photo are on your profile.",
-  async ({ context, page }, testInfo) => {
-    const m = await makeMember(null);
-    await signIn(context, m.email);
-    await page.goto("/settings");
-    await expect(editRow(page)).toBeVisible();
-    await expect(
-      page.getByText("Your name, pronouns and photo are on your profile."),
-    ).toHaveCount(0);
-    await shot(page, testInfo, "settings-no-profile-line");
-  },
-);
+test("Confirm Settings does not show the line Your name, pronouns and photo are on your profile.", async ({
+  context,
+  page,
+}, testInfo) => {
+  const m = await makeMember(null);
+  await signIn(context, m.email);
+  await page.goto("/settings");
+  await expect(editRow(page)).toBeVisible();
+  await expect(
+    page.getByText("Your name, pronouns and photo are on your profile."),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "settings-no-profile-line");
+});
