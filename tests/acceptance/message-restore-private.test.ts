@@ -182,7 +182,7 @@ describe("The restore, whatever way it ends", () => {
     ],
     [
       "stopped at the day's limit",
-      /isn't all back yet.*written all they may today/s,
+      /isn't all back yet[\s\S]*written all they may today/,
       () => {
         answers["restore-rows"] = () => ({
           added: 0,
