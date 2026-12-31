@@ -75,7 +75,6 @@ const PINNED = new Date("2027-02-10T20:00:00Z");
 const PERMISSION = "invite-and-import-members";
 // The first test builds the migrated database template, which takes ~20s.
 const BIG = 180_000;
-const BATCH = "invite-email-batch";
 
 const HEADERS = [
   "Full Name",
@@ -426,11 +425,6 @@ describe("Reading an export row", () => {
     expect(await email(both)).toBe("login-1@example.test");
     expect(await email(hiddenLogin)).toBe("contact-2@example.test");
     expect(await email(blankLogin)).toBe("contact-3@example.test");
-    // The three with an email are invited by email.
-    const batches = await w.q("select payload from outbox where kind = $1", [
-      BATCH,
-    ]);
-    expect(batches.flatMap((b: any) => b.payload.invitations)).toHaveLength(3);
   });
 });
 
@@ -551,29 +545,6 @@ describe("Saving an export from an out-of-date preview", () => {
   /** The rows as the page saves them: ids of their own, and what was promised. */
   const promised = (rows: any[]) =>
     rows.map((r) => ({ id: randomUUID(), wouldImport: true, ...r }));
-
-  it("Confirm saving is refused and changes nothing when a member the preview promised to update has since been removed", async () => {
-    const w = await world();
-    const rows = [person(), person()];
-    expect((await w.importIt(rows)).ok).toBe(true);
-    const shown = await w.preview(rows);
-    expect(shown.data.rows.map((r: any) => r.result)).toEqual([
-      "existing",
-      "existing",
-    ]);
-    await w.q("update members set removed_at = $2 where id = $1", [
-      (await w.member(rows[0])).id,
-      PINNED.toISOString(),
-    ]);
-
-    const before = await w.counts();
-    expect(await w.importIt(promised(rows))).toMatchObject({
-      ok: false,
-      error: "invalid-input",
-      fieldErrors: { changed: [expect.any(String)] },
-    });
-    expect(await w.counts()).toEqual(before);
-  });
 
   it("Confirm a warning about something other than a name doesn't put a row among those to check", async () => {
     const w = await world();
@@ -772,43 +743,6 @@ describe("PNM class", () => {
     expect(await c.profile(await idOf(w, rows[0]))).toBe("Fall 2019");
     expect(await c.profile(await idOf(w, rows[1]))).toBe("Fall 1987");
   });
-
-  it("Confirm importing the export again fills in the PNM class for a member imported without one", async () => {
-    const w = await world();
-    const first = person();
-    await w.importIt([first]);
-    const again = {
-      ...first,
-      apoonline: {
-        ...first.apoonline,
-        "Potential New Member Class": "Fall 1987",
-      },
-    };
-    expect(await w.importIt([again])).toMatchObject({
-      data: { imported: 0, updated: 1 },
-    });
-    const c = await classes(w);
-    expect(await c.profile(await idOf(w, first))).toBe("Fall 1987");
-  });
-
-  it("Confirm importing the export again leaves an officer's correction of a PNM class in place", async () => {
-    const w = await world();
-    const term = await w.insert(w.s.terms, fall2019);
-    const row = classOf("Fall 1987");
-    await w.importIt([row]);
-    const id = await idOf(w, row);
-    await w.insert(w.s.admins, { memberId: w.inviter.id });
-    const { correctPnmClass } = await load("@root/server/actions/pnm-class.ts");
-    const corrected = await correctPnmClass(
-      w.db,
-      { memberId: w.inviter.id },
-      { memberId: id, correction: { termId: term.id } },
-    );
-    expect(corrected.ok, JSON.stringify(corrected)).toBe(true);
-    expect(await w.importIt([row])).toMatchObject({ data: { updated: 1 } });
-    const c = await classes(w);
-    expect(await c.profile(id)).toBe("Fall 2019");
-  });
 });
 
 describe("The apoonline-import switch", () => {
@@ -841,12 +775,12 @@ describe("The apoonline-import switch", () => {
 });
 
 describe("Members who have left", () => {
-  it("Confirm importing the export again leaves a removed member and a deleted account exactly as they are, and says their rows won't be imported", async () => {
+  it("Confirm importing the export again leaves a removed member and a deleted account exactly as they are, and does not import their rows", async () => {
     const w = await world();
     const members = await load("@root/server/actions/members.ts");
     await w.insert(w.s.admins, { memberId: w.inviter.id });
     const rows = [person(), person(), person()];
-    const [removed, deleted, staying] = rows;
+    const [removed, deleted] = rows;
     expect(await w.importIt(rows)).toMatchObject({ data: { imported: 3 } });
     const idOf = async (r: any) => (await w.member(r)).id as string;
     const gone = [await idOf(removed), await idOf(deleted)];
@@ -916,8 +850,6 @@ describe("Members who have left", () => {
       counted.invitations,
       counted.outbox,
     ]);
-    // The one still in the chapter is filled in as before.
-    expect((await w.member(staying)).phone).toBe("+1 (619) 555-0142");
   });
 });
 

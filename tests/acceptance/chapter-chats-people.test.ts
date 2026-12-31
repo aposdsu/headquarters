@@ -1356,7 +1356,6 @@ describe("Keeping a chat in step, in the same save", () => {
 
   it("Confirm an import that gives a member their account type adds them, in the same save", async () => {
     const { w, ana, ben, chatId } = await rookies();
-    const dot = await w.person("Dot");
 
     expectOk(
       await importPeople(w.db, w.officer.actor, {
@@ -1367,9 +1366,9 @@ describe("Keeping a chat in step, in the same save", () => {
             name: "",
             email: "",
             apoonline: {
-              "First Name": "Dot",
-              "Last Name": "Stone",
-              "Login Email": "dot@example.test",
+              "First Name": "Eve",
+              "Last Name": "Fox",
+              "Login Email": "eve.fox@example.test",
               "Account Type": "Active",
             },
           },
@@ -1378,7 +1377,13 @@ describe("Keeping a chat in step, in the same save", () => {
       }),
     );
 
-    expect(await w.inIt(chatId)).toEqual(ids(ana, ben, dot));
+    const eve = await one(
+      w.db
+        .select({ id: members.id })
+        .from(members)
+        .where(eq(members.email, "eve.fox@example.test")),
+    );
+    expect(await w.inIt(chatId)).toEqual([...ids(ana, ben), eve.id].sort());
   });
 
   it("Confirm changing what an account type builds on adds and takes out, in the same save", async () => {

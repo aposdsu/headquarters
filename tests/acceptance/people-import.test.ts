@@ -938,7 +938,7 @@ describe("Importing the people", () => {
     });
     expect(await w.members()).toHaveLength(before + 1);
     expect(await w.memberById(rows[0]!.id)).toBeTruthy();
-    expect(await w.outboxRows()).toHaveLength(1);
+    expect(await w.outboxRows()).toHaveLength(0);
   });
 
   it("Confirm a person without an email is a member record with no email and an invitation, and nothing is queued, sent or reachable for them, while everyone else's invitation works", async () => {
@@ -1356,7 +1356,7 @@ describe("Sending 200 invitations through the outbox in batches", () => {
 describe("Adding an email to a person who has none", () => {
   const nia = () => withIds([{ name: "Nia Nobody", email: "" }]);
 
-  it("Confirm saving an email for an imported person without one keeps them held, queues nothing, and sending the held invitations then reaches them with a link that works", async () => {
+  it("Confirm saving an email for an imported person without one sends their invitation at once as a single invite, with a link that works, and a taken address is refused", async () => {
     const w = await world();
     const [row] = nia();
     await w.importIt([row!]);
@@ -1376,27 +1376,19 @@ describe("Adding an email to a person who has none", () => {
       email: "nia@example.test",
     });
     expect(r.ok, JSON.stringify(r)).toBe(true);
-    expect(await w.singleRows()).toHaveLength(0);
+    expect(await w.singleRows()).toHaveLength(1);
     expect(await w.batchRows()).toHaveLength(0);
     await w.deliver();
-    expect(w.delivered).toHaveLength(0);
-    expect(await w.byName("Nia Nobody")).toMatchObject({
-      email: "nia@example.test",
-      state: "held",
-    });
-
-    expect(await w.sendHeld()).toMatchObject({
-      ok: true,
-      data: { sent: 1, withoutEmail: 0 },
-    });
-    await w.deliver();
-    expect(await w.byName("Nia Nobody")).toMatchObject({ state: "waiting" });
     expect(w.delivered).toEqual(["nia@example.test"]);
+    const nia0 = await w.byName("Nia Nobody");
+    expect(nia0).toMatchObject({ email: "nia@example.test" });
+    expect(nia0.state).not.toBe("held");
+    expect(nia0.state).not.toBe("no-email");
     const mail = w.mails()[0]!;
     expect(mail.h.subject).toBe("Join APO App");
     expect(mail.token).toBeTruthy();
     expect((await w.lib.findInvitationByToken(w.db, mail.token!))?.id).toBe(
-      (await w.byName("Nia Nobody")).id,
+      nia0.id,
     );
   });
 
