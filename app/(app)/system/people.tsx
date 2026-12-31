@@ -50,12 +50,13 @@ export function PersonAvatar({
   photoUrl,
 }: {
   initials: string;
-  photoUrl: string | null;
+  /** Left out only where the photo isn't loaded yet. */
+  photoUrl?: string | null;
 }) {
   return (
     <MemberAvatar
       initials={initials}
-      photoUrl={photoUrl}
+      photoUrl={photoUrl ?? null}
       size={40}
       className={AVATAR}
     />

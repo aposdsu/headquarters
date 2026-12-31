@@ -48,6 +48,8 @@ const NO_PHOTO_YET = [
   "app/(app)/(shell)/settings/chapter/calendars/who-can-edit.tsx",
 ];
 
+const AVATARS = new Set(["MemberAvatar", "PersonAvatar"]);
+
 /** Where a MemberAvatar is written without a photoUrl prop. */
 function withoutPhoto(path: string): number[] {
   const source = parse(path);
@@ -55,7 +57,7 @@ function withoutPhoto(path: string): number[] {
   const visit = (node: ts.Node) => {
     if (
       (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
-      node.tagName.getText() === "MemberAvatar" &&
+      AVATARS.has(node.tagName.getText()) &&
       !node.attributes.properties.some(
         (p) =>
           ts.isJsxSpreadAttribute(p) ||
