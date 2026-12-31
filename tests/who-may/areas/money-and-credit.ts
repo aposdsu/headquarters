@@ -120,6 +120,17 @@ export default {
       { as: "only:add-credit-by-hand", input: () => ({ id: item }) },
     ],
   },
+  "progress.downloadRequirementProgress": {
+    who: "with Download CSVs too, and Set requirements or Add credit by hand",
+    input: (w) => ({ requirementId: w.requirement }),
+    allowed: ["all-but:view-reports", "admin"],
+    refused: [
+      "plain",
+      "only:download-csvs",
+      "only:set-requirements",
+      "only:add-credit-by-hand",
+    ],
+  },
   "progress.viewMemberProgress": {
     who: "the member themself, Set requirements, and Add credit by hand",
     input: (w) => ({ memberId: w.people.plain }),
