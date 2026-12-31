@@ -25,14 +25,14 @@ import { Button } from "./button";
 export type ButtonWeight = "main" | "equal";
 
 // Written out in full, since Tailwind finds classes by reading the source.
-// "@min-[480px]" is the row's own width from which buttons keep their natural
+// "@min-[460px]" is the row's own width from which buttons keep their natural
 // width; the same number is in every class below.
 const ROW =
-  "flex gap-2 @min-[480px]:flex-row @min-[480px]:justify-end has-[>:nth-child(3)]:flex-col-reverse has-[>:nth-child(3)]:[&>*]:w-full has-[>:nth-child(3)]:[&>*]:flex-none @min-[480px]:has-[>:nth-child(3)]:flex-row @min-[480px]:has-[>:nth-child(3)]:[&>*]:w-auto";
+  "flex gap-2 @min-[460px]:flex-row @min-[460px]:justify-end has-[>:nth-child(3)]:flex-col-reverse has-[>:nth-child(3)]:[&>*]:w-full has-[>:nth-child(3)]:[&>*]:flex-none @min-[460px]:has-[>:nth-child(3)]:flex-row @min-[460px]:has-[>:nth-child(3)]:[&>*]:w-auto";
 
 const WEIGHT = {
-  equal: "[&>*]:flex-1 @min-[480px]:[&>*]:flex-none",
-  main: "flex-row-reverse [&>:last-child]:flex-1 @min-[480px]:[&>:last-child]:flex-none",
+  equal: "[&>*]:flex-1 @min-[460px]:[&>*]:flex-none",
+  main: "flex-row-reverse [&>:last-child]:flex-1 @min-[460px]:[&>:last-child]:flex-none",
 };
 
 export function buttonRowClass(weight: ButtonWeight = "main") {
