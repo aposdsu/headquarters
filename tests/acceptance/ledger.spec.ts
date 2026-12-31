@@ -84,7 +84,12 @@ async function filterBy(
     .poll(() => new URL(page.url()).searchParams.get("from"))
     .toBe(from);
   await expect.poll(() => new URL(page.url()).searchParams.get("to")).toBe(to);
-  if (category) await choose(page, "Category", category);
+  if (category) {
+    await choose(page, "Category", category);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("category"))
+      .toBe(category);
+  }
   if (isPhone(page)) await page.keyboard.press("Escape");
 }
 
