@@ -433,7 +433,7 @@ test("Confirm updating members from a list asks once about everyone it lets chan
         )
       ).rows.map((r) => r.account_type_id);
     const file = csv([
-      ["HQ ID", "Status"],
+      ["App ID", "Status"],
       ...people.map((p) => [p.id, to.name]),
     ]);
     const update = async () => {

@@ -683,14 +683,14 @@ test("Confirm being offline, reconnecting, unable to reconnect and paused each s
   await open(page, { moment: "paused" });
   await expect(
     page.getByText(
-      /Messages are paused until [45]:00 PM\. HQ reached today.s limit\. Nothing you sent is lost\./,
+      /Messages are paused until [45]:00 PM\. The app reached today.s limit\. Nothing you sent is lost\./,
     ),
   ).toBeVisible();
   await shot(page, testInfo, "messages-list-paused");
   await open(page, { chat: "jl", moment: "paused" });
   await expect(
     page.getByText(
-      /Messages are paused until [45]:00 PM\. HQ reached today.s limit for messages\. What you typed is kept\./,
+      /Messages are paused until [45]:00 PM\. The app reached today.s limit for messages\. What you typed is kept\./,
     ),
   ).toBeVisible();
   await expect(log(page)).toContainText("Do we have enough drivers?");

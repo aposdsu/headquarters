@@ -111,7 +111,7 @@ test("Confirm blocking from a chat's page asks first with what it does, and can 
     /^Jordan isn.t told, and you can unblock at any time\.$/,
   ]);
   await expect(dialog(page)).toContainText(
-    "You still see each other in the rest of HQ, such as events and Members.",
+    "You still see each other in the rest of the app, such as events and Members.",
   );
   await shot(page, testInfo, "block-question");
 

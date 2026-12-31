@@ -93,7 +93,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   await page.goto(UPDATE);
   await expectStep(page, 1, "Choose a file");
   const [headings, ...rows] = await downloadFrom(page, "Download member list");
-  expect(headings![0]).toBe("HQ ID");
+  expect(headings![0]).toBe("App ID");
   const at = (name: string) => headings!.indexOf(name);
   const mine = rows.find((r) => r[at("Name")] === `Pat ${member.lastName}`)!;
   expect(mine, "the member is in the list").toBeTruthy();
@@ -102,7 +102,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   const changed = [...mine];
   changed[at("Phone")] = "+1 (619) 555-0142";
   const unknown = mine.map(() => "");
-  unknown[at("HQ ID")] = "00000000-0000-4000-8000-000000000000";
+  unknown[at("App ID")] = "00000000-0000-4000-8000-000000000000";
   await page
     .locator('input[type="file"]')
     .setInputFiles(csvFile(csv([headings!, changed, unknown])));
@@ -119,7 +119,7 @@ test("Confirm an officer downloads the member list, imports it changed, sees eve
   await expect(main(page)).toContainText("+1 (619) 555-0142");
   await shot(page, testInfo, "update members changes");
   await click(page.getByRole("tab", { name: /^Skipped/ }));
-  await expect(main(page).getByText("Unknown HQ ID")).toBeVisible();
+  await expect(main(page).getByText("Unknown App ID")).toBeVisible();
   expect(await phoneOf(member.id)).toBeNull();
 
   await next(page, "Update 1 member");
@@ -147,7 +147,7 @@ test("Confirm Back pressed on the changes while HQ is fetching the page again re
   await page.locator('input[type="file"]').setInputFiles(
     csvFile(
       csv([
-        ["HQ ID", "Phone"],
+        ["App ID", "Phone"],
         [member.id, "+1 (619) 555-0143"],
       ]),
       fileName,
@@ -190,7 +190,7 @@ test("Confirm Back after an update shows an empty first step, and a second file 
     });
     const name = `${which}-${tag()}.csv`;
     const text = csv([
-      ["HQ ID", "Email"],
+      ["App ID", "Email"],
       [member.id, `${which}-${tag()}@example.test`],
     ]);
     return { id: member.id, name, file: csvFile(text, name) };
@@ -250,7 +250,7 @@ test("Confirm Forward to the changes of an update after a refresh shows the firs
     page,
     csvFile(
       csv([
-        ["HQ ID", "Phone"],
+        ["App ID", "Phone"],
         [member.id, "+1 (619) 555-0144"],
       ]),
       fileName,
@@ -338,7 +338,7 @@ test("Confirm the Members tab downloads the members the search shows on tablet a
     return;
   }
   const [headings, ...rows] = await downloadFrom(page, "Download CSV");
-  expect(headings!.slice(0, 2)).toEqual(["HQ ID", "Name"]);
+  expect(headings!.slice(0, 2)).toEqual(["App ID", "Name"]);
   expect(rows.map((r) => r[1])).toEqual([`Pat ${last}`]);
   await expect(page.getByText(/^Downloaded members-.*\.csv\.$/)).toBeVisible();
   await shot(page, testInfo, "members downloaded");

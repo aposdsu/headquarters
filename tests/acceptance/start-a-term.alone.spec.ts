@@ -424,7 +424,7 @@ test.describe("Reviewing what carries over", () => {
     await expect(
       m.getByText(
         new RegExp(
-          `HQ carries these over from ${FROM} just before ${escape(term.name)} starts on \\w{3}, ${monthDay(term.startsOn)}\\. Nothing changes until then\\.`,
+          `The app carries these over from ${FROM} just before ${escape(term.name)} starts on \\w{3}, ${monthDay(term.startsOn)}\\. Nothing changes until then\\.`,
         ),
       ),
     ).toBeVisible();
@@ -717,7 +717,7 @@ test.describe("Reviewing what carries over", () => {
     await expect(
       m.getByText(
         new RegExp(
-          `HQ carries the rest over from ${FROM} just before ${escape(term.name)} starts on .*Nothing else changes until then\\.`,
+          `The app carries the rest over from ${FROM} just before ${escape(term.name)} starts on .*Nothing else changes until then\\.`,
         ),
       ),
     ).toBeVisible();
@@ -945,7 +945,7 @@ test.describe("Reviewing what carries over", () => {
     await expect(
       m.getByText(
         new RegExp(
-          `HQ started it on \\w{3}, ${monthDay(today)} at .*, with the choices Riley Nguyen saved on ${monthDay(today)}\\.`,
+          `The app started it on \\w{3}, ${monthDay(today)} at .*, with the choices Riley Nguyen saved on ${monthDay(today)}\\.`,
         ),
       ),
     ).toBeVisible();
@@ -1068,7 +1068,9 @@ test.describe("Reviewing what carries over", () => {
       m.getByText("Someone who should have left may still have a position."),
     ).toBeVisible();
     await expect(
-      m.getByText(new RegExp(`HQ started it on \\w{3}, ${monthDay(today)} at`)),
+      m.getByText(
+        new RegExp(`The app started it on \\w{3}, ${monthDay(today)} at`),
+      ),
     ).toBeVisible();
     await expect(m.getByText(/with the choices/)).toHaveCount(0);
 
@@ -1099,28 +1101,28 @@ test.describe("Reviewing what carries over", () => {
       because: "under-way",
       running: true,
       words: (t: string) =>
-        `Nothing carried over to ${t}, because it was already under way when HQ began doing this. Set up what's missing here.`,
+        `Nothing carried over to ${t}, because it was already under way when the app began doing this. Set up what's missing here.`,
     },
     {
       name: "one still ahead that was unticked",
       because: "chosen",
       running: false,
       words: (t: string) =>
-        `Nothing carries over to ${t}. That was chosen when HQ began doing this. Set up what's missing here, before it starts on `,
+        `Nothing carries over to ${t}. That was chosen when the app began doing this. Set up what's missing here, before it starts on `,
     },
     {
       name: "one that was unticked and has started",
       because: "chosen",
       running: true,
       words: (t: string) =>
-        `Nothing carried over to ${t}. That was chosen when HQ began doing this. Set up what's missing here.`,
+        `Nothing carried over to ${t}. That was chosen when the app began doing this. Set up what's missing here.`,
     },
     {
       name: "one that began while the switch was off",
       because: "began-while-off",
       running: true,
       words: (t: string) =>
-        `Nothing carried over to ${t}, because HQ wasn't starting terms by itself when it began. Set up what's missing here.`,
+        `Nothing carried over to ${t}, because the app wasn't starting terms by itself when it began. Set up what's missing here.`,
     },
   ] as const;
 

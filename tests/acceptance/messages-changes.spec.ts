@@ -457,7 +457,7 @@ test("Confirm deleting your message asks first, then says you deleted it, and it
     /It.s deleted for everyone in the chat, and they see .Message deleted. in its place\. Someone may already have read it\./,
   );
   await expect(question).toContainText(
-    "HQ keeps it out of sight for 14 days in case someone reports it, then erases it.",
+    "The app keeps it out of sight for 14 days in case someone reports it, then erases it.",
   );
   await shot(page, testInfo, "messages-delete-question");
   await click(button(question, "Cancel"));

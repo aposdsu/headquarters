@@ -40,7 +40,7 @@ import { SEEDED, shot } from "./shell-helpers";
 const ASK = "Ask the system admin to fix it. The System page tells them how.";
 const ACCOUNTS = ["sending", "calendar", "files"] as const;
 const command = (account: (typeof ACCOUNTS)[number]) =>
-  `On a computer with HQ's code, run pnpm google-account ${account}. It gives a new value for ${ACCOUNT_SETTING[account]}. Save it in HQ's settings on Vercel, then redeploy.`;
+  `On a computer with the app's code, run pnpm google-account ${account}. It gives a new value for ${ACCOUNT_SETTING[account]}. Save it in the app's settings on Vercel, then redeploy.`;
 
 const box = (page: Page) =>
   page.locator("section").filter({

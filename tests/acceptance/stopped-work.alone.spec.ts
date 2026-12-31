@@ -45,7 +45,7 @@ async function release() {
   await $client.query(
     `update outbox set last_error = null
      where done_at is null
-       and (last_error like 'Google doesn''t let HQ use its %'
+       and (last_error like 'Google doesn''t let the app use its %'
          or last_error like 'Gmail''s limit is reached;%')`,
   );
 }
@@ -172,7 +172,7 @@ async function askAgainWhileStopped(page: Page) {
 }
 
 const STOPPED_LINE =
-  "Google Workspace has Gmail turned off for this account. HQ has been refused since Mar 14 at 9:20 AM.";
+  "Google Workspace has Gmail turned off for this account. The app has been refused since Mar 14 at 9:20 AM.";
 const STOPPED_HELP =
   "Whoever manages the chapter's Google Workspace can turn it on.";
 const CANT_SEND = "The app can't send email right now.";
@@ -289,7 +289,7 @@ test("Confirm while Gmail takes no more email admins read when HQ tries again, w
   const sending = row(page, "sending");
   await expect(sending.getByText("Paused", { exact: true })).toBeVisible();
   await expect(sending).toContainText(
-    `Gmail isn't taking more email from HQ for now. That can last several hours. HQ tries again at ${at}, and sends the rest once one goes through.`,
+    `Gmail's sending limit is reached. That can last several hours. The app tries again at ${at}, and sends the rest once one goes through.`,
   );
   await expect(sending).toContainText("2 emails are waiting to go out.");
   await expect(sending).not.toContainText("Connected");
@@ -366,7 +366,7 @@ test("Confirm while Upstash refuses HQ's token an admin is warned that reminders
   const jobs = box(page, "Background jobs");
   await expect(jobs.getByText("Not working", { exact: true })).toBeVisible();
   await expect(jobs).toContainText(
-    "Upstash has refused HQ's token since Mar 14 at 9:20 AM.",
+    "Upstash has refused the app's token since Mar 14 at 9:20 AM.",
   );
   await expect(jobs).not.toContainText("only the system admin can fix it");
 
@@ -428,7 +428,10 @@ test("Confirm Try now works for the system admin, after which the calendar row i
   await page.goto("/system");
   await click(tryNow(calendar));
   await expect(
-    said(page, "Working again. HQ is making 2 waiting calendar changes now."),
+    said(
+      page,
+      "Working again. The app is making 2 waiting calendar changes now.",
+    ),
   ).toBeVisible();
   // A working account has no row: the Google accounts box shows only what's
   // wrong, and never labels an account "Connected".

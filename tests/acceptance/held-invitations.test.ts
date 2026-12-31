@@ -216,7 +216,7 @@ const correct = {
     (
       await updateMembers(t.db, by, {
         id: randomUUID(),
-        columns: ["HQ ID", "Email"],
+        columns: ["App ID", "Email"],
         rows: [[memberId, email]],
       })
     ).ok,

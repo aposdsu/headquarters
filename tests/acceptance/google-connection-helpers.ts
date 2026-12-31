@@ -25,11 +25,12 @@ export const FAKE = googleURL;
 
 /** When Google ended the access in the broken-state tests: Mar 14, 9:20 AM in the chapter's zone. */
 export const BROKEN_AT = new Date("2026-03-14T16:20:00Z");
-export const BROKEN_TEXT = "Google ended HQ's access on Mar 14 at 9:20 AM.";
+export const BROKEN_TEXT =
+  "Google ended the app's access on Mar 14 at 9:20 AM.";
 
 /** What the outbox writes to last_error for a row waiting on this account (server/google/client.ts). */
 export const waitingError = (account: Account | "files") =>
-  `HQ's ${account} Google account needs connecting.`;
+  `The app's ${account} Google account needs connecting.`;
 
 /**
  * The advisory-lock number the tests of HQ's Google accounts share. A test that

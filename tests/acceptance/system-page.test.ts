@@ -646,7 +646,8 @@ async function held(
     key: `k-${Math.random()}`,
     kind: "work",
     payload: {},
-    lastError: opts.error ?? `HQ's ${account} Google account needs connecting.`,
+    lastError:
+      opts.error ?? `The app's ${account} Google account needs connecting.`,
     createdAt: new Date(createdAt),
     doneAt: opts.done ? new Date(NOON) : null,
   });

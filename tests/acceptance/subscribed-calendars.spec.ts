@@ -134,7 +134,7 @@ test("Confirm a calendar HQ can't read says Can't read with when it last worked,
     );
     const main = page.getByRole("main");
     await expect(main).toContainText(
-      "HQ can't read this calendar anymore. Its owner may have stopped sharing it with HQ or made it private. Members still see the events HQ read on Sun, Mar 15.",
+      "The app can't read this calendar anymore. Its owner may have stopped sharing it with the app or made it private. Members still see the events the app read on Sun, Mar 15.",
     );
     await expect(main).toContainText("Last read Sun, Mar 15");
     await expect(main).toContainText(calendar.googleName);
@@ -170,10 +170,10 @@ test("Confirm removing a subscribed calendar asks first, then deletes HQ's recor
     await click(page.getByRole("button", { name: "Remove calendar…" }));
     const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
     await expect(
-      dialog.getByText(`Remove ${calendar.name} from HQ?`),
+      dialog.getByText(`Remove ${calendar.name} from the app?`),
     ).toBeVisible();
     await expect(dialog).toContainText(
-      "Its events leave everyone's calendar in HQ. Nothing changes in Google.",
+      "Its events leave everyone's calendar in the app. Nothing changes in Google.",
     );
     await shot(page, testInfo, "remove-confirmation");
     expect((await stored(calendar.id)).events).toHaveLength(1);
