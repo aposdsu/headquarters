@@ -146,7 +146,7 @@ describe("each refusal that only a person or time can change", () => {
       refuses(403, "domainPolicy"),
       "not-allowed",
       "refused",
-      /doesn't let HQ use this account/,
+      /doesn't let the app use this account/,
     ],
     [
       "calendar",
@@ -978,7 +978,7 @@ it("email stays paused past the time HQ asks again, until one goes through", asy
     );
   await expect(send()).rejects.toThrow();
   expect((await wordsFor("sending"))!.line).toMatch(
-    /HQ tries again at 9:45 AM, and sends the rest once one goes through\.$/,
+    /The app tries again at 9:45 AM, and sends the rest once one goes through\.$/,
   );
   // It clears by itself, so no admin is warned.
   expect(googleWarning(await status())).toBeNull();
@@ -987,7 +987,7 @@ it("email stays paused past the time HQ asks again, until one goes through", asy
   expect((await status()).sending.state).toBe("paused");
   expect(await sendingState(t.db, env)).toBe("paused");
   expect((await wordsFor("sending"))!.line).toMatch(
-    /HQ is trying again now\.$/,
+    /The app is trying again now\.$/,
   );
   api = works;
   await send();

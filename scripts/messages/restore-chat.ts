@@ -127,7 +127,7 @@ export function askedFor(env: Env, now = new Date()): Asked {
   } else if (url?.protocol === "https:") hq = url.origin;
   else if (address !== "none" && does !== "look")
     problems.push(
-      "For previews, the app's address is the preview's, starting with https://, or \"none\" if GitHub can't open it.",
+      "For previews, the app's address is the preview's address, starting with https://, or \"none\" if GitHub can't open it.",
     );
 
   const copy = copiesIn(parseConfig(readFileSync(root(CONFIG), "utf8")))[
