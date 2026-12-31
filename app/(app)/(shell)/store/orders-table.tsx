@@ -14,7 +14,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { fieldClass } from "@/components/ui/field";
+import { Counter } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TableScroll } from "@/components/ui/table-scroll";
 import { TextCell } from "@/components/ui/text-cell";
@@ -347,7 +348,10 @@ export function OrdersTable({
 
   return (
     <div>
-      <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
+      <section
+        aria-label="Orders"
+        className="overflow-hidden rounded-md border border-border-default bg-canvas"
+      >
         <div className="flex min-h-12 flex-wrap items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
           {picked.length > 0 ? (
             <>
@@ -384,23 +388,23 @@ export function OrdersTable({
             </>
           ) : (
             <>
-              <h2 className={TYPE.sectionTitle}>Orders</h2>
-              <label className="ml-auto flex items-center gap-2">
-                <span className={cn("text-fg-muted", TYPE.small)}>Show</span>
-                <select
-                  value={show}
-                  onChange={(e) => choose(e.target.value as Show)}
-                  className={cn(fieldClass(), "w-40")}
-                >
-                  {(["not-paid", "paid", "picked-up", "all"] as const).map(
-                    (s) => (
-                      <option key={s} value={s}>
-                        {SHOW_LABEL[s]} ({s === "all" ? all : counts[s]})
-                      </option>
-                    ),
-                  )}
-                </select>
-              </label>
+              <Select
+                aria-label="Show"
+                value={show}
+                onChange={(next) => choose(next as Show)}
+                options={(["not-paid", "paid", "picked-up", "all"] as const).map(
+                  (s) => ({
+                    value: s,
+                    label: `${SHOW_LABEL[s]} (${s === "all" ? all : counts[s]})`,
+                    closed: SHOW_LABEL[s],
+                  }),
+                )}
+                className="w-40"
+              />
+              {/* The Orders tab already counts the ones not paid. */}
+              {show !== "not-paid" && (
+                <Counter>{show === "all" ? all : counts[show]}</Counter>
+              )}
             </>
           )}
         </div>

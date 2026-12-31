@@ -120,11 +120,6 @@ export default async function ReportsPage({ searchParams }: Props) {
             title={term.name}
             rows={[
               { name: "Members", figure: count(members.owing) },
-              {
-                name: "Behind on something",
-                figure: count(members.behind),
-                danger: members.behind > 0,
-              },
               { name: "On pace", figure: count(members.onPace) },
               { name: "Met everything", figure: count(members.met) },
               ...(members.notStarted > 0

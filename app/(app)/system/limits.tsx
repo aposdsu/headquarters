@@ -190,9 +190,8 @@ function database(reading: SystemPage["database"], timeZone: string): Limit[] {
       limit: hours.limit,
       runsOutEarly: hoursRunOut !== null,
       limitReached: hoursReached,
-      note: hoursRunOut
-        ? `Runs out ${day(hoursRunOut)} at this pace`
-        : resets(hoursReached),
+      // The notice at the top of the page says when they run out.
+      note: hoursRunOut ? "" : resets(hoursReached),
       extra:
         hoursRunOut && hours.paidCost !== null
           ? `The paid plan would cost about $${hours.paidCost.toFixed(2)} for the rest of ${formatChapterTime(hoursRunOut, timeZone, "MMMM")}.`

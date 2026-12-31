@@ -721,7 +721,8 @@ function Attendance({
         </h2>
         <Counter>{rows.length}</Counter>
         {editable && undecided > 0 && (
-          <span className={cn("text-fg-muted", TYPE.small)}>
+          // On desktop the line under Close event says it.
+          <span className={cn("text-fg-muted lg:hidden", TYPE.small)}>
             {undecided} to decide
           </span>
         )}

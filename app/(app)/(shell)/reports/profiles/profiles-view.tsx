@@ -38,7 +38,7 @@ export function ProfilesView({
       ? missing
       : missing.filter((m) => m.fields.some((f) => f.id === field));
   const options = [
-    { value: "any", label: `Any field (${count(missing.length)})` },
+    { value: "any", label: "Any field" },
     ...[...fields]
       .sort(([, a], [, b]) => b.members - a.members)
       .map(([id, f]) => ({

@@ -67,18 +67,26 @@ function Labels({
 function Box({
   title,
   count,
+  untitled = false,
   children,
 }: {
   title: string;
   count: number;
+  /** No header: something above already says what it holds and how many. */
+  untitled?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-md border border-border-default bg-canvas">
-      <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
-        <h2 className={TYPE.sectionTitle}>{title}</h2>
-        <Counter>{count}</Counter>
-      </div>
+    <section
+      aria-label={untitled ? title : undefined}
+      className="overflow-hidden rounded-md border border-border-default bg-canvas"
+    >
+      {!untitled && (
+        <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
+          <h2 className={TYPE.sectionTitle}>{title}</h2>
+          <Counter>{count}</Counter>
+        </div>
+      )}
       {children}
     </section>
   );
@@ -113,10 +121,16 @@ function LinkRow({
 const cell = "px-4 py-2";
 const number = "px-4 py-2 text-right tabular-nums";
 
-function WaitingToClose({ rows }: { rows: ToClose[] }) {
+function WaitingToClose({
+  rows,
+  untitled,
+}: {
+  rows: ToClose[];
+  untitled: boolean;
+}) {
   if (rows.length === 0) {
     return (
-      <Box title="Waiting to be closed" count={0}>
+      <Box title="Waiting to be closed" count={0} untitled={untitled}>
         <p className="flex min-h-11 items-center px-4 py-3 text-fg-muted">
           No events waiting to be closed.
         </p>
@@ -124,7 +138,11 @@ function WaitingToClose({ rows }: { rows: ToClose[] }) {
     );
   }
   return (
-    <Box title="Waiting to be closed" count={rows.length}>
+    <Box
+      title="Waiting to be closed"
+      count={rows.length}
+      untitled={untitled}
+    >
       {/* Phones and tablets: link rows. */}
       <ul className="divide-y divide-border-muted lg:hidden">
         {rows.map((e) => (
@@ -257,7 +275,10 @@ export function ClosingQueue({
             className="mb-4 border-b border-border-default"
           />
         )}
-        <WaitingToClose rows={tabs && tab === "mine" ? mine : toClose} />
+        <WaitingToClose
+          rows={tabs && tab === "mine" ? mine : toClose}
+          untitled={tabs}
+        />
       </div>
     </div>
   );

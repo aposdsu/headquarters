@@ -14,7 +14,6 @@ import {
 import Link from "next/link";
 import {
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -37,6 +36,7 @@ import type { Roster, RosterMember } from "@/server/members/roster";
 import {
   DirectoryChips,
   DirectoryFilterButton,
+  directoryFilterCount,
   filterDirectory,
   type DirectoryChoices,
   type DirectoryFilter,
@@ -154,6 +154,8 @@ export function MembersDirectory({
     choices?.familyOf ?? {},
   );
   const words = query.trim();
+  // The open tab says how many it holds, until a search or filter cuts it down.
+  const narrowed = words !== "" || directoryFilterCount(filter) > 0;
   const { here: found, others } = searchDirectory(
     filterDirectory(roster.members, filter, choices?.familyOf ?? {}),
     inTab,
@@ -334,13 +336,14 @@ export function MembersDirectory({
                     "cards" ? (
                     <Cards
                       members={members}
-                      total={found.length}
+                      total={narrowed ? found.length : null}
                       picked={pickedMember?.id ?? null}
                       onOpen={open}
                       empty={empty}
                     />
                   ) : wide ? (
                     <Table
+                      total={narrowed ? found.length : null}
                       members={members}
                       picked={pickedMember?.id ?? null}
                       onOpen={open}
@@ -348,7 +351,11 @@ export function MembersDirectory({
                       empty={empty}
                     />
                   ) : (
-                    <Rows members={members} empty={empty} />
+                    <Rows
+                      total={narrowed ? found.length : null}
+                      members={members}
+                      empty={empty}
+                    />
                   )}
 
                   {wide && pageable && (
@@ -500,18 +507,49 @@ function Empty({ children }: { children: React.ReactNode }) {
 }
 
 /** Phones and tablets: one box of rows, each opening the profile. */
+/** How many a search or filter found, or null while neither is on. */
+type Found = number | null;
+
+const foundWords = (total: number) =>
+  total === 1 ? "1 member" : `${total} members`;
+
+/** The list's box. It has a header only to say how many were found. */
+function ListBox({
+  total,
+  children,
+}: {
+  total: Found;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      aria-label="Members"
+      className="rounded-md border border-border-default bg-canvas"
+    >
+      {total !== null && (
+        <div className="rounded-t-md border-b border-border-default bg-canvas-subtle px-4 py-3">
+          <h2 className={TYPE.sectionTitle}>{foundWords(total)}</h2>
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
 export function Rows({
+  total,
   members,
   empty,
 }: {
+  total: Found;
   members: RosterMember[];
   empty: React.ReactNode;
 }) {
   if (members.length === 0) return <Empty>{empty}</Empty>;
   return (
-    <div className="rounded-md border border-border-default bg-canvas">
+    <ListBox total={total}>
       <RowList members={members} />
-    </div>
+    </ListBox>
   );
 }
 
@@ -600,12 +638,14 @@ function CopyValue({ value, label }: { value: string | null; label: string }) {
 
 /** Desktop: a table in a box; a row picks the member. */
 function Table({
+  total,
   members,
   picked,
   onOpen,
   onPick,
   empty,
 }: {
+  total: Found;
   members: RosterMember[];
   picked: string | null;
   onOpen: (m: RosterMember, e: MouseEvent) => void;
@@ -613,7 +653,7 @@ function Table({
   empty: React.ReactNode;
 }) {
   return (
-    <div className="rounded-md border border-border-default bg-canvas">
+    <ListBox total={members.length > 0 ? total : null}>
       <TableRows
         members={members}
         picked={picked}
@@ -621,7 +661,7 @@ function Table({
         onPick={onPick}
         empty={empty}
       />
-    </div>
+    </ListBox>
   );
 }
 
@@ -748,19 +788,17 @@ export function Cards({
   empty,
 }: {
   members: RosterMember[];
-  total: number;
+  total: Found;
   picked: string | null;
   onOpen: (m: RosterMember, e: MouseEvent) => void;
   empty: React.ReactNode;
 }) {
-  // Both layouts can be on the page at once, each with its own heading.
-  const countId = useId();
   if (members.length === 0) return <Empty>{empty}</Empty>;
   return (
-    <section aria-labelledby={countId}>
-      <h2 id={countId} className={cn("mb-3", TYPE.sectionTitle)}>
-        {total === 1 ? "1 member" : `${total} members`}
-      </h2>
+    <section aria-label="Members">
+      {total !== null && (
+        <h2 className={cn("mb-3", TYPE.sectionTitle)}>{foundWords(total)}</h2>
+      )}
       <CardGrid members={members} picked={picked} onOpen={onOpen} />
     </section>
   );
