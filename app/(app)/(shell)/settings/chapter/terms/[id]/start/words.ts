@@ -27,7 +27,7 @@ export function leftAloneLine(
   }
   const why =
     because === "began-while-off"
-      ? "The app wasn't starting terms by itself when it began"
+      ? "the app wasn't starting terms by itself when it began"
       : "it was already under way when the app began doing this";
   return `Nothing carried over to ${term.name}, because ${why}. ${setUp}.`;
 }

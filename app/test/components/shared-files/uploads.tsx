@@ -54,7 +54,12 @@ export function UploadExamples() {
             { state: "not-connected", ended: false },
           ] as const
         ).map((setup) => (
-          <SharedFileUploads key={setup.state} setup={setup} picker={PICKER} />
+          <SharedFileUploads
+            key={setup.state}
+            appName="APO App"
+            setup={setup}
+            picker={PICKER}
+          />
         ))}
       </div>
     </>

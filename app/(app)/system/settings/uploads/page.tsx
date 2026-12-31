@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { getDb } from "@/server/db";
+import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { isOnForAnyone } from "@/server/features/check";
 import { pickerSetup } from "@/server/google/picker";
 import { uploadSetup } from "@/server/shared-files/uploads";
@@ -23,6 +24,7 @@ export default async function UploadsSettingsPage() {
       sharedFiles={
         sharedFilesOn && (
           <SharedFileUploads
+            appName={appName(await getChapterSettings(db))}
             setup={await uploadSetup(db)}
             picker={pickerSetup()}
           />

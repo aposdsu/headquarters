@@ -3,7 +3,6 @@
 import { Folder } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { useShell } from "@/app/(app)/_shell/nav";
 import { Button } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { pickFolder, type PickerSetup } from "@/lib/google-picker";
@@ -15,13 +14,14 @@ import { section } from "./uploads-form";
 
 /** Where uploaded shared files go: the folder is picked signed in as HQ's files account. */
 export function SharedFileUploads({
+  appName,
   setup,
   picker,
 }: {
+  appName: string;
   setup: UploadSetup;
   picker: PickerSetup | null;
 }) {
-  const { appName } = useShell();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const connected = setup.state === "ready" || setup.state === "no-folder";

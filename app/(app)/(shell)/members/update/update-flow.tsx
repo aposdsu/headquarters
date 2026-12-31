@@ -45,6 +45,9 @@ const MAX_ROWS = 3000;
 
 const TITLE = ["Choose a file", "Check changes", "Done"] as const;
 
+// The second is what lists downloaded earlier call the column.
+const ID_HEADINGS = ["app id", "hq id"];
+
 const NO_ID =
   "This file has no App ID column. Download the member list and change that file.";
 
@@ -163,7 +166,7 @@ export function UpdateFlow({
       detail: `CSV · ${count(read.sheet.records.length, "person", "people")}`,
     });
     const columns = read.sheet.columns.map((c) => c.name);
-    if (!columns.some((c) => c.trim().toLowerCase() === "hq id")) {
+    if (!columns.some((c) => ID_HEADINGS.includes(c.trim().toLowerCase()))) {
       setFileError(NO_ID);
       return;
     }
