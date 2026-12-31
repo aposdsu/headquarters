@@ -1124,7 +1124,12 @@ describe("Update members and held invitations", () => {
     async () => {
       const w = await world();
       const mail = await mailbox(w);
-      const nia = await w.member({ first: "Nia", last: "Park", email: null });
+      const nia = await w.member({
+        first: "Nia",
+        last: "Park",
+        email: null,
+        invited: true,
+      });
       const ivy = await w.member({
         first: "Ivy",
         last: "Stone",
