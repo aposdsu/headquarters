@@ -20,7 +20,7 @@ import { NeedsJavaScript } from "./parts";
 import { NewRoleButton } from "./tabs";
 
 // Permissions: the built-in admin role, then every role, and a way to find
-// where one member's permissions come from. Giving roles is on Roles given.
+// where one member's permissions come from. Assigning roles is on Role assignments.
 export const instant = false;
 
 export default async function PermissionsPage({
@@ -28,7 +28,7 @@ export default async function PermissionsPage({
 }: PageProps<"/permissions">) {
   await requireFeature("roles-and-grants");
   const params = await searchParams;
-  // The Grants and Admins tabs moved to Roles given.
+  // The Grants and Admins tabs moved to Role assignments.
   if (params.tab === "grants" || params.tab === "admins") {
     redirect(
       params.tab === "admins"

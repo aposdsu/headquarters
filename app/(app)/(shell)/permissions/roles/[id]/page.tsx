@@ -41,7 +41,7 @@ export default async function RolePage({
           <StatusLabel>Built in</StatusLabel>
           <p>
             Admins have every permission. The role is given from a member&apos;s
-            page or Roles given, and has no term.
+            page or Role assignments, and has no term.
           </p>
           {can(access, "assign-roles") && (
             <Link
@@ -49,7 +49,7 @@ export default async function RolePage({
               prefetch={false}
               className="text-link"
             >
-              Go to Roles given
+              Go to Role assignments
             </Link>
           )}
         </div>
@@ -69,7 +69,7 @@ export default async function RolePage({
     <Page title={role.name} width="form">
       <RoleForm role={formRole} hidden={[...hidden]} />
       <div className="mt-8 flex flex-col items-start gap-6 pb-24 lg:pb-0 [&>section]:w-full">
-        <Box title="Granted to" count={grants.length}>
+        <Box title="Assigned to" count={grants.length}>
           {grants.map((g) => (
             <li
               key={g.id}
@@ -95,7 +95,7 @@ export default async function RolePage({
                     onClick={open}
                     className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-link focus-inside hover:bg-control-hover"
                   >
-                    <span className="flex-1">Give this role</span>
+                    <span className="flex-1">Assign this role</span>
                     <ChevronRight aria-hidden className="size-4" />
                   </button>
                 )}

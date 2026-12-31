@@ -223,7 +223,7 @@ export function Permissions({
                     className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-link focus-inside hover:bg-control-hover"
                   >
                     <Plus aria-hidden className="size-4" />
-                    <span className="flex-1">Give a role</span>
+                    <span className="flex-1">Assign a role</span>
                   </button>
                 )}
               </GiveRole>

@@ -2,4 +2,4 @@
 
 import { pageFailed } from "@/app/(app)/_shell/failed";
 
-export default pageFailed("Roles given");
+export default pageFailed("Role assignments");

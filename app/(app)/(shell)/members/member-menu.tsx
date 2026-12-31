@@ -91,7 +91,7 @@ export function MemberMenu({
   bouncedOn?: string;
   remove?: RemoveOffer;
   deleteAccount?: DeleteOffer;
-  /** For whoever can assign roles, on someone else's profile: Give a role and the admin role. */
+  /** For whoever can assign roles, on someone else's profile: Assign a role and the admin role. */
   roles?: { admin: boolean; lastAdmin: boolean };
 }) {
   const blocked = forceReset?.blocked;
@@ -154,7 +154,7 @@ export function MemberMenu({
             <>
               <DropdownMenuItem onSelect={() => setGiving(true)}>
                 <BadgeCheck aria-hidden />
-                Give a role…
+                Assign a role…
               </DropdownMenuItem>
               {!roles.admin && (
                 <DropdownMenuItem onSelect={() => setAdminAsk("make")}>

@@ -13,7 +13,7 @@ export default [
   {
     group: "Officer",
     order: 120,
-    label: "Roles given",
+    label: "Role assignments",
     href: "/roles",
     icon: "badge-check",
     anyOf: ["assign-roles"],

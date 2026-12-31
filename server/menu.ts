@@ -105,7 +105,7 @@ export const NO_MENU_SETTINGS: MenuSettings = {
 
 /**
  * Pages that can move but never hide: Home (always first, never moves),
- * and Membership, Groups and positions and Roles given, which are how people get their
+ * and Membership, Groups and positions and Role assignments, which are how people get their
  * permissions.
  */
 export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([

@@ -17,9 +17,9 @@ export function RolesTabs({
   const router = useRouter();
   return (
     <UnderlineTabs
-      label="Roles given"
+      label="Role assignments"
       tabs={[
-        { value: "grants", label: "Grants", count: counts.grants },
+        { value: "grants", label: "Assignments", count: counts.grants },
         { value: "admins", label: "Admins", count: counts.admins },
       ]}
       value={tab}
@@ -31,7 +31,7 @@ export function RolesTabs({
   );
 }
 
-/** "Give a role" in the Grants tab's header, green on tablet and desktop, full width on phones. */
+/** "Assign a role" in the Assignments tab's header, green on tablet and desktop, full width on phones. */
 export function GiveRoleButton({
   variant,
   className,
@@ -43,7 +43,7 @@ export function GiveRoleButton({
     <GiveRole>
       {(open) => (
         <Button variant={variant} onClick={open} className={className}>
-          Give a role
+          Assign a role
         </Button>
       )}
     </GiveRole>

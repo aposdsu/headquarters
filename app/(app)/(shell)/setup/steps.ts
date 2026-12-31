@@ -203,7 +203,7 @@ export function readyRows(
       ...whatsMissing(gap).map(({ text }) => ({
         href: `/roles?term=${id}`,
         title: text,
-        detail: "Give them roles in Permissions, under Grants",
+        detail: "Assign roles to them in Role assignments",
       })),
     );
   }

@@ -78,7 +78,7 @@ export function GrantsTable({
                   >
                     <tr>
                       <th className="px-4 py-2 font-semibold">Role</th>
-                      <th className="px-4 py-2 font-semibold">Given to</th>
+                      <th className="px-4 py-2 font-semibold">Assigned to</th>
                       <th className="w-12 px-2 py-2">
                         <span className="sr-only">Remove</span>
                       </th>
@@ -165,7 +165,7 @@ export function GrantsTable({
                     setRemoving(opened);
                   }}
                 >
-                  Remove grant…
+                  Remove assignment…
                 </Button>
               )
             }
@@ -185,7 +185,7 @@ export function GrantsTable({
   );
 }
 
-/** "Remove this grant?", with how many people lose its permissions. */
+/** "Remove this assignment?", with how many people lose its permissions. */
 export function RemoveGrant({
   grant,
   onClose,
@@ -236,7 +236,7 @@ export function RemoveGrant({
     >
       {grant && (
         <DialogContent
-          title="Remove this grant?"
+          title="Remove this assignment?"
           description={whoLoses(covers)}
           footer={
             <>
@@ -248,7 +248,7 @@ export function RemoveGrant({
                 busy={saving}
                 onClick={() => void remove(grant)}
               >
-                {saving ? "Removing…" : "Remove grant"}
+                {saving ? "Removing…" : "Remove assignment"}
               </Button>
             </>
           }

@@ -11,7 +11,7 @@ import { grants } from "@/server/db/schema";
 import { audiences, holderKey, listRoles } from "@/server/roles";
 import { listTerms, termForToday } from "@/server/terms";
 
-// What the Give a role dialog needs, read when it opens: it's on many pages,
+// What the Assign a role dialog needs, read when it opens: it's on many pages,
 // and most visits never open it.
 
 const LABEL = new Map<string, string>(

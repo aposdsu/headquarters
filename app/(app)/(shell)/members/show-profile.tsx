@@ -118,7 +118,7 @@ export async function showProfile(memberId: string | null) {
       lastAdmin: who.size === 1 && who.has(profile.id),
     };
   }
-  // Roles given directly, for someone who can assign them, on someone else's profile.
+  // Roles assigned directly, for someone who can assign them, on someone else's profile.
   let rolesBox: ReactNode;
   let roleMenu: { admin: boolean; lastAdmin: boolean } | undefined;
   if (

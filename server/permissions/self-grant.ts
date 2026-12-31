@@ -9,10 +9,10 @@ const ANOTHER = "\nAnother person who can assign roles has to do it.";
 
 /** Why a role can't be given to oneself, in the words the screen shows. */
 export const selfGrantRefusal = {
-  role: `You can't give a role to yourself.${ANOTHER}`,
+  role: `You can't assign a role to yourself.${ANOTHER}`,
   admin: `You can't make yourself an admin.${ANOTHER}`,
   through: (holder: string) =>
-    `You can't give a role to ${holder}, because it covers you.${ANOTHER}`,
+    `You can't assign a role to ${holder}, because it covers you.${ANOTHER}`,
 };
 
 type Holder = { kind: HolderKind; id: string };

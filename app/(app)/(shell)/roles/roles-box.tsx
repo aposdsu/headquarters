@@ -13,7 +13,7 @@ import { GiveRole, type Recipient } from "./give-role";
 import { RemoveGrant } from "./grants-table";
 
 /**
- * The roles given to one group or member this term, with "Give a role" and an
+ * The roles given to one group or member this term, with "Assign a role" and an
  * x for each, for whoever can assign roles. Only that person is shown it.
  */
 export function RolesBox({
@@ -28,7 +28,7 @@ export function RolesBox({
   /** A member who's an admin: the admin role comes first, with its own x. */
   admin?: boolean;
   removeAdmin?: () => void;
-  /** More link rows, after "Give a role". */
+  /** More link rows, after "Assign a role". */
   more?: ReactNode;
 }) {
   const desktop = useMedia(DESKTOP, false);
@@ -119,7 +119,7 @@ export function RolesBox({
                   className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-link focus-inside hover:bg-control-hover"
                 >
                   <Plus aria-hidden className="size-4" />
-                  <span className="flex-1">Give a role</span>
+                  <span className="flex-1">Assign a role</span>
                 </button>
               )}
             </GiveRole>
@@ -145,7 +145,7 @@ type SheetGrant = Pick<HeldRole, "id" | "roleName" | "allows"> & {
   termName?: string;
 };
 
-/** A grant's sheet, on phones and tablets, with "Remove grant…". */
+/** A grant's sheet, on phones and tablets, with "Remove assignment…". */
 export function GrantSheet({
   grant,
   recipient,
@@ -167,7 +167,7 @@ export function GrantSheet({
           }
           footer={
             <Button variant="danger-outline" onClick={() => onRemove(grant)}>
-              Remove grant…
+              Remove assignment…
             </Button>
           }
         >

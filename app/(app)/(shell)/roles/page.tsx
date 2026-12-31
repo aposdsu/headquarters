@@ -24,7 +24,7 @@ import { NoPermission } from "../settings/frame";
 import { GrantsTable } from "./grants-table";
 import { GiveRoleButton, RolesTabs } from "./tabs";
 
-// Roles given: every grant for a term, and the admins. Giving a role needs
+// Role assignments: every assignment for a term, and the admins. Assigning a role needs
 // Assign roles; the page is for whoever has it.
 export const instant = false;
 
@@ -42,7 +42,7 @@ export default async function RolesGivenPage({
   const access = await getRequestAccess();
   if (!access || !can(access, "assign-roles")) {
     return (
-      <Page title="Roles given" width="list">
+      <Page title="Role assignments" width="list">
         <NoPermission />
       </Page>
     );
@@ -104,7 +104,7 @@ export default async function RolesGivenPage({
 
   return (
     <Page
-      title="Roles given"
+      title="Role assignments"
       width="full"
       actions={primary("primary", "max-md:hidden")}
     >

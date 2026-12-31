@@ -19,7 +19,7 @@ import {
   type GiveRoleOptions,
 } from "./actions";
 
-// Give a role: one dialog (a sheet on phones) wherever it's offered, with the
+// Assign a role: one dialog (a sheet on phones) wherever it's offered, with the
 // recipient chosen already where the page knows it.
 
 type Kind = GiveRoleChoice["kind"];
@@ -142,7 +142,7 @@ export function GiveRoleDialog({
       if (result.ok) {
         const termName = options.terms.find((t) => t.id === termId)?.name;
         toast.success(
-          `Gave ${chosenRole?.name} to ${choice.called ?? choice.name} for ${termName}.`,
+          `Assigned ${chosenRole?.name} to ${choice.called ?? choice.name} for ${termName}.`,
         );
         setOpen(false);
       } else if (result.error === "invalid-input") {
@@ -154,19 +154,19 @@ export function GiveRoleDialog({
           "Only someone who can assign roles can do this.\nAsk an admin to do it.",
         );
       } else {
-        setRefused("Couldn't give the role. Try again.");
+        setRefused("Couldn't assign the role. Try again.");
       }
     } catch (error) {
-      setRefused(failedText(error, "Couldn't give the role."));
+      setRefused(failedText(error, "Couldn't assign the role."));
     }
     setBusy(false);
   }
 
   const title = recipient
-    ? `Give a role to ${recipient.name}`
+    ? `Assign a role to ${recipient.name}`
     : roleId
-      ? "Give this role"
-      : "Give a role";
+      ? "Assign this role"
+      : "Assign a role";
 
   return (
     <>
@@ -186,7 +186,7 @@ export function GiveRoleDialog({
                 disabled={!options}
                 onClick={() => void save()}
               >
-                {busy ? "Giving…" : "Give role"}
+                {busy ? "Assigning…" : "Assign"}
               </Button>
             </>
           }
