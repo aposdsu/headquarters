@@ -122,11 +122,11 @@ export function SignInForm() {
   return (
     <>
       <KeptFormsExpiry signedOut />
-      {/* From 1024px up, room for a one-line message is always kept, so the
+      {/* From 768px up, room for a one-line message is always kept, so the
           fields stay put when one shows. */}
-      <div className="lg:mt-4 lg:min-h-[calc(1.625rem+1lh)]">
+      <div className="md:mt-4 md:min-h-[calc(1.625rem+1lh)]">
         {(failed ?? googleRefused) ? (
-          <Flash variant="danger" className="mt-4 lg:mt-0">
+          <Flash variant="danger" className="mt-4 md:mt-0">
             {failed ?? (
               <>
                 <p>Couldn&apos;t sign in with Google.</p>
@@ -139,7 +139,7 @@ export function SignInForm() {
           </Flash>
         ) : (
           query?.get("password") === "set" && (
-            <Flash variant="success" className="mt-4 lg:mt-0">
+            <Flash variant="success" className="mt-4 md:mt-0">
               Your password is set. Sign in with it now.
             </Flash>
           )

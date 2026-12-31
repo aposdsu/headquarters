@@ -18,7 +18,8 @@ export default function SignInPage() {
       twoColumns
       heading={
         <>
-          Sign in to <SavedAppName />
+          Sign in to <br className="hidden lg:block" />
+          <SavedAppName />
         </>
       }
     >
