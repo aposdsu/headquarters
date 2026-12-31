@@ -2,6 +2,7 @@
 
 import { refresh } from "next/cache";
 import {
+  cancelInvitation,
   changeInvitationEmail,
   inviteMember,
   resendInvitation,
@@ -50,6 +51,10 @@ export async function invite(input: unknown) {
 
 export async function resend(input: unknown) {
   return run(resendInvitation, input);
+}
+
+export async function cancel(input: unknown) {
+  return run(cancelInvitation, input);
 }
 
 export async function changeEmail(input: unknown) {
