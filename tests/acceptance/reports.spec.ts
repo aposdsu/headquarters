@@ -54,7 +54,9 @@ import {
   enlarge,
   expectStackedBoxes,
   expectWholeWords,
+  splitWords,
 } from "./large-text-helpers";
+import { expectFigureBeside } from "./layout-helpers";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 needsDatabase();
@@ -1300,5 +1302,65 @@ test("Confirm with the page's text at 200% Overview's Profiles box beside the li
     await enlarge(page, "page");
     await shot(page, testInfo, `large-text-profiles-box-${width}`);
     await expectWholeWords(page, [[`Profiles at ${width}px`, profiles]]);
+  }
+});
+
+test("Confirm Overview's Profiles box beside the list keeps the count of members missing fields beside its name", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.skip(isPhone(page), "The box is beside the list only on a desktop");
+  const officer = await officerWith("view-reports", "edit-member-details");
+  await signIn(context, officer.email);
+  await page.goto("/reports");
+  const profiles = main(page).getByRole("region", { name: /^Profiles/ });
+  await expect(profiles).toContainText("not counting alumni");
+
+  await shot(page, testInfo, "profiles-box-missing-fields");
+  await expectFigureBeside(profiles, "Missing fields");
+  expect(await splitWords(profiles), "words split between lines").toEqual([]);
+});
+
+test("Confirm on a tablet a totals box on its own takes the whole width, on Overview and on a requirement's page", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.skip(isPhone(page), "Sets its own width");
+  test.slow();
+  const officer = await officerWith("view-reports", "set-requirements");
+  const t = tag();
+  const type = await makeAccountType(`Lone box type ${t}`);
+  await makeMember({ lastName: `Lonebox${t}`, typeId: type.id });
+  const required = await makeRequirement(`Lone ${t}`, "hours", [
+    [type.id, 600],
+  ]);
+  await signIn(context, officer.email);
+  await page.setViewportSize({ width: 768, height: 1024 });
+
+  for (const [where, address] of [
+    ["Overview", "/reports"],
+    ["a requirement's page", `/requirements/${required.id}`],
+  ] as const) {
+    await page.goto(address);
+    const column = main(page).getByRole("complementary", {
+      name: "Totals",
+      exact: true,
+    });
+    const box = column.getByRole("region", {
+      name: seedTerms.fall2026.name,
+      exact: true,
+    });
+    // The box's rows, so a loading shape isn't measured.
+    await expect(box.getByRole("term").first()).toBeVisible();
+    await shot(page, testInfo, `lone-totals-box ${where}`);
+    const whole = (await column.boundingBox())!.width;
+    expect
+      .soft(
+        whole - (await box.boundingBox())!.width,
+        `${where}: the box is short of the whole width by`,
+      )
+      .toBeLessThanOrEqual(1);
   }
 });
