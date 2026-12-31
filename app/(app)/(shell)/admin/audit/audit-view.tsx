@@ -857,13 +857,7 @@ function ShowMore({
       <p className={cn("text-fg-muted tabular-nums", TYPE.small)}>
         {shown} of {total}
       </p>
-      {shown < MOST_ON_A_PHONE && (
-        <Button onClick={onMore}>
-          {total - shown > STEP
-            ? `Show ${STEP} more`
-            : `Show the last ${total - shown}`}
-        </Button>
-      )}
+      {shown < MOST_ON_A_PHONE && <Button onClick={onMore}>Show more</Button>}
     </div>
   );
 }

@@ -119,7 +119,7 @@ export function GrantsTab({
             {!termName
               ? "No grants."
               : carries
-                ? `No grants in ${termName} yet. What's ticked in What carries over starts with it.`
+                ? `No grants in ${termName} yet. What's ticked in Carry-over starts with it.`
                 : `No grants in ${termName}.`}
           </p>
         ) : (

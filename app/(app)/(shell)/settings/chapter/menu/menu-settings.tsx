@@ -82,7 +82,7 @@ export function MenuSettingsView({
   return (
     <div className="flex flex-col gap-4 lg:gap-6">
       <p className={cn("text-fg-muted", small)}>
-        {`Pages move and hide within their group. Home is always first; on phones it and the next ${others} of its group are the tabs at the bottom, and every page is in the menu.`}
+        {`Reorder or hide pages within a group. On phones, Home and the next ${others} are the bottom tabs.`}
       </p>
       {groups.map((group) => (
         <PageBox key={group.heading} group={group} onMoved={setFocus} />
@@ -304,7 +304,7 @@ function LinksBox({
       >
         {links.length === 0 && (
           <li className={cn(row, "text-fg-muted")}>
-            No links yet. Links show in every member&apos;s menu, under Links.
+            No links. Links show in every member&apos;s menu.
           </li>
         )}
         {links.map((link, i) => (

@@ -123,7 +123,7 @@ export default async function CalendarPage({
       </span>
     </Flash>
   );
-  /** Who can see it, for a page that shows it as a fact. */
+  /** Its visibility, for a page that shows it as a fact. */
   const whoSees = (words: string) =>
     opening === "soon" ? (
       <>
@@ -161,7 +161,7 @@ export default async function CalendarPage({
         ),
       },
       { label: "Color", value: colorValue },
-      { label: "Who can see it", value: whoSees("Everyone in the chapter") },
+      { label: "Visibility", value: whoSees("Everyone in the chapter") },
     ];
     return (
       <div>
@@ -187,7 +187,7 @@ export default async function CalendarPage({
           facts={[
             { label: "Name", value: calendar.name },
             { label: "Color", value: colorValue },
-            { label: "Who can see it", value: whoSees(named) },
+            { label: "Visibility", value: whoSees(named) },
           ]}
         />
         <p className={cn("mt-2 text-fg-muted", TYPE.small)}>

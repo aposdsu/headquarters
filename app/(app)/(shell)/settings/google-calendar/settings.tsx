@@ -196,7 +196,7 @@ function Connected({
             </form>
           }
         >
-          Google Calendar stopped working. Reconnect it to see your own events.
+          Reconnect Google Calendar to see your own events.
         </Flash>
       )}
 

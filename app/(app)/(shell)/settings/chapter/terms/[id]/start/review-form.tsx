@@ -186,7 +186,7 @@ function OpenReviewForm({
     <form onSubmit={submit} noValidate>
       {leaving.question}
       <h3 className="text-base leading-6 font-semibold">
-        {`What carries over to ${term.name}`}
+        {`Carry-over to ${term.name}`}
       </h3>
       {!over && <p className={cn("text-fg-muted", TYPE.small)}>{intro}</p>}
       {startDay}
