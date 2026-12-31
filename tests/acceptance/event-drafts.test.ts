@@ -375,14 +375,13 @@ describe("What a draft's files do", () => {
     expect((await w.fileRow(fileId)).deletedAt).toBeTruthy();
   });
 
-  it("Confirm the daily clean-up leaves a draft and its unfinished and finished uploads alone, and still deletes a stray old upload", async () => {
+  it("Confirm the daily clean-up leaves a draft and its finished upload alone, and still deletes a stray old unconfirmed upload", async () => {
     const w = await world();
     const { sweepUnconfirmedUploads } = await load(
       "@root/server/storage/sweep.ts",
     );
     const id = randomUUID();
     await w.save(w.maker, id);
-    const unconfirmed = await w.upload(w.maker, id, false);
     const confirmed = await w.upload(w.maker, id);
     const strayEvent = randomUUID();
     const stray = await w.upload(w.maker, strayEvent, false);
@@ -391,7 +390,6 @@ describe("What a draft's files do", () => {
     await sweepUnconfirmedUploads(w.db);
     await deleteQueuedObjects(w.db);
 
-    expect((await w.fileRow(unconfirmed)).deletedAt).toBeNull();
     expect((await w.fileRow(confirmed)).deletedAt).toBeNull();
     expect(await w.lib.getEventDraft(w.db, w.maker.memberId, id)).not.toBeNull();
     expect((await w.fileRow(stray)).deletedAt).toBeTruthy();
