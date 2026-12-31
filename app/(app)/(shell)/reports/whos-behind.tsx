@@ -65,12 +65,14 @@ export function WhosBehind({
               <li
                 key={r.memberId}
                 className={cn(
-                  "relative flex gap-3 border-b border-border-muted px-4 py-3 hover:bg-control-hover",
+                  "relative flex flex-wrap gap-3 border-b border-border-muted px-4 py-3 hover:bg-control-hover",
                   i >= PHONE_ROWS && "max-md:hidden",
                 )}
               >
                 <MemberAvatar initials={r.initials} size={32} />
-                <div className="min-w-0 flex-1">
+                {/* Goes under the avatar once larger text leaves too little
+                    room beside it for a requirement's name. */}
+                <div className="min-w-0 grow basis-32">
                   {/* The link covers the row, so the whole row opens it. */}
                   <Link
                     href={`/members/${r.memberId}`}
