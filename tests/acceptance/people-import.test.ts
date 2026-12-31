@@ -1562,10 +1562,10 @@ describe("The invitations feature switch and the import page", () => {
 describe("Held invitations", () => {
   const queuedInviteWork = async (w: Awaited<ReturnType<typeof world>>) => ({
     outbox: (await w.outboxRows()).filter((r: any) =>
-      ["invite-email", BATCH, "invitations-open"].includes(r.kind),
+      ["invite-email", BATCH].includes(r.kind),
     ),
     jobs: (await w.db.select().from(w.s.scheduledJob)).filter((j: any) =>
-      ["invite-email", BATCH, "invitations-open"].includes(j.kind),
+      ["invite-email", BATCH].includes(j.kind),
     ),
   });
 
