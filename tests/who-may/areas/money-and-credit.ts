@@ -121,7 +121,7 @@ export default {
     ],
   },
   "progress.downloadRequirementProgress": {
-    who: "with Download CSVs too, and Set requirements or Add credit by hand",
+    who: "with Set requirements or Add credit by hand too",
     input: (w) => ({ requirementId: w.requirement }),
     allowed: ["all-but:view-reports", "admin"],
     refused: [

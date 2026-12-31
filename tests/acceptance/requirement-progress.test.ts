@@ -551,7 +551,7 @@ describe("Totals beside the table", () => {
     });
   });
 
-  it("Confirm events so far for a percentage requirement is the term's own count, the largest any member has, when someone is excused from some", async () => {
+  it("Confirm events so far for a percentage requirement counts the term's own events, even when every member is excused from some", async () => {
     const w = await world();
     const attendance = await w.requirement({ kind: "percentage" });
     await w.insert(w.s.requirementTargets, {
@@ -560,8 +560,12 @@ describe("Totals beside the table", () => {
       accountTypeId: w.active.id,
       amount: 80,
     });
-    const full = await w.member();
-    const excused = await w.member();
+    const first = await w.member();
+    const second = await w.member();
+    // Each member is excused from two different meetings, so each sees 3,
+    // while the term itself has 5.
+    const excusedFrom = (who: typeof first, i: number) =>
+      (who === first && i < 2) || (who === second && i >= 3);
     for (let i = 0; i < 5; i++) {
       const startsAt = new Date(`2027-09-0${i + 1}T18:00:00Z`);
       const meeting = await w.insert(w.s.events, {
@@ -578,11 +582,11 @@ describe("Totals beside the table", () => {
         requirementId: attendance.id,
         amount: 1,
       });
-      for (const who of [full, excused]) {
+      for (const who of [first, second]) {
         await w.db.insert(w.s.eventAttendanceDecisions).values({
           eventId: meeting.id,
           memberId: who.id,
-          decision: i < 2 && who === excused ? "excused" : "approved",
+          decision: excusedFrom(who, i) ? "excused" : "approved",
         });
       }
     }
