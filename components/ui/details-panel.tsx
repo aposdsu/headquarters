@@ -35,6 +35,23 @@ let openedHere = false;
 /** The panel's footer: undefined outside a panel, null until it's there. */
 const FooterContext = createContext<HTMLElement | null | undefined>(undefined);
 
+/** Inside the details panel, where a page is arranged as on phones. */
+export function useInPanel(): boolean {
+  return useContext(FooterContext) !== undefined;
+}
+
+/**
+ * Opens a row in the panel: adds it to the list's address, so Back closes
+ * the panel again.
+ */
+export function useOpenPanel() {
+  const router = useRouter();
+  return (panelHref: string) => {
+    openedHere = true;
+    router.push(panelHref, { scroll: false });
+  };
+}
+
 /**
  * Where a page's primary action goes: the sticky action bar on its own page,
  * or the panel's footer, pinned to its bottom.
@@ -82,15 +99,14 @@ export function PanelLink({
   /** This row's panel is open. */
   open?: boolean;
 }) {
-  const router = useRouter();
+  const openPanel = useOpenPanel();
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
     if (!window.matchMedia(PANEL_WIDTH).matches) return;
     e.preventDefault();
-    openedHere = true;
-    router.push(panelHref, { scroll: false });
+    openPanel(panelHref);
   };
   return (
     <Link

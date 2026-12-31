@@ -12,7 +12,13 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { EntryDetails } from "@/components/log/entry-panel";
 import { Button } from "@/components/ui/button";
+import {
+  ActionBar,
+  DetailsPanel,
+  useOpenPanel,
+} from "@/components/ui/details-panel";
 import { DateFilter } from "@/components/ui/date-filter";
 import { fieldClass } from "@/components/ui/field";
 import { FilterChip } from "@/components/ui/filter-chip";
@@ -41,7 +47,10 @@ import { What } from "./what";
 
 // The Ledger tab: money in and out, filtered by dates and category, with the
 // totals and net over everything the filters match. The filters are in the
-// address, so the server reads what's shown and Back keeps them.
+// address, so the server reads what's shown and Back keeps them. A row opens
+// the entry in the details panel on tablet and desktop, with Edit and
+// Delete… in its footer, and in the entry dialog on phones. The open entry is
+// in the address too, so a copied link opens it.
 
 export type ShownEntry = LedgerEntryRow & {
   recordedBy: string;
@@ -88,6 +97,28 @@ export function Ledger({
   const params = useSearchParams();
   const wide = useMedia(TABLET_UP);
   const [open, setOpen] = useState<ShownEntry | null>(null);
+  const [opening, setOpening] = useState<"edit" | "delete">("edit");
+  const openPanel = useOpenPanel();
+  // The entry open in the details panel, from the address.
+  const entryId = params.get("entry");
+  const at = entryId ? v.entries.findIndex((e) => e.id === entryId) : -1;
+  const shown = at >= 0 ? v.entries[at]! : null;
+  const withEntry = (id: string | null) => {
+    const next = new URLSearchParams(params);
+    next.set("tab", "ledger");
+    if (id) next.set("entry", id);
+    else next.delete("entry");
+    return `${path}?${next}`;
+  };
+  const openRow = (e: ShownEntry) => {
+    if (wide) openPanel(withEntry(e.id));
+    else {
+      setOpening("edit");
+      setOpen(e);
+    }
+  };
+  // Phones open a shared link's entry in the dialog.
+  const dialog = open ?? (!wide ? shown : null);
   const [filtering, setFiltering] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
@@ -383,15 +414,26 @@ export function Ledger({
                   return (
                     <tr
                       key={e.id}
-                      onClick={() => setOpen(e)}
-                      className="cursor-pointer border-b border-border-muted hover:bg-control-hover"
+                      onClick={() => openRow(e)}
+                      aria-current={e.id === shown?.id ? "true" : undefined}
+                      className={cn(
+                        "cursor-pointer border-b border-border-muted hover:bg-control-hover",
+                        e.id === shown?.id && "bg-control-hover",
+                      )}
                     >
-                      <td className="px-4 py-2 md:sticky md:left-0 md:z-10 md:bg-canvas md:whitespace-nowrap">
+                      <td
+                        className={cn(
+                          "px-4 py-2 md:sticky md:left-0 md:z-10 md:whitespace-nowrap",
+                          e.id === shown?.id
+                            ? "md:bg-control-hover"
+                            : "md:bg-canvas",
+                        )}
+                      >
                         <button
                           type="button"
                           onClick={(ev) => {
                             ev.stopPropagation();
-                            setOpen(e);
+                            openRow(e);
                           }}
                           className="text-left"
                         >
@@ -483,15 +525,70 @@ export function Ledger({
         size={v.size}
       />
 
-      {open && (
+      {shown && wide && (
+        <DetailsPanel
+          title={shown.note}
+          fullPage={null}
+          position={`${v.offset + at + 1} of ${v.count}`}
+          previous={at > 0 ? withEntry(v.entries[at - 1]!.id) : null}
+          next={
+            at < v.entries.length - 1 ? withEntry(v.entries[at + 1]!.id) : null
+          }
+          close={withEntry(null)}
+        >
+          <EntryDetails
+            rows={[
+              { label: "Date", value: dayDate(shown.date) },
+              { label: "Category", value: shown.category },
+              ...(shown.budgetName
+                ? [{ label: "Budget", value: shown.budgetName }]
+                : []),
+              {
+                label: shown.direction === "out" ? "Out" : "In",
+                value: money(shown.amountCents),
+              },
+              { label: "Recorded by", value: shown.recordedBy || "–" },
+            ]}
+          />
+          <ActionBar className="">
+            <Button
+              onClick={() => {
+                setOpening("edit");
+                setOpen(shown);
+              }}
+            >
+              Edit
+            </Button>
+            <Button
+              variant="danger-outline"
+              onClick={() => {
+                setOpening("delete");
+                setOpen(shown);
+              }}
+            >
+              Delete…
+            </Button>
+          </ActionBar>
+        </DetailsPanel>
+      )}
+
+      {dialog && (
         <EntryDialog
-          key={open.id}
+          key={`${dialog.id}/${opening}`}
           open
-          onOpenChange={(o) => !o && setOpen(null)}
+          deleting={opening === "delete"}
+          onOpenChange={(o) => {
+            if (o) return;
+            setOpen(null);
+            // A phone's shared link: the entry leaves the address too.
+            if (!wide && entryId) {
+              router.replace(withEntry(null), { scroll: false });
+            }
+          }}
           categories={categories}
           today={today}
-          budgets={withOwn(budgets, open)}
-          entry={open}
+          budgets={withOwn(budgets, dialog)}
+          entry={dialog}
         />
       )}
     </div>
