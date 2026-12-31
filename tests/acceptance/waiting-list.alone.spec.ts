@@ -114,7 +114,7 @@ test("Confirm an admin turns on Members can choose Ask me first from Chapter set
     await expect(box).not.toBeChecked();
     await expect(
       MAIN(page).getByText(
-        /^Off: when a spot opens, the next person waiting gets it at once and is told\./,
+        /^On: members can choose to be asked before taking a spot\. Off: the next person gets it automatically\./,
       ),
     ).toBeVisible();
     await shot(page, testInfo, "events-settings-off");

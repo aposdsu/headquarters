@@ -42,9 +42,9 @@ const ADD_WORDS =
   "They can turn features on and off, change every setting, and add or remove admins and system admins, you included. You get a setup link to send them yourself. Every system admin gets an email about it.";
 const ALREADY = "That's already a system admin.";
 const ADMINS_LINE =
-  "Admins run the chapter: they can change every member's permissions, with or without a position, until the role is removed. People who look after the app itself are on System admins.";
+  "Admins can change every member's permissions until the role is removed. The app itself is managed by System admins.";
 const SYSTEM_ADMINS_LINE =
-  "System admins look after the app itself: its limits, features and settings. They sign in separately and aren't members of the chapter. People who run the chapter are on Admins. Keep at least two, so one can let the other back in.";
+  "System admins manage the app itself and sign in separately from members. Keep at least two, so one can let the other back in.";
 const INVITE_LINK = "Invite someone who isn't a member yet";
 const SET_PASSWORD_HEADING = "Set up your account";
 const SET_PASSWORD_BUTTON = "Set up account";

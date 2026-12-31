@@ -508,7 +508,7 @@ function OpenCalendarForm({
         <div>
           <Field
             id="calendar-who"
-            label="Who can see it"
+            label="Visibility"
             below={whoBelow}
             error={
               kind === "everyone" || kind === "executive-board"
@@ -595,8 +595,8 @@ function OpenCalendarForm({
                   setChosen(ids);
                   setErrors((x) => ({ ...x, audience: undefined }));
                 }}
-                label="Who can see it"
-                title="Who can see it"
+                label="Visibility"
+                title="Visibility"
                 placeholder="Search account types, groups, positions and members"
                 chosenDetail
               />
@@ -695,9 +695,10 @@ function OpenCalendarForm({
                   <button
                     type="button"
                     className="text-link"
+                    aria-label={`Show more members, ${SHOWN} of ${losing.length} shown`}
                     onClick={() => setAllLosing(true)}
                   >
-                    Show {losing.length - SHOWN} more
+                    Show more
                   </button>
                 </li>
               )}

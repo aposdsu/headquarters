@@ -65,9 +65,9 @@ function makeCurrent(
   // It's over or has begun: what carries over is asked about on its own.
   const carried = carries && ahead;
   if (carried && dated) {
-    rest = `Requirements switch to ${name} now. The ones ticked in What carries over come with it. Everything else follows the dates, so it switches on ${day}.`;
+    rest = `Requirements switch to ${name} now. The ones ticked in Carry-over come with it. Everything else follows the dates, so it switches on ${day}.`;
   } else if (carried) {
-    rest = `${name} starts now, with what's ticked in What carries over. Officers get their permissions on ${day}, its first day.`;
+    rest = `${name} starts now, with what's ticked in Carry-over. Officers get their permissions on ${day}, its first day.`;
   } else if (dated) {
     rest = `Requirements ${switches} to ${name} now. Everything else follows the dates, so it ${ahead ? `switches on ${day}` : `stays on ${dated.name}`}.`;
   } else if (over) {
@@ -103,7 +103,7 @@ function startNow(
   if (carries !== "new") {
     return {
       title,
-      description: `With these dates it ${tomorrow ? "starts tomorrow, and the app starts a term just before midnight" : "includes today"}, so what's ticked in What carries over takes effect as soon as you save.`,
+      description: `With these dates it ${tomorrow ? "starts tomorrow, and the app starts a term just before midnight" : "includes today"}, so what's ticked in Carry-over takes effect as soon as you save.`,
       button: "Save and start",
       takesAway: false,
       starts: true,

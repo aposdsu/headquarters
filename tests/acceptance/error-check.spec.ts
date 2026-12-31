@@ -49,7 +49,7 @@ const INTRO =
 const NOT_CAUSED =
   /^Couldn['’]t cause the error\. Check your connection and that you['’]re still signed in, then try again\.$/;
 const NEEDS_JAVASCRIPT =
-  "Causing an error needs JavaScript. Turn it on in your browser to check that errors reach PostHog.";
+  "This page needs JavaScript. Turn it on in your browser.";
 const WAITING = "Causing…";
 const PATH = "/system/error-check";
 const API = "/api/error-check";
@@ -694,7 +694,7 @@ test("Confirm a form action pressed after the session ended says it couldn't cau
   });
 });
 
-test("Confirm Error check says above its buttons that causing an error needs JavaScript when it is off", async ({
+test("Confirm Error check says above its buttons that the page needs JavaScript when it is off", async ({
   page,
   browser,
 }, testInfo) => {

@@ -401,7 +401,7 @@ test("Confirm Chapter settings Events has Extra credit for chairs with its hint,
   await expect(box).not.toBeChecked();
   await expect(
     page.getByText(
-      "On the event form, the organiser can give chosen chairs extra credit, for a requirement and amount they pick. It's given when the event closes, never on its own.",
+      "Organisers can give chosen chairs extra credit, added when the event closes.",
     ),
   ).toBeVisible();
   await click(box);
