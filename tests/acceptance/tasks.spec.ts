@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
@@ -53,6 +53,21 @@ async function newAudience() {
     typeId: type.id,
   });
   return { t, type, member, title: `Sign the waiver ${t}` };
+}
+
+/**
+ * Opens a task from its row on Requirements. Phones go straight to its page;
+ * tablet and desktop open it in the details panel, so the page is reached by
+ * the panel's "Open full page".
+ */
+async function openTaskPage(page: Page, row: Locator) {
+  await row.click();
+  if (isPhone(page)) return;
+  await expect(page).toHaveURL(/\/tasks\?(.*&)?task=/);
+  await page
+    .getByRole("dialog")
+    .getByRole("link", { name: "Open full page" })
+    .click();
 }
 
 const newTaskControl = (page: Page) =>
@@ -179,9 +194,10 @@ test("Confirm a task opens to its page with Mark as done, then Done and Mark as 
     const mp = await memberContext.newPage();
     await signIn(memberContext, a.member.email);
     await mp.goto("/tasks");
-    await MAIN(mp)
-      .getByRole("link", { name: new RegExp(a.title) })
-      .click();
+    await openTaskPage(
+      mp,
+      MAIN(mp).getByRole("link", { name: new RegExp(a.title) }),
+    );
     await expect(mp).toHaveURL(/\/tasks\/[^/]+$/);
     await expect(
       mp.getByRole("heading", { name: a.title, level: 1 }),
@@ -347,7 +363,7 @@ test("Confirm on Requirements a form's row has no checkbox, opens the task, and 
   await expect(back).not.toContainText("Overdue");
   await shot(page, testInfo, "form-rows");
 
-  await waiting.getByRole("link").first().click();
+  await openTaskPage(page, waiting.getByRole("link").first());
   await expect(page).toHaveURL(new RegExp(`/tasks/${forms.waiting.id}$`));
 
   if (!isPhone(page)) return;

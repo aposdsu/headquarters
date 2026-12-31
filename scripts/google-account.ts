@@ -37,7 +37,7 @@ async function handOver(
     say(`Approved. The value for ${setting} is on your clipboard.`);
     say(
       warning ??
-        "In Vercel, open HQ's Settings, Environment Variables. Add or edit it as a Secret for Production only, paste the value and save.",
+        "In Vercel, open the app's Settings, Environment Variables. Add or edit it as a Secret for Production only, paste the value and save.",
     );
     await ask("Then press Enter here, which clears the clipboard. ");
   } finally {
@@ -65,7 +65,7 @@ if (rest.length > 0 || (name !== undefined && !isGoogleAccount(name))) {
     say();
     say(
       madeUp?.MADE_UP ??
-        "Done. Redeploy the live site in Vercel, then open HQ's System page: it tries each new value and says whether it works.",
+        "Done. Redeploy the live site in Vercel, then open the app's System page: it tries each new value and says whether it works.",
     );
     return true;
   });

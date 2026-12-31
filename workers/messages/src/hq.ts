@@ -27,7 +27,7 @@ export async function askHq<N extends CallName>(
   body: CallBody<N>,
 ): Promise<CallAnswer<N>> {
   const app = appOf(sql);
-  if (!app) throw new Error("HQ hasn't said where it is");
+  if (!app) throw new Error("The app hasn't said where it is");
   const { method, key } = callNamed(name);
   const path = callPath(name);
   const text = JSON.stringify(body);
@@ -52,7 +52,7 @@ export async function askHq<N extends CallName>(
       },
     });
     const answer = response.ok ? readAnswer(name, await response.text()) : null;
-    if (!answer?.ok) throw new Error("HQ didn't answer the call");
+    if (!answer?.ok) throw new Error("The app didn't answer the call");
     return answer.value;
   } finally {
     clearTimeout(timer);

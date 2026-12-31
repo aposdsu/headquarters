@@ -125,7 +125,7 @@ function said(spec: string, cause: Cause): string {
     case "passes alone":
       return `${spec} failed in the full run and passes by itself, so another test's data, the hour or a slow runner made it fail.`;
     case "failed before":
-      return `${spec} fails on the last good night's code too, so no landing since broke it: look at what depends on the date or on something outside HQ.`;
+      return `${spec} fails on the last good night's code too, so no landing since broke it: look at what depends on the date or on something outside the app.`;
     case "can't tell":
       return `${spec} failed, and its cause couldn't be looked for: the newest code didn't build, or its database couldn't be set up. The log above says which.`;
   }
