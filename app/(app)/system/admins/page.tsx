@@ -123,8 +123,8 @@ export default async function AdminsPage() {
 function AdminsLine() {
   return (
     <PeopleLine>
-      Admins can change every member's permissions until the role is removed.
-      The app itself is managed by{" "}
+      Admins can change every member&apos;s permissions until the role is
+      removed. The app itself is managed by{" "}
       <Link href="/system/system-admins" className="text-link underline">
         System admins
       </Link>
