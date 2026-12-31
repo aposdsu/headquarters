@@ -98,7 +98,11 @@ test.describe("details panel on Tasks", { tag: "@desktop" }, () => {
     await expect(panel.getByRole("button", { name: "Close" })).toBeVisible();
     // The list is still the page underneath.
     await expect(
-      page.getByRole("heading", { name: "Tasks", level: 2 }),
+      page.getByRole("heading", {
+        name: "Tasks",
+        level: 2,
+        includeHidden: true,
+      }),
     ).toBeAttached();
   });
 
