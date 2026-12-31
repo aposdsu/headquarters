@@ -97,7 +97,7 @@ import {
 } from "./announcements-banners-helpers";
 import { execMemberId } from "./events-helpers";
 import { removeCalendar, seedCalendar } from "./calendar-sharing-helpers";
-import { expectShown } from "./tooltip-helpers";
+import { expectShown, leaveUntil } from "./tooltip-helpers";
 
 // A save can get past page.route while the service worker has the page, so
 // the worker is blocked for the tests here that intercept saves.
@@ -5128,20 +5128,43 @@ test.describe("Calendars only some members can see, in the Filter panel", () => 
 
   test(
     "Confirm hovering the lock shows the tooltip Only some members can see the calendar's name, and a calendar for everyone has no such tooltip",
-    // A phone has no hover: the tooltip is for tablet and desktop only.
-    { tag: "@desktop" },
+    // A phone has no hover: the tooltip is for tablet and desktop only, so on
+    // a phone the lock is there and a tap shows no tooltip.
+    { tag: "@both" },
     async ({ browser }) => {
       const { context, page, some, everyone } =
         await memberWithBothKinds(browser);
       try {
         await open(page, "list");
         const panel = await openFilter(page);
+        if (onPhone()) {
+          const lock = iconAfter(panel, some.name);
+          await expect(lock).toBeVisible();
+          await lock.tap();
+          await page.waitForTimeout(1500);
+          await expectShown(
+            page,
+            `Only some members can see ${some.name}`,
+            false,
+          );
+          return;
+        }
         // Hover the lock first: its tooltip showing proves the delay has run
         // out, so what follows is not just early.
         await iconAfter(panel, some.name).hover();
         await expectShown(page, `Only some members can see ${some.name}`);
-        // Moving to the calendar for everyone takes that tooltip away and
-        // brings no such tooltip of its own.
+        // Moving away takes that tooltip away (a pointer heading for the
+        // tooltip itself keeps it open, so go well clear of it), and the
+        // calendar for everyone brings no such tooltip of its own.
+        await leaveUntil(
+          page,
+          async () =>
+            (await page
+              .getByRole("tooltip", {
+                name: `Only some members can see ${some.name}`,
+              })
+              .count()) === 0,
+        );
         await panel.getByText(everyone.name, { exact: true }).hover();
         await expectShown(
           page,

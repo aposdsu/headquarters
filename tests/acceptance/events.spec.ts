@@ -5548,9 +5548,9 @@ test(
 
 test(
   "Confirm with the cursor in a table the Table button opens a menu of Add row, Add column, Delete row, Delete column and Delete table, and each does what it says to the saved description",
-  // The menu and what it does to the table are the same at any width; the
-  // phone's reach to the button is covered by the test of adding a table.
-  { tag: "@desktop" },
+  // The toolbar scrolls sideways on a phone, so reaching the Table button
+  // differs by size; the menu and what it does are the same.
+  { tag: "@both" },
   async ({ context, page }, testInfo) => {
     await signIn(context, SEEDED.exec);
     const ev = await makeSignUpEvent({ description: TABLE_HTML });
@@ -5568,7 +5568,12 @@ test(
       await page.goto(`/events/${ev.id}/edit`);
       const description = page.getByRole("textbox", { name: "Description" });
       await click(description.locator("td").first());
-      await click(page.getByRole("button", { name: "Table", exact: true }));
+      const tableButton = page.getByRole("button", {
+        name: "Table",
+        exact: true,
+      });
+      await tableButton.scrollIntoViewIfNeeded();
+      await click(tableButton);
       const menu = page.getByRole("menu");
       await expect(menu).toBeVisible();
       await expect(menu.getByRole("menuitem")).toHaveText([
@@ -5601,9 +5606,9 @@ test(
 
 test(
   "Confirm after Delete table, with the cursor out of any table, the Table button adds a new table instead of opening the menu",
-  // Same at any width; the phone's reach to the button is covered by the test
-  // of adding a table.
-  { tag: "@desktop" },
+  // The toolbar scrolls sideways on a phone, so reaching the Table button
+  // differs by size; what the button does is the same.
+  { tag: "@both" },
   async ({ context, page }) => {
     await signIn(context, SEEDED.exec);
     const ev = await makeSignUpEvent({ description: TABLE_HTML });
@@ -5611,6 +5616,7 @@ test(
     const description = page.getByRole("textbox", { name: "Description" });
     const table = page.getByRole("button", { name: "Table", exact: true });
     await click(description.locator("td").first());
+    await table.scrollIntoViewIfNeeded();
     await click(table);
     await click(
       page.getByRole("menu").getByRole("menuitem", {
@@ -5620,6 +5626,7 @@ test(
     );
     await expect(description.locator("table")).toHaveCount(0);
 
+    await table.scrollIntoViewIfNeeded();
     await click(table);
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(description.locator("table")).toHaveCount(1);

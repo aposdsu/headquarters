@@ -3383,8 +3383,8 @@ test("Confirm a long fee name in Due dates wraps between words with its date sti
 
 test(
   "Confirm with JavaScript off, History shows the earlier term's charge and has no Show earlier button",
-  // Same at any width; the page is what the server sends.
-  { tag: "@desktop" },
+  // The page is what the server sends, so it reads the same at both widths.
+  { tag: "@both" },
   async ({ browser, baseURL }) => {
     const t = tag();
     const type = await makeAccountType(`No script type ${t}`);
