@@ -2,6 +2,8 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { audienceReader } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
+import { isOn } from "./features/check.ts";
+import type { Access } from "./permissions/check.ts";
 import type { BoardMember, TaskBoardMember } from "../lib/leaderboard.ts";
 import { countCredits } from "./credit.ts";
 import type { Database } from "./db/index.ts";
@@ -140,12 +142,15 @@ export type LeaderboardTask = { id: string; title: string; dueOn: string };
 
 /**
  * The term's tasks that get a board, soonest due first: ones set for more than
- * one member. Tasks the app adds (dues, hand-overs) have none.
+ * one member. Tasks the app adds (dues, hand-overs) have none. None while
+ * tasks are off for the reader.
  */
 export async function leaderboardTasks(
   db: Database,
   termId: string,
+  access: Access | null,
 ): Promise<(LeaderboardTask & { members: TaskBoardMember[] })[]> {
+  if (!(await isOn(db, "tasks", access))) return [];
   const rows = await db
     .select({ id: tasks.id, title: tasks.title, dueOn: tasks.dueOn })
     .from(tasks)
