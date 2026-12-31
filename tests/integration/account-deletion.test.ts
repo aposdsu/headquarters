@@ -587,6 +587,11 @@ async function fillEverything() {
   }
   // Calendars.
   await add(s.memberCalendarViews, { memberId, screen: "phone", view: "day" });
+  await add(s.eventDrafts, {
+    id: "30000000-0000-4000-8000-000000000001",
+    memberId,
+    form: { values: { title: "A draft" } },
+  });
   await add(s.hiddenChapterCalendars, { memberId, calendarId: ids.calendar });
   await add(s.hiddenGoogleCalendars, { memberId, calendarId: secret("cal") });
   await add(s.memberCalendarAdding, {
