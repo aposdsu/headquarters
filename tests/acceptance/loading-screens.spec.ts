@@ -500,7 +500,7 @@ const PAGE_NOTE =
   "This page needs JavaScript. Turn it on in your browser and open the page again, or go to Home.";
 
 const pageNote = (page: Page) =>
-  notes(page).filter({ hasText: "This page needs JavaScript" });
+  notes(page).filter({ hasText: "open the page again" });
 
 // The note is held back while a page may only be slow.
 const NOTE_WAIT = { timeout: 15_000 };
