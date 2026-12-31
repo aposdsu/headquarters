@@ -80,7 +80,7 @@
   }
   function wrap(ctx, p, cur) {
     var r = R();
-    p.sys = true; p.sysNav = NAV.map(function (t) {
+    p.sys = true; p.sysNav = NAV.filter(function (t) { return !(r.noAdmins && t[0] === 'sam:admins'); }).map(function (t) { // noAdmins: a frame without the Admins page
       if (t[0] !== 'sam:services') return t;
       return [t[0], t[1], t[2], 0, { open: r.svcNav != null ? r.svcNav : cur === t[0], act: 'sa:svcnav', cur: p.sysSub || '', items: Object.keys(SVCS).map(function (k) { return ['sam:svc.' + k, SVCS[k][0], LIVE[SVCS[k][0]].ic]; }) }];
     }); p.sysTabs = TABS; p.nav = cur; p.sysMe = ME; p.sysHome = 'sam:system'; p.sysHelp = 'sam:help';
@@ -120,11 +120,13 @@
     st.readAt = r.readAt; st.reading = r.reading;
     if (fresh()) st.start = getStarted(ctx); else st.recent = (isD(ctx) ? '<div class="stack">' : '') + errorsBox() + recentBox(ctx) + (isD(ctx) ? '</div>' : '');
     try { p = reuse(SCR.S.system(ctx, st)); } finally { D.meters[0].items = keep; }
+    if (r.noAdmins && r.overlay === 'first') p.overlay = peopleOverlay(ctx, r); // without an Admins page, the first admin is invited from System
     return wrap(ctx, p, 'sam:system');
   }
   // The latest changes to the app itself: when something breaks, what changed last is the first thing to rule out.
   function recentBox(ctx) {
-    return U.box({ title: 'Recent changes', body: LOG.slice(0, isD(ctx) ? 5 : 3).map(function (a) {
+    var rows = R().logRows ? R().logRows.filter(function (a) { return !a[8] || a[8].k === 'changes'; }) : LOG;
+    return U.box({ title: 'Recent changes', body: rows.slice(0, isD(ctx) ? 5 : 3).map(function (a) {
       var by = a[0].indexOf('sys:') === 0 ? a[0].slice(4) : a[0] === 'dev' ? 'A developer' : U.name(who(a[0]));
       return U.row({ title: esc(by + ' ' + a[1].replace('{r}', a[2]).replace(/\.$/, '')), meta: a[4], link: !!a[7] && !a[6], go: a[7] });
     }).join('') + '<div class="row"><a href="#" data-act="rsm:audit:tab=changes|q=|overlay=" data-go="sam:log">See all</a></div>' });
@@ -141,11 +143,11 @@
       ['name', 'Give the app its name and logo', 'Members see it in the menu, on the sign-in page and in emails.', 'sam:set.name', 'image'],
       ['switches', 'Turn features on', 'All 49 are off in a new copy, so members see nothing yet. Start with Invitations and Roles and grants, so the first admin can join.', 'sam:switches', 'toggle-right'],
       // Until both are on for everyone, an invitation couldn't be sent or accepted, so the invite step sends the system admin to Feature switches.
-      r.featuresOn ? ['admin', 'Invite the first admin', 'An admin sets up the chapter: its terms, members and permissions.', 'sam:admins', 'shield'] : ['admin', 'Invite the first admin', 'Turn on Invitations and Roles and grants first. Until then, an invitation can’t be accepted.', 'sam:switches', 'shield'],
+      r.featuresOn ? ['admin', 'Invite the first admin', 'An admin sets up the chapter: its terms, members and permissions.', r.noAdmins ? '' : 'sam:admins', 'shield', r.noAdmins ? 'sa:ov:first' : ''] : ['admin', 'Invite the first admin', 'Turn on Invitations and Roles and grants first. Until then, an invitation can’t be accepted.', 'sam:switches', 'shield'],
       ['sysadmin', 'Add a second system admin', 'So someone else can sign in if you can’t.', 'sam:sysadmins', 'key-round']
     ];
     return '<div style="margin:16px 0 24px">' + U.box({ title: 'Get started', aside: '<span class="t-small muted">' + Object.keys(done).length + ' of 4 done</span>', body: steps.map(function (s, i) {
-      return U.row({ lead: '<span class="set-ic">' + I(done[s[0]] ? 'circle-check' : s[4], 16) + '</span>', title: (i + 1) + '. ' + esc(s[1]), meta: esc(s[2]), link: true, go: s[3] });
+      return U.row({ lead: '<span class="set-ic">' + I(done[s[0]] ? 'circle-check' : s[4], 16) + '</span>', title: (i + 1) + '. ' + esc(s[1]), meta: esc(s[2]), link: true, go: s[3] || null, act: s[5] || null });
     }).join('') }) + '</div>';
   }
   function files(ctx, r) {
@@ -542,6 +544,7 @@
   function log(ctx, r) {
     var st = {}, own = rsOf('audit'); for (var k in own) st[k] = own[k];
     st.sys = true; st.log = true; st.about = ABOUT; st.rows = LOG.concat(OTHER); if (fresh()) st.empty = true;
+    if (r.logRows) { st.rows = r.logRows; st.own = true; st.about = r.logAbout || ABOUT; st.tabs = r.logTabs; } // a frame's own log: only what it gives
     return wrap(ctx, reuse(SCR.S.audit(ctx, st)), 'sam:log');
   }
 
