@@ -261,10 +261,10 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
     );
     await expect(question).toBeVisible();
     await back(page);
-    await expect(question).toHaveCount(0);
+    await expect(page).not.toHaveURL(/entry=/);
     await expect(page).toHaveURL((url) => url.pathname === "/money");
   }
-  await settleEntry(page);
+  await expectNoDialog(page);
 
   await openMoneyByLinks(page, "Ledger");
   await filterBy(page, { from: "2099-01-01", to: "2099-12-31", category });
