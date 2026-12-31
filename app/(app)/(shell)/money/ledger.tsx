@@ -117,6 +117,13 @@ export function Ledger({
       setOpen(e);
     }
   };
+  // Edit or Delete… opened from the panel closes with it, so Back over the
+  // dialog never leaves it open on a page whose panel has gone.
+  const [panelEntry, setPanelEntry] = useState(entryId);
+  if (panelEntry !== entryId) {
+    setPanelEntry(entryId);
+    if (wide && open && open.id === panelEntry) setOpen(null);
+  }
   // Phones open a shared link's entry in the dialog.
   const dialog = open ?? (!wide ? shown : null);
   const [filtering, setFiltering] = useState(false);
