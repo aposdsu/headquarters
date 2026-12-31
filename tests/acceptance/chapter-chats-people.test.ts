@@ -1377,12 +1377,11 @@ describe("Keeping a chat in step, in the same save", () => {
       }),
     );
 
-    const eve = await one(
-      w.db
-        .select({ id: members.id })
-        .from(members)
-        .where(eq(members.email, "eve.fox@example.test")),
-    );
+    const [eve] = await w.db
+      .select({ id: members.id })
+      .from(members)
+      .where(eq(members.email, "eve.fox@example.test"));
+    if (!eve) throw new Error("the imported member was not saved");
     expect(await w.inIt(chatId)).toEqual([...ids(ana, ben), eve.id].sort());
   });
 

@@ -804,7 +804,7 @@ describe("Members who have left", () => {
       new Date("2027-09-10T20:00:00Z"),
     );
     // The export again, with details HQ didn't have the first time.
-    const again = rows.map((r) => ({
+    const again = [removed!, rows[2]!].map((r) => ({
       ...r,
       apoonline: {
         ...r.apoonline,
