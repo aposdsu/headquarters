@@ -29,6 +29,7 @@ import {
   overlaps,
   seen,
   type Rect,
+  splitWords,
 } from "./large-text-helpers";
 import {
   filterButton as bellFilter,
@@ -932,8 +933,23 @@ for (const { how, width, height } of [
       await expect(
         page.getByRole("button", { name: "Collapse sidebar" }),
       ).toBeVisible();
-      await enlarge(page, how);
       const sidebar = page.getByRole("navigation", { name: "Menu" });
+      if (how === "page") {
+        // At normal size an item is one row, its name beside its icon.
+        const item = sidebar.getByRole("link", { name: /^Requirements/ });
+        const at = await boxOf(item);
+        const words = (await seen(item, "text"))!;
+        expect(
+          at.bottom - at.top,
+          "Requirements is one row",
+        ).toBeLessThanOrEqual(33);
+        // The item's padding, the 16px icon and the gap after it.
+        expect(
+          words.left - at.left,
+          "Requirements leaves its icon room beside it",
+        ).toBeGreaterThanOrEqual(31);
+      }
+      await enlarge(page, how);
       // The logo is the sidebar's first link.
       await expect(sidebar.getByRole("link").first()).toHaveAttribute(
         "href",
@@ -982,6 +998,11 @@ for (const { how, width, height } of [
           )
           .toBe(true);
       }
+      const split: string[] = [];
+      for (const item of await sidebar.getByRole("link").all()) {
+        split.push(...(await splitWords(item)));
+      }
+      expect.soft(split, "menu words split between lines").toEqual([]);
     } finally {
       await close();
     }

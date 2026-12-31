@@ -689,6 +689,66 @@ test("Confirm Who's behind lists members most requirements behind first, each wi
   }
 });
 
+test("Confirm with the page's text at 200% a requirement's name in Who's behind shows whole in its label, which stays beside the member's avatar at normal size", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.skip(isPhone(page), "Sets its own width");
+  test.slow();
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Label type ${t}`);
+  // Made first, so it's the first label. Behind on more than other specs'
+  // members, so the row is among those the box shows at every width.
+  await makeRequirement("Service hours", "hours", [[type.id, 6000]]);
+  for (let i = 10; i < 30; i++) {
+    await makeRequirement(`Label ${i} ${t}`, "hours", [[type.id, 6000]]);
+  }
+  const member = await makeMember({ lastName: `Zq${t}`, typeId: type.id });
+  try {
+    await signIn(context, officer.email);
+    for (const width of [390, 768, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(REPORTS);
+      const row = whosBehind(page)
+        .getByRole("listitem")
+        .filter({ hasText: member.lastName });
+      const label = row.getByText("Service hours", { exact: true });
+      // How much of the name the label is too narrow to show.
+      const cutBy = () =>
+        label.evaluate((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          return (
+            words.getBoundingClientRect().width -
+            el.getBoundingClientRect().width
+          );
+        });
+      await expect(label).toBeVisible();
+
+      const avatar = (await row
+        .getByText("PZ", { exact: true })
+        .boundingBox())!;
+      const at = (await label.boundingBox())!;
+      expect(
+        at.x,
+        `${width}px, normal size: the label is beside the avatar`,
+      ).toBeGreaterThanOrEqual(avatar.x + avatar.width);
+      expect(await cutBy(), `${width}px, normal size`).toBeLessThanOrEqual(1);
+
+      await enlarge(page, "page");
+      await shot(page, testInfo, `large-text-whos-behind-${width}`);
+      expect
+        .soft(await cutBy(), `${width}px: "Service hours" is cut off by`)
+        .toBeLessThanOrEqual(1);
+    }
+  } finally {
+    // So the member doesn't stay at the top of the list for other runs.
+    await removeMember(member.id);
+  }
+});
+
 test("Confirm Who's behind shows 8 members, 5 on phones, links to all of them in Member progress, and its Copy buttons copy everyone behind", async ({
   context,
   page,
