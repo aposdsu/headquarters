@@ -9,7 +9,7 @@ import {
   type Alert,
   type Meter,
 } from "../lib/alerts.ts";
-import { getChapterSettings } from "./chapter-settings.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
@@ -215,17 +215,16 @@ export function messageFigures(name: MessageLimit, used: number): string {
  * An alert's email: the figures and any further lines, a link to the System
  * page, and why this person gets it.
  */
-export function alertMessage(subject: string, lines: string[]) {
+export function alertMessage(app: string, about: string, lines: string[]) {
   const url = appUrl("/system");
   return {
-    subject,
+    subject: `${app} alert: ${about}`,
     text: [...lines, `Open the System page: ${url}`].join("\n\n"),
     html: [
       ...lines.map((line) => `<p>${escapeHtml(line)}</p>`),
       `<p>${link(url, "Open the System page")}</p>`,
     ].join("\n"),
-    footer:
-      "You get this because the system admin chose you for this alert in HQ's settings.",
+    footer: `You get this because the system admin chose you for this alert in ${app}'s settings.`,
   };
 }
 
@@ -293,7 +292,11 @@ const READINGS: Record<
   },
 };
 
-function composeMessage(meter: Meter, { used, limit, of }: Reading) {
+function composeMessage(
+  app: string,
+  meter: Meter,
+  { used, limit, of }: Reading,
+) {
   const percent = Math.floor((used / limit) * 100);
   const n = (value: number) => value.toLocaleString("en-US");
   const figures = of
@@ -305,10 +308,9 @@ function composeMessage(meter: Meter, { used, limit, of }: Reading) {
   const name = of
     ? `${METER_LABELS[meter]} ${MESSAGE_LIMITS[of].label.toLowerCase()}`
     : METER_LABELS[meter];
-  return alertMessage(
-    `HQ alert: ${of ? name : name.toLowerCase()} at ${percent}%`,
-    [`${name}: ${figures} (${percent}%).`],
-  );
+  return alertMessage(app, `${of ? name : name.toLowerCase()} at ${percent}%`, [
+    `${name}: ${figures} (${percent}%).`,
+  ]);
 }
 
 /** The levels of an alert that this much of the limit has reached. */
@@ -373,7 +375,7 @@ export async function queueAlertOnce(
  */
 export function checkMeterAlerts(): DailyTask {
   return async ({ db, qstash }) => {
-    const [settings, { timeZone }] = await allIn(db, [
+    const [settings, chapter] = await allIn(db, [
       async () => getAlertSettings(db),
       async () => getChapterSettings(db),
     ]);
@@ -381,7 +383,11 @@ export function checkMeterAlerts(): DailyTask {
     for (const meter of ["emails", "jobs", "storage", "messages"] as const) {
       const alert = settings[meter];
       if (!alert.on) continue;
-      for (const reading of await READINGS[meter](db, now(), timeZone)) {
+      for (const reading of await READINGS[meter](
+        db,
+        now(),
+        chapter.timeZone,
+      )) {
         const prefix = `${KIND}:${meter}:${reading.period}:`;
         const keys = levelsReached(
           alert,
@@ -391,7 +397,7 @@ export function checkMeterAlerts(): DailyTask {
           kind: KIND,
           keys,
           alert,
-          message: () => composeMessage(meter, reading),
+          message: () => composeMessage(appName(chapter), meter, reading),
         });
         queued ||= sending;
       }

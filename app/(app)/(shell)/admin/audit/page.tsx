@@ -211,7 +211,7 @@ export default async function AuditLogPage({
       timeZoneLabel={timeZoneSummary(timeZone)}
       people={[
         { value: SYSTEM_ADMIN, label: "System admin" },
-        { value: HQ, label: "HQ" },
+        { value: HQ, label: "The app" },
         { value: DEVELOPER, label: "A developer" },
         ...people.map((m) => ({ value: m.id, label: memberName(m) })),
       ]}
