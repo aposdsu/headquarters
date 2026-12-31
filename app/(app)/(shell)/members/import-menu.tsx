@@ -22,11 +22,11 @@ import { cn } from "@/lib/utils";
 import type { PnmSight } from "@/server/family-sight";
 import { WhatPnmsSee } from "./what-pnms-see";
 
-// Membership's "What PNMs see" and "Import": new people from a spreadsheet,
+// Membership's "PNM visibility" and "Import": new people from a spreadsheet,
 // or updating the members HQ already has from its own list. Import is a menu
 // under the button on tablet and desktop and a sheet on phones; with only one
 // of the two, the button goes straight to it. On phones, someone who also has
-// What PNMs see gets "…" in place of both, whose sheet names each: an eye or
+// PNM visibility gets "…" in place of both, whose sheet names each: an eye or
 // a tray alone can't say what it does.
 
 const ADD = {
@@ -60,7 +60,7 @@ export function ImportMenu({
 }: {
   add: boolean;
   update: boolean;
-  /** What PNMs see now, for someone who may change it; null leaves it out. */
+  /** PNM visibility now, for someone who may change it; null leaves it out. */
   pnmsSee: PnmSight | null;
 }) {
   const wide = useMedia(TABLET_UP);
@@ -75,7 +75,7 @@ export function ImportMenu({
 
   const imports = () => {
     if (choices.length === 0) return null;
-    // With What PNMs see, a phone has "…" in this button's place.
+    // With PNM visibility, a phone has "…" in this button's place.
     const trigger = cn(PHONE_ICON, pnmsSee && "max-md:hidden");
     if (choices.length === 1) {
       return (
@@ -127,7 +127,7 @@ export function ImportMenu({
           className="max-md:hidden"
         >
           <Eye aria-hidden />
-          What PNMs see
+          PNM visibility
         </Button>
       )}
       {(!pnmsSee || onWide) && imports()}
@@ -180,7 +180,7 @@ export function ImportMenu({
                       aria-hidden
                       className="size-4 shrink-0 text-fg-muted"
                     />
-                    What PNMs see
+                    PNM visibility
                   </button>
                 </li>
               )}

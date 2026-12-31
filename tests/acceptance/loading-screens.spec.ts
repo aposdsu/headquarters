@@ -124,13 +124,13 @@ const SAMPLES: Sample[] = [
     content: (page) => page.getByRole("tab", { name: /^Who owes what/ }),
     once: (page) =>
       page.getByRole("complementary", { name: "Totals", exact: true }),
-    note: /^Money needs JavaScript\./,
+    note: /^This page needs JavaScript\. Turn it on in your browser\.$/,
   },
   {
     name: "Money's budgets",
     path: async () => "/money/budgets",
     content: (page) => page.getByRole("region", { name: / budgets$/ }),
-    note: /^Money needs JavaScript\./,
+    note: /^This page needs JavaScript\. Turn it on in your browser\.$/,
   },
 ];
 

@@ -277,9 +277,9 @@ test("Confirm when nobody in the audience has connected a calendar it says so, a
   await page.goto(url({ typeId: audience.typeId }));
   await expect(page.getByText("No calendars connected")).toBeVisible();
   await expect(
-    page.getByText(
-      "None of these 3 members have connected Google Calendar. The map shows as soon as one does.",
-    ),
+    page.getByText("None of these 3 members have connected Google Calendar.", {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(page.getByRole("cell", { name: /free/ })).toHaveCount(0);
   await shot(page, info);

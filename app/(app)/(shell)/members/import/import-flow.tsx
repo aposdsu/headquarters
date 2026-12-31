@@ -538,7 +538,7 @@ export function ImportFlow({
             <FileUploadField
               id="import-file"
               label="Choose a file"
-              hint="A CSV file with a column of names and, if you have them, a column of emails."
+              hint="A CSV file with names and, optionally, emails."
               accept=".csv,text/csv"
               file={file}
               error={fileError}

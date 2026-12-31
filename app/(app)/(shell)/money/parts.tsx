@@ -216,13 +216,7 @@ export function ToPayBox({
       {count === 0 ? (
         <li className="flex flex-col items-center gap-2 p-8 text-center">
           <Wallet aria-hidden className="size-6 text-fg-muted" />
-          <p className="text-base leading-6 font-semibold">
-            You don&apos;t owe anything
-          </p>
-          <p className="text-fg-muted">
-            Dues, fees and store orders show here when there&apos;s something to
-            pay.
-          </p>
+          <p className="text-base leading-6 font-semibold">Nothing to pay</p>
         </li>
       ) : (
         <>

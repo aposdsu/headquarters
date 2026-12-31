@@ -295,10 +295,7 @@ export function UpdateFlow({
               void toChanges();
             }}
           >
-            <p>
-              Start from the member list: download it, change what needs fixing,
-              then choose it here.
-            </p>
+            <p>Download the member list, edit it, then choose it here.</p>
             {canDownload && (
               <div className="mt-3">
                 <DownloadCsvButton
