@@ -454,7 +454,7 @@ for (const { when, days } of [
   { when: "before its day", days: 10 },
   { when: "from its day until it's sent", days: 0 },
 ]) {
-  test(`Confirm an invitation that's going out reads so ${when}, with no Resend and only Change email in its menu`, async ({
+  test(`Confirm an invitation that's going out reads so ${when}, with no Resend, only Change email and Cancel invitation in its menu`, async ({
     context,
     page,
   }, testInfo) => {
@@ -501,7 +501,11 @@ for (const { when, days } of [
       // Its "…" is the only button, and offers no Resend.
       await expect(row.getByRole("button")).toHaveCount(1);
       await click(row.getByRole("button", { name: `More for ${person.name}` }));
-      await expect(page.getByRole("menuitem")).toHaveText(["Change email"]);
+      await expect(page.getByRole("menuitem")).toHaveText([
+        "Change email",
+        "Cancel invitation…",
+      ]);
+      await expect(page.getByRole("separator")).toHaveCount(1);
       // Closed, so the check after the test reads the page and not behind a menu.
       await page.keyboard.press("Escape");
       await expect(page.getByRole("menu")).toHaveCount(0);

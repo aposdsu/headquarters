@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Mail, Upload, UserPlus } from "lucide-react";
+import { Ellipsis, Mail, Trash2, Upload, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -12,6 +12,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Select } from "@/components/ui/select";
@@ -23,6 +24,7 @@ import type { PnmSight } from "@/server/family-sight";
 import type { EmailState } from "@/server/email/state";
 import type { HeldUntil, InvitationState } from "@/server/invitations";
 import { resend } from "./actions";
+import { CancelDialog } from "./cancel-dialog";
 import { ImportMenu } from "../import-menu";
 import { goOutAt, sentOrWaits } from "../invitations-go-out";
 import { GoingOutFlash } from "./going-out-flash";
@@ -124,6 +126,7 @@ export function InvitationsView({
   const [show, setShow] = useState<Show>("not-accepted");
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<InvitationItem | null>(null);
+  const [cancelling, setCancelling] = useState<InvitationItem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   // The person just invited stays first until the page is loaded again.
   const [pinned, setPinned] = useState<string | null>(null);
@@ -157,7 +160,7 @@ export function InvitationsView({
     ] as const
   ).map(([value, label]) => ({ value, label: `${label} (${count(value)})` }));
 
-  // Resending takes the button away, and the row too when it's no longer what
+  // Resending or cancelling takes the button away, and the row too when it's no longer what
   // Show lists. Focus goes to the row's next control, or to the row that takes
   // its place, or to Show.
   const resent = useRef<{
@@ -219,6 +222,9 @@ export function InvitationsView({
             result.fieldErrors.invitationId?.[0] ??
             "Couldn't resend it.",
         );
+      } else if (result.error === "not-found") {
+        toast.error("This invitation was removed.");
+        router.refresh();
       } else {
         throw new Error(result.error);
       }
@@ -267,7 +273,7 @@ export function InvitationsView({
           void resendTo(item);
         }}
       >
-        {item.state !== "going-out" && (
+        {!["going-out", "bouncing", "no-email"].includes(item.state) && (
           <DropdownMenuItem
             onSelect={() => {
               resendOnClose.current = true;
@@ -277,15 +283,20 @@ export function InvitationsView({
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => setEditing(item)}>
-          Change email
+          {item.state === "no-email" ? "Add email" : "Change email"}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => setCancelling(item)}
+          className="text-danger-fg [&_svg]:text-danger-fg"
+        >
+          <Trash2 aria-hidden />
+          Cancel invitation…
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
-  const hasMore = (item: InvitationItem) =>
-    item.state === "going-out" ||
-    item.state === "waiting" ||
-    item.state === "not-sent";
+  const hasMore = (item: InvitationItem) => item.state !== "accepted";
 
   const action = (item: InvitationItem): ReactNode => {
     if (item.state === "bouncing") {
@@ -544,6 +555,21 @@ export function InvitationsView({
             setInviting(false);
           }}
           onShowInvitation={showInvitation}
+        />
+      )}
+      {cancelling && (
+        <CancelDialog
+          invitationId={cancelling.id}
+          name={cancelling.name}
+          hasEmail={cancelling.email !== null}
+          onClose={() => setCancelling(null)}
+          onCancelled={() => {
+            resent.current = {
+              id: cancelling.id,
+              at: shown.findIndex((i) => i.id === cancelling.id),
+              from: cancelling.state,
+            };
+          }}
         />
       )}
       {editing && (

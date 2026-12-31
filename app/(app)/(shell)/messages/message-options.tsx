@@ -351,7 +351,8 @@ function Around({
       }
       const top = now.top - copy.offsetTop;
       const lowest = tall - box.offsetHeight - EDGE;
-      box.style.top = `${Math.max(EDGE, Math.min(top, lowest))}px`;
+      // A toast still showing makes itself room after this has run.
+      box.style.top = `max(${EDGE}px, min(${top}px, ${lowest}px - var(--toast-room, 0px)))`;
     };
     place();
     window.addEventListener("resize", place);
@@ -362,7 +363,7 @@ function Around({
     <div
       ref={around}
       className={cn(
-        "absolute flex max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] flex-col gap-2.5",
+        "absolute flex max-h-[calc(100dvh-1rem-var(--toast-room,0px))] max-w-[calc(100vw-1rem)] flex-col gap-2.5",
         mine ? "items-end" : "items-start",
       )}
     >

@@ -4,10 +4,15 @@ import type { Browser, BrowserContext } from "@playwright/test";
 
 /**
  * Writes down every page of the app a test opens, by address or by clicking,
- * into the folder OPENED_PAGES names: a line for each spec and address. Does
+ * into the folder OPENED_PAGES names: a line for each spec, address and size
+ * (the project's, "phone" or "desktop"). Does
  * nothing when it isn't set. Call what it returns when the test ends.
  */
-export function recordPages(browser: Browser, spec: string): () => void {
+export function recordPages(
+  browser: Browser,
+  spec: string,
+  size: string,
+): () => void {
   const folder = process.env.OPENED_PAGES;
   if (!folder) return () => {};
   const opened = new Set<string>();
@@ -32,7 +37,9 @@ export function recordPages(browser: Browser, spec: string): () => void {
     mkdirSync(folder, { recursive: true });
     appendFileSync(
       join(folder, `${process.pid}.txt`),
-      [...opened].map((path) => `${basename(spec)}\t${path}\n`).join(""),
+      [...opened]
+        .map((path) => `${basename(spec)}\t${path}\t${size}\n`)
+        .join(""),
     );
   };
 }
