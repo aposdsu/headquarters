@@ -116,7 +116,7 @@ test("Confirm the system admin opens Stored files from the System page and sees 
       ).toBeVisible();
       await expect(
         page.getByText(
-          "Everything HQ keeps in Cloudflare R2. Files in use show where; delete them there unless you mean to.",
+          "Files in Cloudflare R2. Delete a file in use from the place shown.",
         ),
       ).toBeVisible();
       await expect(
@@ -640,7 +640,7 @@ test("Confirm Show deleted lists deleted files with the day and who deleted them
         `Deleted Mar 14 by Jordan Lee${t}`,
       );
       await expect(entry(page, `Rule ${t}.pdf`)).toContainText(
-        "Deleted Mar 12 by HQ",
+        /Deleted Mar 12 by the app/i,
       );
       await shot(page, testInfo, "stored-files-show-deleted");
     });

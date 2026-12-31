@@ -101,13 +101,13 @@ The run says what happened and whether anything changed.
 |---|---|
 | The copy is incomplete, or can't be opened | Nothing was changed. Choose a time a few minutes earlier or later |
 | Cloudflare couldn't give the copy | Nothing was changed. Wait a few minutes and run it again |
-| HQ couldn't be reached, and this run changed nothing | HQ is asked for the chat before it's closed. Check that HQ works, then run it again |
-| HQ has no such chat | Nothing was changed. Check the ID, and that it's the right copy |
-| HQ couldn't be reached, and the chat is still closed | The messages are back. Check that HQ works, then run it again |
+| The app couldn't be reached, and only the app can open the chat again. This run changed nothing | The app is asked for the chat before it's closed. Check that the app works, then run it again |
+| The app has no chat with that ID, so nothing could open it again. This run changed nothing | Nothing was changed. Check the ID, and that it's the right copy |
+| The app couldn't be reached, or couldn't send who's in the chat, so it's still closed | The messages are back. Check that the app works, then run it again |
 | Restores have written all they may today | The chat is closed. Run it again after the time it gives, with the same time |
 | The service has reached its limit for the day | All of Messages is paused. Run it again after the time it gives |
 | An earlier restore, to another time, didn't finish | This run changed nothing, and the chat is still closed. Run it again with the time it gives, or open the chat as it is first (above) |
-| HQ deleted the chat | It can't be restored |
+| The app deleted the chat, so it can't be restored. Nothing was changed | It can't be restored |
 | Something went wrong that this didn't expect | It's a mistake in the script or the service, and the lines under it say where, never what was being read. Run it once more with the same time. If it says the same, open the chat as it is (above), and have those lines looked at |
 
 Running it again with the same time is always safe: it carries on, and nothing is there twice.

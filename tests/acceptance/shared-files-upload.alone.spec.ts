@@ -566,9 +566,9 @@ test("Confirm with no upload folder an officer is told uploads aren't set up and
       });
       await click(section.getByRole("button", { name: "Choose folder…" }));
       await expect(theirs.getByText("Saved.", { exact: true })).toBeVisible();
-      await expect(section.getByText("HQ shared files")).toBeVisible();
+      await expect(section.getByText("APO App shared files")).toBeVisible();
       await expect(
-        section.getByText("In the HQ shared drive", { exact: true }),
+        section.getByText("In the chapter's shared drive", { exact: true }),
       ).toBeVisible();
       await expect(section).not.toContainText(email);
       await expect(section.getByText(/Not set up yet/)).toHaveCount(0);
@@ -620,7 +620,7 @@ test("Confirm the system admin's upload settings say when HQ's files account isn
 }, testInfo) => {
   const { email, folder } = await setUpUploads();
   const notWorking =
-    "HQ's files account isn't working, so uploads to shared files are off. The System page tells you how to fix it.";
+    "The app's files account isn't working, so uploads to shared files are off. The System page tells you how to fix it.";
   await asSystemAdmin(page, async () => {
     const section = uploadsSection(page);
     const choose = section.getByRole("button", { name: "Choose folder…" });
@@ -637,7 +637,7 @@ test("Confirm the system admin's upload settings say when HQ's files account isn
     await restoreFiles();
     await page.goto(UPLOADS);
     await expect(
-      section.getByText("In the HQ shared drive", { exact: true }),
+      section.getByText("In the chapter's shared drive", { exact: true }),
     ).toBeVisible();
     await expect(section).not.toContainText(email);
     await expect(choose).toBeVisible();

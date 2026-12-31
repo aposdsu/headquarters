@@ -23,8 +23,8 @@ function Question({ message }: { message: MessageView }) {
         {`Everyone sees “Message removed” in its place. ${name} sees that it was removed.`}
       </p>
       <p>
-        The audit log records that you did, not what it said. HQ keeps it out of
-        sight for 14 days in case someone reports it, then erases it.
+        The audit log records that you did, not what it said. The app keeps it
+        out of sight for 14 days in case someone reports it, then erases it.
       </p>
     </div>
   );

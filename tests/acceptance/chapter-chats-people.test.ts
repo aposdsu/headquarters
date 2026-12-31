@@ -1335,7 +1335,7 @@ describe("Keeping a chat in step, in the same save", () => {
     expect(
       await updateMembers(w.db, w.officer.actor, {
         id: randomUUID(),
-        columns: ["HQ ID", "Status"],
+        columns: ["App ID", "Status"],
         rows: [
           [cal.id, "Rookie"],
           [ben.id, "Regular"],

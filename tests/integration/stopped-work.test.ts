@@ -146,7 +146,7 @@ describe("each refusal that only a person or time can change", () => {
       refuses(403, "domainPolicy"),
       "not-allowed",
       "refused",
-      /doesn't let HQ use this account/,
+      /doesn't let the app use this account/,
     ],
     [
       "calendar",
@@ -570,6 +570,22 @@ it("counts work that was refused itself, whatever it waits for now", async () =>
   expect(await countWaiting(t.db, "calendar")).toBe(0);
 });
 
+it("counts work saved with the app's earlier name", async () => {
+  await t.db.insert(outbox).values(
+    [
+      "HQ's sending Google account needs connecting.",
+      "HQ's sending Google account needs a permission.",
+      "Google doesn't let HQ use its sending account for now.",
+    ].map((lastError, i) => ({
+      key: `${i}`,
+      kind: "group-email",
+      payload: {},
+      lastError,
+    })),
+  );
+  expect(await countWaiting(t.db, "sending")).toBe(3);
+});
+
 it("a read whose account is due, but not HQ's own sign-in details, books another time", async () => {
   api = refuses(403, "domainPolicy");
   await expect(ask("calendar")).rejects.toThrow();
@@ -962,7 +978,7 @@ it("email stays paused past the time HQ asks again, until one goes through", asy
     );
   await expect(send()).rejects.toThrow();
   expect((await wordsFor("sending"))!.line).toMatch(
-    /HQ tries again at 9:45 AM, and sends the rest once one goes through\.$/,
+    /The app tries again at 9:45 AM, and sends the rest once one goes through\.$/,
   );
   // It clears by itself, so no admin is warned.
   expect(googleWarning(await status())).toBeNull();
@@ -971,7 +987,7 @@ it("email stays paused past the time HQ asks again, until one goes through", asy
   expect((await status()).sending.state).toBe("paused");
   expect(await sendingState(t.db, env)).toBe("paused");
   expect((await wordsFor("sending"))!.line).toMatch(
-    /HQ is trying again now\.$/,
+    /The app is trying again now\.$/,
   );
   api = works;
   await send();

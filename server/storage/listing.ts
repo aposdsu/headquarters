@@ -359,7 +359,7 @@ export async function listStoredFiles(
       deletedBy: f.deletedAt
         ? f.deleteReason === SYSTEM_ADMIN_DELETE_REASON
           ? "the system admin"
-          : (nameOf(f.deletedBy) ?? "HQ")
+          : (nameOf(f.deletedBy) ?? "the app")
         : null,
     });
   }

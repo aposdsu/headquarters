@@ -585,7 +585,7 @@ test("Confirm the info button after First alert at explains alert levels on focu
   const about = page.getByRole("button", { name: "About alert levels" });
   const explanation = page
     .getByText(
-      "HQ checks once a day and emails the people chosen when a meter passes a level.",
+      "The app checks once a day and emails the people chosen when a meter passes a level.",
     )
     .filter({ visible: true })
     .first();

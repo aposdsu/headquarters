@@ -76,7 +76,7 @@ export function checkNoRealKeys(env: Env): void {
     if (!env[key] || isMadeUp(env[key])) continue;
     if (mock && env.APP_TEST_PAGES === "1" && env[mock]) continue;
     throw new Error(
-      `${isDevSite ? "The dev site" : "HQ with APP_MOCKS=1"} won't start with ${key}, which reaches a real service. Take it out of ${place}${mock ? `, or set APP_TEST_PAGES=1 and ${mock} so it goes to the mock` : ""}.`,
+      `${isDevSite ? "The dev site" : "The app with APP_MOCKS=1"} won't start with ${key}, which reaches a real service. Take it out of ${place}${mock ? `, or set APP_TEST_PAGES=1 and ${mock} so it goes to the mock` : ""}.`,
     );
   }
 }
@@ -93,13 +93,13 @@ export function checkTestSettings(env: Env): void {
   const missing = REQUIRED_IN_PRODUCTION.filter((name) => !env[name]);
   if (missing.length > 0) {
     throw new Error(
-      `HQ won't start in production without ${missing.join(", ")}. Set each one under Settings › Environment Variables for the Production environment in Vercel, then redeploy.`,
+      `The app won't start in production without ${missing.join(", ")}. Set each one under Settings › Environment Variables for the Production environment in Vercel, then redeploy.`,
     );
   }
   const [name] = testOnlySet(env);
   if (name) {
     throw new Error(
-      `${name} is a test-only setting. HQ won't start with it in production.`,
+      `${name} is a test-only setting. The app won't start with it in production.`,
     );
   }
 }

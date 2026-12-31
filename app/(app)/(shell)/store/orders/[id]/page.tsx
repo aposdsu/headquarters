@@ -6,6 +6,7 @@ import { CodeToCopy } from "@/components/codes";
 import { buttonClass } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
+import { itemAndSize } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
@@ -15,8 +16,8 @@ import { Page } from "../../../../_shell/page-frame";
 import { OrderStatusLabel } from "../../parts";
 import { CancelOrder } from "../../cancel-order";
 
-// An order: how to pay for it on Venmo while it's unpaid (HQ never takes the
-// payment), then that it's paid and waiting to be picked up.
+// An order: what it is and how to pay for it on Venmo while it's unpaid (HQ
+// never takes the payment), then who to collect it from once it's paid.
 export const instant = false;
 
 type Props = { params: Promise<{ id: string }> };
@@ -33,6 +34,18 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** Who to collect a paid order from, by name. */
+function pickUpFrom(runners: string[]): string {
+  if (runners.length === 0) return "Pick it up from whoever runs the store.";
+  if (runners.length === 1) {
+    return `Pick it up from ${runners[0]}, who runs the store.`;
+  }
+  if (runners.length === 2) {
+    return `Pick it up from ${runners[0]} or ${runners[1]}, who run the store.`;
+  }
+  return `Pick it up from anyone who runs the store: ${runners[0]}, ${runners[1]} and ${runners.length - 2} more.`;
+}
+
 export default async function StoreOrderPage({ params }: Props) {
   await requireFeature("store");
   const [{ id }, actor] = await Promise.all([params, getRequestActor()]);
@@ -41,9 +54,8 @@ export default async function StoreOrderPage({ params }: Props) {
   if (!order) notFound();
   const unpaid = order.status === "not-paid";
   const venmo = unpaid ? order.venmoAccount : null;
-  const title = unpaid
-    ? `Order ${order.number} placed`
-    : `Order ${order.number} is paid`;
+  const title = `Order ${order.number}`;
+  const item = `${itemAndSize(order.itemName, order.size)}${order.quantity > 1 ? ` × ${order.quantity}` : ""}`;
 
   const back = (
     <Link href="/store" className="text-link">
@@ -71,46 +83,52 @@ export default async function StoreOrderPage({ params }: Props) {
     <Page title={title} width="list" titleInContent>
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_var(--side-column)]">
         <div className="flex min-w-0 flex-col">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1
-              id="page-title"
-              tabIndex={-1}
-              className="text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
-            >
-              {title}
-            </h1>
-            {!unpaid && <OrderStatusLabel status={order.status} />}
+          <h1
+            id="page-title"
+            tabIndex={-1}
+            className="text-xl leading-7 font-semibold lg:text-2xl lg:leading-8"
+          >
+            {title}
+          </h1>
+          <div className="mt-1">
+            <OrderStatusLabel status={order.status} />
           </div>
-          <p className="mt-1">
+          <p className="mt-2">
             {order.status === "paid"
-              ? "Pick it up from whoever runs the store."
+              ? pickUpFrom(order.runners)
               : order.status === "picked-up"
-                ? null
+                ? order.pickedUpOn && `Picked up ${order.pickedUpOn}.`
                 : venmo
                   ? "Pay for it on Venmo. You’ll get a notification when it’s marked paid."
                   : "Pay the Treasurer the way the chapter asks."}
           </p>
-          {venmo && (
-            <dl className="mt-4 rounded-md border border-border-default bg-canvas px-4 py-2">
-              <Fact label="Pay">
-                <span className="flex min-h-10 items-center font-semibold tabular-nums">
-                  {money(order.totalCents)}
-                </span>
-              </Fact>
-              <Fact label="To">
-                <CodeToCopy code={venmo} label="Copy Venmo account" />
-              </Fact>
-              <Fact label="Note">
-                <CodeToCopy
-                  code={`Order ${order.number}`}
-                  label="Copy the note"
-                />
-                <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-                  So your payment can be matched to the order.
-                </p>
-              </Fact>
-            </dl>
-          )}
+          <dl className="mt-4 rounded-md border border-border-default bg-canvas px-4 py-2">
+            {/* So a member with two orders knows which this is. */}
+            <Fact label="Item">
+              <span className="flex min-h-10 items-center">{item}</span>
+            </Fact>
+            <Fact label={unpaid ? "Pay" : "Paid"}>
+              <span className="flex min-h-10 items-center font-semibold tabular-nums">
+                {money(order.totalCents)}
+              </span>
+            </Fact>
+            {venmo && (
+              <>
+                <Fact label="To">
+                  <CodeToCopy code={venmo} label="Copy Venmo account" />
+                </Fact>
+                <Fact label="Note">
+                  <CodeToCopy
+                    code={`Order ${order.number}`}
+                    label="Copy the note"
+                  />
+                  <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
+                    So your payment can be matched to the order.
+                  </p>
+                </Fact>
+              </>
+            )}
+          </dl>
           <p className="mt-4 lg:hidden">{back}</p>
           {unpaid && <CancelOrder order={order} className="mt-6 lg:hidden" />}
         </div>

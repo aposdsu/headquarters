@@ -69,7 +69,7 @@ export class Refused extends Error {}
 
 async function read<T>(action: Promise<ActionResult<T>>): Promise<T> {
   const result = await answered(action);
-  if (!result) throw new Error("HQ didn't answer about a chapter chat.");
+  if (!result) throw new Error("The app didn't answer about a chapter chat.");
   if (!result.ok) throw new Refused(result.error);
   return result.data;
 }

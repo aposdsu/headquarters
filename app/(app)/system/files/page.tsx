@@ -61,8 +61,7 @@ export default async function StoredFilesPage({
       width="list"
       sub={
         <p className={cn("text-fg-muted", TYPE.small)}>
-          Everything HQ keeps in Cloudflare R2. Files in use show where; delete
-          them there unless you mean to.
+          Files in Cloudflare R2. Delete a file in use from the place shown.
         </p>
       }
     >

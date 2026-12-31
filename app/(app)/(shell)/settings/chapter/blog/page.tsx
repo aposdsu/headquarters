@@ -72,7 +72,7 @@ export default async function BlogSettingsPage() {
             )}
           >
             <CircleAlert aria-hidden className="mt-px size-4 shrink-0" />
-            The last rebuild didn&apos;t finish. HQ tries again in a few
+            The last rebuild didn&apos;t finish. The app tries again in a few
             minutes.
           </p>
         ) : (

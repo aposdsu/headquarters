@@ -589,8 +589,8 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
           </div>
         </div>
         <ScrollingList
-          className="px-4"
-          bottomClassName="px-4"
+          className="px-[min(1rem,16px)]"
+          bottomClassName="px-[min(1rem,16px)]"
           bottom={<SidebarBottom iconsOnly={false} />}
         >
           <NavGroups groups={menu} size="sidebar" />

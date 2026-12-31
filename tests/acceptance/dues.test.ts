@@ -1538,7 +1538,7 @@ describe("The dues task after a member's account type changes", () => {
 
     const r = await update.updateMembers(w.db, w.officer, {
       id: "0b9a9a4e-5a1e-4c43-9f0e-3f1d6c6b2a11",
-      columns: ["HQ ID", "Status"],
+      columns: ["App ID", "Status"],
       rows: [
         [up.id, "Actives"],
         [down.id, "PNMs"],
@@ -2891,7 +2891,7 @@ describe("Paid more than owed after a membership change", () => {
     ok(
       await update.updateMembers(w.db, w.officer, {
         id: "7c1f4f0e-9d3b-4f57-8a4b-2b0f5d9c6e22",
-        columns: ["HQ ID", "Status"],
+        columns: ["App ID", "Status"],
         rows: [[two.id, "PNMs"]],
       }),
     );

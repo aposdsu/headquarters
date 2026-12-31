@@ -94,7 +94,7 @@ describe("choosing", () => {
     expect(chosen.map(({ file }) => file.name)).toEqual(["notes.pdf"]);
     expect(says).toEqual([
       "Report.pdf is 14 MB. Files can be up to 10 MB.",
-      "HQ can't send clip.mov. You can send photos, PDFs, and Word, Excel and PowerPoint files.",
+      "The app can't send clip.mov. You can send photos, PDFs, and Word, Excel and PowerPoint files.",
     ]);
   });
 

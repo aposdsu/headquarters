@@ -35,7 +35,9 @@ const roleFields = {
     .max(80, "Keep the name to 80 characters or fewer."),
   permissions: z
     .array(
-      z.string().refine(isPermission, "That permission isn't in HQ's list."),
+      z
+        .string()
+        .refine(isPermission, "That permission isn't in the app's list."),
     )
     .min(1, "Choose at least one permission.")
     .max(100),

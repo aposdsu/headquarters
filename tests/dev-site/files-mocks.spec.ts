@@ -96,7 +96,9 @@ test("Confirm a folder is picked for uploads, and a file sent there is added, sh
     await uploads.getByRole("button", { name: "Choose folder…" }).click();
     await pick(system, HQ_FILES, "HQ uploads");
     // The page names no account's address: the folder shows as set up.
-    await expect(uploads.getByText("In the HQ shared drive")).toBeVisible();
+    await expect(
+      uploads.getByText("In the chapter's shared drive"),
+    ).toBeVisible();
     await expect(uploads.getByText("Not set up yet.")).toBeHidden();
   } finally {
     await system.context().close();

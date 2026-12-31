@@ -990,7 +990,7 @@ export const addPositionOverride = defineAction({
       permission: z
         .string()
         .min(1, "Choose a permission.")
-        .refine(isPermission, "That permission isn't in HQ's list."),
+        .refine(isPermission, "That permission isn't in the app's list."),
       effect: z.enum(["add", "take-away"], {
         error: "Choose whether it adds or takes away.",
       }),

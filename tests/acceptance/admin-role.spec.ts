@@ -115,7 +115,7 @@ test("Confirm an admin gives the admin role to an alum with an HQ account by nam
     await expectNoDialog(page);
     await click(main(page).getByRole("button", { name: "Add an admin" }));
     await expect(
-      add.getByRole("combobox", { name: "Search everyone with an HQ account" }),
+      add.getByRole("combobox", { name: "Search everyone with an account" }),
     ).toHaveValue("");
     await expect(chosen).toHaveCount(0);
 
@@ -124,7 +124,7 @@ test("Confirm an admin gives the admin role to an alum with an HQ account by nam
     if (isPhone(page)) {
       await expect(
         add.getByRole("combobox", {
-          name: "Search everyone with an HQ account",
+          name: "Search everyone with an account",
         }),
       ).toBeFocused();
     }

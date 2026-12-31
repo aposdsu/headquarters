@@ -110,7 +110,7 @@ export const pickMinutes = (setup: PickerSetup, account: string) =>
 
 /** Lets the system admin pick a folder in the Drive of `account`. */
 export const pickFolder = (setup: PickerSetup, account: string) =>
-  pick(setup, account, "Choose where HQ keeps uploaded files", "FOLDERS");
+  pick(setup, account, "Choose where the app keeps uploaded files", "FOLDERS");
 
 /** Opens Google's sign-in with `account` suggested, then its picker. */
 async function pick(

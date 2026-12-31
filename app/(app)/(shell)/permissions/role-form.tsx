@@ -38,7 +38,7 @@ const HELP: Record<string, string> = {
   "suggest-events":
     "Their events wait in the Closing queue until an editor of the calendar approves them.",
   "download-csvs":
-    "Every Download CSV in HQ, on top of the page's own permission.",
+    "Every Download CSV in the app, on top of the page's own permission.",
   "manage-the-store":
     "The store's items and orders. It doesn't show anyone's dues.",
 };

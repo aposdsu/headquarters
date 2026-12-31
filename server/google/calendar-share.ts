@@ -93,7 +93,7 @@ export function calendarShareHandlers(deps: GoogleDeps = {}): Handlers {
         const errors = deps.errors ?? createErrorClient(process.env);
         errors.captureException(
           new Error(
-            "Google won't stop sharing a chapter calendar with someone. HQ asks again every day; the calendar's settings in Google show who it's shared with.",
+            "Google won't stop sharing a chapter calendar with someone. The app asks again every day; the calendar's settings in Google show who it's shared with.",
           ),
           {
             properties: {

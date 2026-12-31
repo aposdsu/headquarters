@@ -22,8 +22,8 @@ export function introLine(
   const start = `just before ${term.name} starts on ${dayDate(term.startsOn)}`;
   return [
     requirementsMoved
-      ? `HQ carries the rest over from ${from.name} ${start}. Nothing else changes until then.`
-      : `HQ carries these over from ${from.name} ${start}. Nothing changes until then.`,
+      ? `The app carries the rest over from ${from.name} ${start}. Nothing else changes until then.`
+      : `The app carries these over from ${from.name} ${start}. Nothing changes until then.`,
     ...(reviewed
       ? [
           `${who(reviewed.by)} reviewed this on ${day(reviewed.at, timeZone)} at ${time(reviewed.at, timeZone)}.`,
@@ -42,7 +42,7 @@ export function startedLine(
     const choices = reviewed
       ? `, with the choices ${who(reviewed.by)} saved on ${day(reviewed.at, timeZone)}`
       : "";
-    return `HQ started it on ${dayAndTime(at, timeZone)}${choices}.`;
+    return `The app started it on ${dayAndTime(at, timeZone)}${choices}.`;
   }
   const did = {
     "made-current": "made it the current term",

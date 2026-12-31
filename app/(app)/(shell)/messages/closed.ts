@@ -19,7 +19,7 @@ export function closedSays(
   timeZone: string,
 ): string | null {
   if (connection.is === "paused")
-    return `Messages are paused until ${clockTime(connection.until, timeZone)}. HQ reached today's limit for messages. What you typed is kept.`;
+    return `Messages are paused until ${clockTime(connection.until, timeZone)}. The app reached today's limit for messages. What you typed is kept.`;
   const { you, readOnly, settings } = chat;
   if (readOnly) {
     const until = shortDate(readOnly.until, timeZone);
