@@ -1,4 +1,4 @@
-import type { Browser } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
@@ -28,7 +28,8 @@ import {
 } from "../../server/actions/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
-import { click, control, needsDatabase, shot } from "./shell-helpers";
+import { signIn } from "../support/auth";
+import { SEEDED, click, control, needsDatabase, shot } from "./shell-helpers";
 import {
   endedEvent,
   eventCredit,
@@ -1665,6 +1666,120 @@ test("Confirm a closed event says only Attended when it gives no credit, or whil
     `No credit. If that's wrong, tell Pat ${organiser.lastName}.`,
   );
   await shot(mixedPage, testInfo, "closed-linked-part-missed");
+});
+
+// ---- deleting a closed event says who loses the credit closing gave ------------
+
+/** An ended event whose closing approved these people, and gave them its credit. */
+async function closedEventApproving(
+  organiser: { id: string },
+  who: (ev: Awaited<ReturnType<typeof endedEvent>>) => { id: string }[],
+  decision: "approved" | "rejected" = "approved",
+) {
+  const ev = await endedEvent(organiser.id);
+  const actor = { memberId: organiser.id };
+  const decided = await saveDecisions(getDb(), actor, {
+    eventId: ev.id,
+    decisions: who(ev).map((p) => ({
+      memberId: p.id,
+      decision,
+      drove: false,
+    })),
+  });
+  expect(decided.ok, JSON.stringify(decided)).toBe(true);
+  const closed = await closeEvent(getDb(), actor, { eventId: ev.id });
+  expect(closed.ok, JSON.stringify(closed)).toBe(true);
+  return ev;
+}
+
+async function openDeleteDialog(page: Page, eventId: string) {
+  await page.goto(`/events/${eventId}`);
+  await click(
+    page
+      .getByRole("button", { name: "More actions" })
+      .filter({ visible: true })
+      .first(),
+  );
+  await click(page.getByRole("menuitem", { name: "Delete event…" }));
+  const dialog = page.getByRole("dialog", { name: "Delete this event?" });
+  // Opening it asks the server what deleting would change first.
+  await expect(dialog).toBeVisible({ timeout: 30_000 });
+  return dialog;
+}
+
+test(
+  "Confirm deleting a closed event that gave credit says how many members lose the credit closing gave, with what each loses under it",
+  // A sheet on a phone and a dialog on a desktop hold the same box.
+  { tag: "@both" },
+  async ({ context, page }, testInfo) => {
+    const organiser = await officer(`Org${tag()}`);
+    const ev = await closedEventApproving(organiser, (e) => [
+      e.approve,
+      e.reject,
+      e.excuse,
+    ]);
+    await signIn(context, SEEDED.exec);
+    const dialog = await openDeleteDialog(page, ev.id);
+    const row = dialog.getByText("3 members lose the credit closing gave", {
+      exact: true,
+    });
+    await expect(row).toBeVisible();
+    await expect(
+      dialog.getByText(`${ev.service.name} 1h, ${ev.fellowship.name} 2h`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await shot(page, testInfo, "delete-closed-event-credit");
+    // Asking changes nothing: the credit is still there.
+    await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
+    expect(await eventCredit(ev.id)).toHaveLength(6);
+  },
+);
+
+test("Confirm deleting a closed event whose credit went to one member says 1 member loses the credit closing gave", async ({
+  context,
+  page,
+}) => {
+  const organiser = await officer(`Org${tag()}`);
+  const ev = await closedEventApproving(organiser, (e) => [e.approve]);
+  await signIn(context, SEEDED.exec);
+  const dialog = await openDeleteDialog(page, ev.id);
+  await expect(
+    dialog.getByText("1 member loses the credit closing gave", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(`${ev.service.name} 1h, ${ev.fellowship.name} 2h`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+});
+
+test("Confirm deleting an event that isn't closed, or was closed giving no credit, has no row about credit", async ({
+  context,
+  page,
+}) => {
+  const organiser = await officer(`Org${tag()}`);
+  const notClosed = await endedEvent(organiser.id);
+  const noCredit = await closedEventApproving(
+    organiser,
+    (e) => [e.approve, e.reject, e.excuse],
+    "rejected",
+  );
+  await signIn(context, SEEDED.exec);
+
+  for (const ev of [notClosed, noCredit]) {
+    const dialog = await openDeleteDialog(page, ev.id);
+    // The box still has its other rows, so a missing one is not an empty page.
+    await expect(dialog.getByText(/members? lose their spot/)).toBeVisible();
+    await expect(dialog.getByText(/lose the credit closing gave/)).toHaveCount(
+      0,
+    );
+    await expect(dialog.getByText(/loses the credit closing gave/)).toHaveCount(
+      0,
+    );
+    await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
+    await expect(dialog).toHaveCount(0);
+  }
 });
 
 test("Confirm how many are still undecided is said once: under Close event on desktop, and in the Attendance header on phones and tablets", async ({
