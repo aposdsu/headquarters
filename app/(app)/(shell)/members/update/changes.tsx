@@ -12,8 +12,7 @@ export type ChangedMember = Plan["members"][number];
 const note = cn("text-fg-muted", TYPE.small);
 
 const EFFECT = {
-  invitation:
-    "Not invited yet. Send their invitation from Membership › Invitations",
+  invitation: "Their invitation goes out",
   "new-invitation": "A new invitation goes to this address",
 } as const;
 
@@ -22,7 +21,14 @@ function SetsOff({ name, detail }: { name: string; detail: Detail }) {
   const first = name.split(" ")[0];
   return (
     <>
-      {detail.effect && <p className={note}>{EFFECT[detail.effect]}.</p>}
+      {detail.effect && (
+        <p className={note}>
+          {detail.held
+            ? "Not invited yet. Send their invitation from Membership › Invitations"
+            : EFFECT[detail.effect]}
+          .
+        </p>
+      )}
       {detail.signsInWith && (
         <>
           <StatusLabel variant="attention" className="mt-1">

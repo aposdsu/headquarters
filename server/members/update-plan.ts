@@ -54,6 +54,8 @@ export type Detail = {
   was: string;
   now: string;
   effect?: "invitation" | "new-invitation";
+  /** The invitation waits until an officer sends it. */
+  held?: true;
   /** The address they sign in with, when this changes it. */
   signsInWith?: string;
 };
@@ -451,13 +453,14 @@ export async function planMemberUpdate(
                 bouncedAt: member.bouncedAt,
               };
             }
+            if (isHeld) detail.held = true;
             detail.effect = isHeld
               ? "invitation"
               : member.email
                 ? "new-invitation"
                 : "invitation";
           } else if (!member.email && !anyInvitation.has(id)) {
-            write.invite = { invitationId: null, held: true };
+            write.invite = { invitationId: null, held: false };
             detail.effect = "invitation";
           }
         }

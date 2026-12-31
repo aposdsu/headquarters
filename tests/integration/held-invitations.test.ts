@@ -249,7 +249,7 @@ it("leaves held the ones that can't be sent to, and sends them once they can", a
 
   expect(await sendAll()).toMatchObject({
     ok: true,
-    data: { sent: 1, withoutEmail: 2 },
+    data: { sent: 1, withoutEmail: 1 },
   });
   expect(sent.map((s) => s.to)).toEqual(["ok@example.test"]);
   expect(await stateOf(ok.invitationId)).toBe("waiting");

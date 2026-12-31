@@ -181,10 +181,8 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   const members = checked?.members ?? [];
   const skippedRows = byRow(checked?.skipped ?? []).length;
   const details = members.flatMap((m) => m.details);
-  const heldCount = details.filter((d) => d.effect === "invitation").length;
-  const invitations = details.filter(
-    (d) => d.effect === "new-invitation",
-  ).length;
+  const heldCount = details.filter((d) => d.held).length;
+  const invitations = details.filter((d) => d.effect && !d.held).length;
   const linked = members.filter((m) => m.details.some((d) => d.signsInWith));
   const update = `Update ${count(members.length, "member")}`;
   const signIns = checked?.signInEmails;
