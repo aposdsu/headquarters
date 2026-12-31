@@ -11,7 +11,7 @@ import { cn, saved } from "@/lib/utils";
 import type { FamilySight, PnmSight } from "@/server/family-sight";
 import { saveWhatPnmsSee } from "./family-tree/actions";
 
-// Membership's "What PNMs see": families, and lines with every big and
+// Membership's "PNM visibility": families, and lines with every big and
 // little, each kept from PNMs until an officer shows it. A switch saves as
 // it's flipped.
 
@@ -62,13 +62,12 @@ export function WhatPnmsSee({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        title="What PNMs see"
+        title="PNM visibility"
         description={
           statuses.length > 0 && (
             <span className="text-fg-muted">
-              PNMs don&apos;t see these until you turn them on. Everyone else
-              always does. PNMs are members whose status is{" "}
-              {statuses.join(" or ")}.
+              Hidden from PNMs until turned on. Everyone else always sees them.
+              PNMs are members whose status is {statuses.join(" or ")}.
             </span>
           )
         }

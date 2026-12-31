@@ -340,12 +340,12 @@ export function WhoOwes({
                 </>
               ) : show === "owe" ? (
                 onlyTerm ? (
-                  `No one still owes anything from ${termName}.`
+                  `No balances due from ${termName}.`
                 ) : (
-                  "No one owes anything."
+                  "No balances due."
                 )
               ) : show === "paid" ? (
-                "No one has paid up yet."
+                "None paid in full."
               ) : (
                 "No dues or fees this term yet."
               )}
