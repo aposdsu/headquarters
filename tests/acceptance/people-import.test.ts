@@ -1583,6 +1583,8 @@ describe("Held invitations", () => {
       if (env) {
         process.env.VERCEL_ENV = env;
         await w.setSwitch("everyone");
+        // December falls between terms, when a term's roles give no permissions.
+        await w.db.insert(w.s.admins).values({ memberId: w.inviter.id });
       }
       w.clock.pinClock(new Date(at as string));
       const rows = withIds([...people(3), { name: "Nia Nobody", email: "" }]);
