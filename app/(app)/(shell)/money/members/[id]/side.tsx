@@ -4,7 +4,6 @@ import { Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { TYPE } from "@/components/ui/type";
 import { money } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { actionBar, actionBarButton, sideButton } from "../../../groups/parts";
@@ -33,12 +32,14 @@ export function AccountSide({
   today: string;
   /** Dues not paid in full, which "Change dues…" can lower. */
   changeable: ChangeableDues[];
-  /** Store orders not paid, which Owes counts but Record payment can't pay. */
+  /** Store orders not paid, which To pay's total counts but Record payment can't pay. */
   storeCents?: number;
 }) {
   const [paying, setPaying] = useState(false);
   const [adding, setAdding] = useState(false);
   const [changing, setChanging] = useState(false);
+  // While only dues and fees are owed, this is To pay's own total.
+  const duesApart = storeCents > 0 && member.owedCents > 0;
   return (
     <>
       {member.charges.length > 0 && (
@@ -52,42 +53,37 @@ export function AccountSide({
           </Button>
         </div>
       )}
-      <dl
-        aria-label="Account"
-        className="rounded-md border border-border-default bg-canvas px-4 py-2"
-      >
-        <div className="flex justify-between gap-2 py-1">
-          <dt className="text-fg-muted">Owes</dt>
-          <dd className="text-right">
-            <span className="block font-semibold tabular-nums">
-              {money(member.owedCents + storeCents)}
-            </span>
-            {storeCents > 0 && (
-              <span
-                className={cn("block text-fg-muted tabular-nums", TYPE.small)}
-              >
-                {money(member.owedCents)} in dues and fees
-              </span>
-            )}
-          </dd>
-        </div>
-        {status && (
-          <div className="flex justify-between gap-2 py-1">
-            <dt className="text-fg-muted">Status</dt>
-            <dd>{status}</dd>
-          </div>
-        )}
-        {email && (
-          <div className="flex justify-between gap-2 py-1">
-            <dt className="text-fg-muted">Email</dt>
-            <dd className="min-w-0 text-right wrap-anywhere">
-              <a href={`mailto:${email}`} className="text-link">
-                {email}
-              </a>
-            </dd>
-          </div>
-        )}
-      </dl>
+      {(duesApart || status || email) && (
+        <dl
+          aria-label="Account"
+          className="rounded-md border border-border-default bg-canvas px-4 py-2"
+        >
+          {duesApart && (
+            <div className="flex justify-between gap-2 py-1">
+              <dt className="text-fg-muted">Dues and fees</dt>
+              <dd className="font-semibold tabular-nums">
+                {money(member.owedCents)}
+              </dd>
+            </div>
+          )}
+          {status && (
+            <div className="flex justify-between gap-2 py-1">
+              <dt className="text-fg-muted">Status</dt>
+              <dd>{status}</dd>
+            </div>
+          )}
+          {email && (
+            <div className="flex justify-between gap-2 py-1">
+              <dt className="text-fg-muted">Email</dt>
+              <dd className="min-w-0 text-right wrap-anywhere">
+                <a href={`mailto:${email}`} className="text-link">
+                  {email}
+                </a>
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
       <div className="flex flex-wrap gap-2 md:flex-col md:gap-0">
         {!deleted && (
           <Button className={cn(sideButton)} onClick={() => setAdding(true)}>

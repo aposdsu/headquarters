@@ -10,6 +10,12 @@ import {
   needsDatabase,
   shot,
 } from "./shell-helpers";
+import { enlarge } from "./large-text-helpers";
+import {
+  expectAddOnHeadingLine,
+  expectAddUnderBox,
+  expectBoxTitledOnce,
+} from "./settings-box-helpers";
 import { bodyText, main, makeMember, makeOfficer, tag } from "./roster-helpers";
 import {
   LIST,
@@ -127,6 +133,29 @@ test("Confirm the Profile fields list shows the built-in fields in order, each w
     await expect(fieldRow(page, name).getByText("Required")).toBeVisible();
   }
   await expect(fieldRow(page, "Pronouns").getByText("Required")).toHaveCount(0);
+});
+
+test("Confirm Profile fields is titled once and its box keeps the name, with Add field on the group's heading line on tablet and desktop and under the box on a phone or with large text", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto(LIST);
+  const box = await expectBoxTitledOnce(page, "Profile fields");
+  if (isPhone(page)) {
+    await expectAddUnderBox(page, box, "Profile fields", "Add field");
+    await shot(page, testInfo, "profile-fields-titled-once");
+    return;
+  }
+  await expectAddOnHeadingLine(page, box, "Profile fields", "Add field");
+  await shot(page, testInfo, "profile-fields-titled-once");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expectAddOnHeadingLine(page, box, "Profile fields", "Add field");
+  // Twice the text size leaves no room for the settings menu, and with it
+  // goes the group's heading line.
+  await enlarge(page, "page");
+  await expectAddUnderBox(page, box, "Profile fields", "Add field");
+  await shot(page, testInfo, "profile-fields-large-text");
 });
 
 test("Confirm a member without Change chapter settings can't open the Profile fields settings", async ({

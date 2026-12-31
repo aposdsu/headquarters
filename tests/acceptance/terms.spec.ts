@@ -19,6 +19,12 @@ import { grantOnly } from "./invitations-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { enlarge } from "./large-text-helpers";
+import {
+  expectAddOnHeadingLine,
+  expectAddUnderBox,
+  expectBoxTitledOnce,
+} from "./settings-box-helpers";
 import { whileChangingPermissions } from "./two-step-reset-helpers";
 import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 
@@ -100,6 +106,29 @@ test("Confirm the Terms list shows the seeded terms newest first with their date
       .first(),
   ).toBeVisible();
   await shot(page, testInfo, "terms-list");
+});
+
+test("Confirm Terms is titled once and its box keeps the name, with New term on the group's heading line on tablet and desktop and under the box on a phone or with large text", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto(TERMS);
+  const box = await expectBoxTitledOnce(page, "Terms");
+  if (isPhone(page)) {
+    await expectAddUnderBox(page, box, "Terms", "New term");
+    await shot(page, testInfo, "terms-titled-once");
+    return;
+  }
+  await expectAddOnHeadingLine(page, box, "Terms", "New term");
+  await shot(page, testInfo, "terms-titled-once");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expectAddOnHeadingLine(page, box, "Terms", "New term");
+  // Twice the text size leaves no room for the settings menu, and with it
+  // goes the group's heading line.
+  await enlarge(page, "page");
+  await expectAddUnderBox(page, box, "Terms", "New term");
+  await shot(page, testInfo, "terms-large-text");
 });
 
 test("Confirm Settings lists Terms for an admin, with a summary line, and it opens the list", async ({

@@ -135,17 +135,12 @@ For each person:
 
 ## After HQ's own database goes back to an earlier day
 
-HQ numbers what it tells the messages service, and the service ignores lower numbers. After HQ's database is restored from a backup, its numbers are lower than the ones the service holds, so the service ignores HQ.
+HQ numbers what it tells the messages service, and the service ignores lower numbers. After HQ's database is restored from a backup, its numbers are lower than the ones the service holds.
 
-1. Before Messages is turned back on, run this in Neon's SQL editor, on the restored database:
+HQ catches up by itself: when the service answers with a higher number than the one HQ sent, HQ moves its own numbers past it and sends the state again, for each chat, member and the settings. Nothing needs running in Neon.
 
-   ```sql
-   update chats set version = version + 1000000;
-   select setval('messages_member_version', nextval('messages_member_version') + 1000000);
-   ```
-
-2. Turn the `messages` switch off for everyone and on again. HQ then sends every chat and member again.
-3. Chats started after that day are in the service and not in HQ. The daily check erases none of them, and its alert says how many there are. HQ can't get such a chat back yet.
+1. Turn the `messages` switch off for everyone and on again. HQ then sends every chat and member again, and each catches up on its first send.
+2. Chats started after that day are in the service and not in HQ. The daily check erases none of them, and its alert says how many there are. HQ can't get such a chat back yet.
 
 ## Take every chat back
 

@@ -25,6 +25,7 @@ import { cn, within15s, failedText } from "@/lib/utils";
 import type { AccountTypeRow, GivenToType } from "@/server/account-types";
 import { moveType } from "../../actions";
 import { DeleteAccountTypeDialog, rosterTab } from "./delete-dialog";
+import { HeadingAction } from "../../frame";
 
 // Account types: rows on phones, a table from tablet up, every action on the
 // row's "…" menu. Each change saves on its own.
@@ -148,23 +149,11 @@ export function AccountTypesList({
 
   return (
     <div>
+      <HeadingAction>{add()}</HeadingAction>
       <section
-        aria-labelledby="account-types-box"
+        aria-label="Account types"
         className="@container overflow-hidden rounded-md border border-border-default"
       >
-        <div className="flex min-h-12 items-center gap-2 border-b border-border-default bg-canvas-subtle px-4 py-3 @max-[16rem]:flex-wrap">
-          <h3
-            id="account-types-box"
-            className="text-base leading-6 font-semibold"
-          >
-            Account types
-          </h3>
-          <span className="min-w-5.5 rounded-full bg-counter-bg px-[7px] text-center text-xs leading-5 font-medium tabular-nums">
-            {types.length}
-          </span>
-          <div className="ml-auto hidden md:block">{add()}</div>
-        </div>
-
         <ul className="md:hidden">
           {types.map((type, i) => (
             <li
@@ -238,7 +227,7 @@ export function AccountTypesList({
           </table>
         </div>
       </section>
-      <div className="mt-2 md:hidden">{add("w-full h-9")}</div>
+      <div className="mt-2 settings-menu:hidden">{add("w-full h-9")}</div>
 
       <DeleteAccountTypeDialog
         type={deleting}

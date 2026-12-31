@@ -13,7 +13,7 @@ import { getVenmoAccount, listUnpaidOrders } from "@/server/store";
 import { termForToday } from "@/server/terms";
 import { Page } from "../../_shell/page-frame";
 import { HistoryBox, ToPayBox } from "../money/parts";
-import { DueDates, HowToPay } from "./payment-details";
+import { HowToPay } from "./payment-details";
 import { storeOrderRows } from "./store-rows";
 
 // What I owe: a member's own dues and fees still to pay, then their store
@@ -48,7 +48,7 @@ export default async function WhatIOwePage() {
         {owes && (
           <aside
             aria-label="Payment details"
-            className="grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-2 lg:col-start-2 lg:row-start-1 lg:grid-cols-1"
+            className="min-w-0 lg:col-start-2 lg:row-start-1"
           >
             <HowToPay
               owedCents={account.owedCents}
@@ -57,7 +57,6 @@ export default async function WhatIOwePage() {
               lateFee={due.some((c) => c.kind === "late-fee")}
               storeOrder={orders.length > 0}
             />
-            <DueDates charges={due} today={today} />
           </aside>
         )}
         <div className="flex min-w-0 flex-col lg:col-start-1 lg:row-start-1">

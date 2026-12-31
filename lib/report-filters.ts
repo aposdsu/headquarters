@@ -4,7 +4,6 @@
 // just a page of it.
 
 import type { ProgressStatus } from "../server/progress.ts";
-import { money } from "./money.ts";
 
 export const PROGRESS_SHOWS = ["everyone", "behind", "on-pace", "met"] as const;
 export type ProgressShow = (typeof PROGRESS_SHOWS)[number];
@@ -101,29 +100,4 @@ export function filterOwes<T extends OwesFilterRow>(
       (!f.accountTypeId || r.accountTypeId === f.accountTypeId) &&
       (!f.overdueOnly || r.overdue),
   );
-}
-
-/**
- * Who owes what's heading, for the members its table shows. An earlier term's
- * list (`from`) is of what's still owed from that term.
- */
-export function owesHeading(
-  show: OwesShow,
-  shown: readonly Pick<OwesFilterRow, "owedCents">[],
-  from?: string,
-): string {
-  const members = `${shown.length} ${shown.length === 1 ? "member" : "members"}`;
-  if (show === "paid") return `${members} paid up`;
-  const owing = shown.filter((r) => r.owedCents > 0);
-  const owe = owing.length === 1 ? "owes" : "owe";
-  const total = money(owing.reduce((s, r) => s + r.owedCents, 0));
-  if (show === "owe") {
-    const amount = owing.length ? ` ${total}` : "";
-    return from
-      ? `${members} still ${owe}${amount} from ${from}`
-      : `${members} ${owe}${amount}`;
-  }
-  return owing.length
-    ? `${members}, ${owing.length} ${owe} ${total}`
-    : `${members}, nobody owes`;
 }
