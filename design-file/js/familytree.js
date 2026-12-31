@@ -363,7 +363,7 @@
     var page = function (b) { return { nav: 'roster', back: 'Members', width: st.mode === 'list' ? 'list' : '', body: b, overlay: overlay, toast: st.toast }; };
 
     if (st.empty || (!FAMS.length && !NOFAM.length)) { // a chapter with no bigs on record yet (test data: New chapter)
-      main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: perms.edit ? 'Find a member above and add their big, or add many at once in Membership: show the Bigs column, then Edit table.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
+      main = top + '<div style="margin-top:16px">' + U.box({ body: U.empty({ icon: 'network', title: 'No family tree yet', text: perms.edit ? 'Find a member above to add their big.' : 'Officers haven’t added any bigs yet.' }) }) + '</div>';
       return page(body + main);
     }
     if (st.error) {

@@ -1223,6 +1223,15 @@
 /* What and Amount: two columns that fit every phone, the note at most 4 lines (DESIGN.md › Table page › One thing that happened and one figure) */
 .app-ui .mn-two { width: 100%; }
 .app-ui .mn-two td:first-child { overflow-wrap: anywhere; }
+/* Balances: phone rows, and what each member owes for, one item a line */
+.app-ui .mn-owes { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; padding: 8px 16px; color: inherit; text-decoration: none; }
+.app-ui .mn-owes + .mn-owes { border-top: 1px solid var(--border-muted); }
+.app-ui .mn-owes .mn-main { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.app-ui .mn-owes .amt { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-ui .mn-owes.tot { font-weight: 600; background: var(--canvas-subtle); justify-content: space-between; border-top: 1px solid var(--border-default); }
+.app-ui.sz-desktop .mn-owetbl .mn-for { min-width: 200px; }
+.app-ui .mn-for { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
+.app-ui .mn-owetbl td { vertical-align: top; }
 .app-ui .mn-note { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 /* A text column on a table that scrolls: as wide as its longest text, up to 240px with its 32px of padding */
 .app-ui .mn-txt { width: max-content; max-width: 208px; }
@@ -2301,7 +2310,7 @@
 .app-ui.sz-tablet .sumcols, .app-ui.sz-phone .sumcols { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .app-ui.sz-tablet .sumcols > .sum-side { order: -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .app-ui.sz-tablet .sumcols > .sum-side > .box:only-child { grid-column: 1 / -1; }
-.app-ui.sz-phone .sumcols > .sum-side { order: -1; }
+.app-ui.sz-phone .sumcols:not(.list-first) > .sum-side { order: -1; }
 .app-ui .sum-fig { font-size: var(--fs-title); line-height: var(--lh-title); font-weight: 600; font-variant-numeric: tabular-nums; }
 .app-ui .sum-row { display: flex; justify-content: space-between; gap: 12px; padding: 8px 16px; font-variant-numeric: tabular-nums; }
 .app-ui .sum-row + .sum-row { border-top: 1px solid var(--border-muted); }

@@ -1,4 +1,4 @@
-/* Money: What I owe and its home block, the Treasurer's Money page (who owes what, dues and fees, late fees, ledger, budgets),
+/* Money: What I owe and its home block, the Treasurer's Money page (balances, dues and fees, late fees, ledger, budgets),
    a member's account, payments, fees and changed dues (DESIGN.md › Layout › Money).
    Every name, amount and date is placeholder data. In the demo, buttons marked rs:<route>:<key>:<value> change that screen's state. */
 (function () {
@@ -231,26 +231,52 @@
     if (sel === 'paid') shownRows = PAID_ROWS; else if (sel === 'all') shownRows = shownRows.concat(PAID_ROWS);
     var sum = function (i) { return rows.reduce(function (a, r) { return a + r[i]; }, 0); };
     var cell = function (v) { return v ? money(v) : DASH; };
-    // Columns in the order DESIGN.md › Balances gives at every width: the money right after the name, Account type last.
+    // DESIGN.md › Balances: a table on tablets and desktop (the narrower arrangement on tablets), rows on phones.
+    var narrow = ctx.size === 'tablet';
+    // What each amount is for, oldest due first, store orders last.
+    var whatFor = function (r) {
+      var list = [];
+      if (r[0] === 'nw' && r[2]) list.push(['Fall 2026 dues', 85], ['Late fee for Fall 2026 dues', r[3]]);
+      if (r[2] - (r[0] === 'nw' ? 85 : 0) > 0) list.push(['Spring 2027 dues', r[2] - (r[0] === 'nw' ? 85 : 0)]);
+      if (r[3] && r[0] !== 'nw') list.push(['Spring formal ticket', r[3]]);
+      if (r[4]) list.push(['Store order: Chapter hoodie, M', r[4]]);
+      return list.map(function (x) { return list.length > 1 ? esc(x[0]) + '&nbsp;·&nbsp;' + money(x[1]) : esc(x[0]); });
+    };
+    var forList = function (items) { return items.length ? '<ul class="mn-for">' + items.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>' : ''; };
+    var dueLine = function (r) {
+      if (!r[5]) return '';
+      return '<div class="t-small">' + (r[6] ? '<span class="mn-due">' + U.lbl(r[6], r[6] === 'danger' ? 'Overdue' : 'Due soon') + r[5] + '</span>' : '<span class="muted">Due ' + r[5] + '</span>') + '</div>';
+    };
     var tr = shownRows.map(function (r) {
       var owes = r[2] + r[3] + r[4];
-      return '<tr class="link' + (st.hitRow === r[0] ? ' fl-hit' : '') + '" data-go="money-member"><td class="sticky-col mn-who"><span class="who">' + U.av(M(r[0]), 24) + '<span class="strong">' + esc(nm(r[0])) + '</span></span></td><td class="r strong">' + cell(owes) + '</td><td class="nw"><span class="mn-due">' + (r[5] || DASH) + (r[6] ? U.lbl(r[6], r[6] === 'danger' ? 'Overdue' : 'Due soon') : '') + '</span></td><td class="r">' + cell(r[2]) + '</td><td class="r">' + cell(r[3]) + '</td><td class="r">' + cell(r[4]) + '</td><td class="nw">' + r[1] + '</td></tr>';
+      var who = '<span class="who">' + U.av(M(r[0]), 24) + '<span class="strong">' + esc(nm(r[0])) + '</span></span>';
+      var open = '<tr class="link' + (st.hitRow === r[0] ? ' fl-hit' : '') + '" data-go="money-member">';
+      var what = '<td>' + (forList(whatFor(r)) || DASH) + '</td>';
+      if (narrow) return open + '<td>' + who + dueLine(r) + '<div class="t-small muted">' + r[1] + '</div></td><td class="r strong">' + cell(owes) + '</td>' + what + '</tr>';
+      return open + '<td>' + who + '</td><td class="r strong">' + cell(owes) + '</td><td class="nw"><span class="mn-due">' + (r[5] || DASH) + (r[6] ? U.lbl(r[6], r[6] === 'danger' ? 'Overdue' : 'Due soon') : '') + '</span></td>' + what + '<td>' + r[1] + '</td></tr>';
     }).join('');
     var total = sum(2) + sum(3) + sum(4);
-    var tcell = function (v) { return '<td class="r strong">' + (v ? money(v) : DASH) + '</td>'; };
+    var phoneRows = shownRows.map(function (r) {
+      var owes = r[2] + r[3] + r[4], items = whatFor(r);
+      var shown = items.length > 2 ? items.slice(0, 2).concat('and ' + (items.length - 2) + ' more') : items;
+      return '<a href="#" class="mn-owes" data-go="money-member">' + U.av(M(r[0]), 40) + '<div class="mn-main"><div class="strong">' + esc(nm(r[0])) + '</div><div class="t-small muted">' + forList(shown) + '</div>' + dueLine(r) + '</div><span class="amt">' + cell(owes) + '</span></a>';
+    }).join('') + (sel === 'paid' ? '' : '<div class="mn-owes tot"><span>Total</span><span class="tnum">' + cell(total) + '</span></div>');
     // The tab says how many owe, so the closed select has no count (its list has one beside each choice).
     var showSel = U.input({ value: { owe: 'Owe', paid: 'Paid up', all: 'Everyone' }[sel], select: true, cls: 'mn-show', aria: 'Show' });
     var nShown = sel === 'owe' ? rows.length : sel === 'paid' ? (mc ? mc.paid : 76) : mc ? mc.all : 84, btnS = isD(ctx) ? 'md' : 'lg';
     // While the totals are hidden, Download CSV is here: the table it exports is still on the page.
     var after = st.loading || st.failed ? '' : showSel + '<span class="btn-row mn-acts">' + (rows.length && !st.nobody ? U.btn('Copy emails', { size: btnS, icon: 'copy', act: 'toast:Copied ' + nShown + ' emails.' }) : '') + (ctx.size !== 'phone' && st.sumHidden ? U.btn('Download CSV', { size: btnS, icon: 'download', act: 'toast:Downloaded who-owes-spring-2027.csv.' }) : '') + '</span>';
-    var heads = '<th class="r">Owes</th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th>';
+    var sortBtn = function (label, on) { return '<button class="sort' + (on ? ' on' : '') + '" type="button">' + label + ' ' + I(on ? 'arrow-down' : 'arrow-up-down', 16) + '</button>'; };
+    var heads = narrow ? '<th><span style="margin-right:12px">' + sortBtn('Member') + '</span>' + sortBtn('Next due') + '</th><th class="r">' + sortBtn('Owes', true) + '</th><th>What for</th>'
+      : '<th>' + sortBtn('Member') + '</th><th class="r">' + sortBtn('Owes', true) + '</th><th>' + sortBtn('Next due') + '</th><th>What for</th><th>' + sortBtn('Status') + '</th>';
     var table;
-    if (st.failed) table = U.flash('danger', 'Couldn’t load who owes what.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:money:failed:' }) + '</div>' });
-    else if (st.loading) table = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th class="sticky-col">Member</th>' + heads + '</tr></thead></table></div>' + U.skelRows(5);
+    if (st.failed) table = U.flash('danger', 'Couldn’t load balances.', null, { extra: '<div style="margin-top:8px">' + U.btn('Try again', { size: bsz(ctx), act: 'rs:money:failed:' }) + '</div>' });
+    else if (st.loading) table = ctx.size === 'phone' ? U.skelRows(5) : '<div class="tbl-wrap"><table class="tbl"><thead><tr>' + heads + '</tr></thead></table></div>' + U.skelRows(5);
     else if (st.nobody) table = U.emptyRow('No balances due.');
     else if (nomatch) table = U.empty({ icon: 'search', title: 'No results.', btn: U.btn('Clear filters', { size: bsz(ctx), act: MN_CLEAR }) });
-    else table = '<div class="tbl-wrap" style="position:relative"><table class="tbl"><thead><tr><th class="sticky-col"><button class="sort" type="button">Member ' + I('arrow-up-down', 16) + '</button></th><th class="r"><button class="sort on" type="button">Owes ' + I('arrow-down', 16) + '</button></th><th>Next due</th><th class="r">Dues</th><th class="r">Fees</th><th class="r">Store</th><th>Status</th></tr></thead><tbody>' + tr +
-      (sel === 'paid' ? '' : '<tr class="tot"><td class="sticky-col strong">Total</td>' + tcell(total) + '<td></td>' + tcell(sum(2)) + tcell(sum(3)) + tcell(sum(4)) + '<td></td></tr>') + '</tbody></table>' + '<span class="fade-edge"></span>' + '</div>';
+    else if (ctx.size === 'phone') table = phoneRows;
+    else table = '<div class="tbl-wrap"><table class="tbl mn-owetbl"><thead><tr>' + heads + '</tr></thead><tbody>' + tr +
+      (sel === 'paid' ? '' : '<tr class="tot"><td class="strong">Total</td><td class="r strong">' + cell(total) + '</td><td></td>' + (narrow ? '' : '<td></td><td></td>') + '</tr>') + '</tbody></table></div>';
     // The tab, the Total row and the summary say how many owe and how much. The box says how many it lists only once that isn't the tab's number.
     var count = !st.loading && !st.failed && !nomatch && (nOn || sel !== 'owe') ? nShown + (nShown === 1 ? ' member' : ' members') : '';
     var chip = function (k, v, act) { return '<button type="button" class="chip" aria-label="Remove filter: ' + esc((k ? k + ' ' : '') + v) + '" data-act="' + act + '">' + (k ? esc(k) + ' ' : '') + '<b>' + esc(v) + '</b>' + I('x', 16) + '</button>'; };
@@ -510,7 +536,7 @@
     var under = st.role === 'viewer' ? '' : underAction(ctx, a[0], a[2]);
     // Summary column (DESIGN.md › Page patterns › Summary column) on Balances and Dues and fees; "Hide totals" is remembered.
     var sumTab = (tab === 'owes' || tab === 'dues') && st.role !== 'viewer' && !st.failed, hid = !!st.sumHidden;
-    if (sumTab) inner = SCR.summaryCols(ctx, inner, tab === 'owes' ? owesSummary(ctx, st) : duesSummary(ctx, st), hid);
+    if (sumTab) inner = SCR.summaryCols(ctx, inner, tab === 'owes' ? owesSummary(ctx, st) : duesSummary(ctx, st), hid, null, tab === 'owes');
     // Rows on the ledger open the details panel on tablet and desktop (st.panel: the entry's index).
     if (tab === 'ledger' && st.panel != null && ctx.size !== 'phone') ov = ledgerPanel(ctx, +st.panel);
     var acts = (sumTab ? SCR.hideSummaryBtn(ctx, hid, 'rs:money:sumHidden:' + !hid) : '') + action;

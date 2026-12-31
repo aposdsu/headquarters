@@ -578,7 +578,7 @@
       var weekBox = noReqs ? '' : U.box({ title: 'Credit by week', aside: esc(c.weekTotal), body: '<div class="rp-pick rc-pick">' + U.field({ label: 'Requirement', inp: { value: 'Service', select: true } }) + '</div>' + lineChart(ctx, null, { data: c.weeks, W: Wc, max: c.weekMax, unit: 'h', name: 'Service hours by week' }) });
       var standing = rcSum(c.term, [['Members', num(c.members)], ['On pace', num(c.pace)], ['All met', num(c.met)]]);
       var events = rcSum('Events', c.events);
-      var moneyBox = lim || !money ? '' : rcSum('Money', [['Billed', money.billed], ['Paid', money.paid], ['Still owed', money.owed, 'strong'], ['Overdue', money.overdueN + (money.overdueN === '1' ? ' member' : ' members')]], rcLinkRow('See who owes what', 'go:money'));
+      var moneyBox = lim || !money ? '' : rcSum('Money', [['Billed', money.billed], ['Paid', money.paid], ['Still owed', money.owed, 'strong'], ['Overdue', money.overdueN + (money.overdueN === '1' ? ' member' : ' members')]], rcLinkRow('See balances', 'go:money'));
       var pr = st.none ? { miss: [], bounce: [] } : rcProfiles();
       var profBox = lim ? '' : rcSum('Profiles', [['Missing fields', pr.miss.length + ' members, not counting alumni'], ['Email bounces', pr.bounce.length + ' members']], rcLinkRow('View members', 'rsm:reports:tab=profiles'));
       if (st.loading) {

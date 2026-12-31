@@ -405,11 +405,11 @@ window.SCR = (function () {
       '<span class="tt">' + esc(t) + '</span>' + U.btn('', { v: 'icon', icon: 'chevron-right', aria: o.next === false ? 'No later term' : 'Next term, ' + (o.next || 'Fall 2027'), size: sz, disabled: o.next === false, act: o.act ? o.act + ':next' : 'toast:Fall 2027' }) + '</span></h1>';
   }
   // Summary column (DESIGN.md › Page patterns › Summary column, our layout's name, never on screen): the main column and a 296px
-  // column of boxes on desktop; on tablets the boxes sit above, two across; on phones above, stacked. Its Hide button (tablet and
+  // column of boxes on desktop; on tablets the boxes sit above, two across; on phones above, stacked, or under the list where listFirst is set (Balances, one requirement). Its Hide button (tablet and
   // desktop) is remembered. label: the column's accessible name, what it holds ("Totals" unless the page says otherwise).
-  function summaryCols(ctx, main, boxes, hidden, label) {
+  function summaryCols(ctx, main, boxes, hidden, label, listFirst) {
     var side = hidden && ctx.size !== 'phone' ? '' : '<aside class="sum-side" aria-label="' + esc(label || 'Totals') + '">' + boxes.join('') + '</aside>';
-    return '<div class="sumcols' + (side ? '' : ' hid') + '"><div class="sum-main">' + main + '</div>' + side + '</div>';
+    return '<div class="sumcols' + (side ? '' : ' hid') + (listFirst ? ' list-first' : '') + '"><div class="sum-main">' + main + '</div>' + side + '</div>';
   }
   // what: the words for what the column holds, "totals" unless the page says otherwise ("sign-ups and free time" on Events). Kingsley, 2026-12-09: "Hide summary" named our layout, not what it hides.
   function hideSummaryBtn(ctx, hidden, act, what) {

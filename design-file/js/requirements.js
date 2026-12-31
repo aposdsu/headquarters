@@ -440,7 +440,7 @@
     var sum = tab !== 'targets' && !st.empty; // nobody owes it: nothing to add up
     var s2 = {}; for (var k in st) s2[k] = st[k]; s2._sum = sum;
     var tabBody = tab === 'credit' ? creditTab(ctx, st) : tab === 'targets' ? targetsTab(ctx, st) : progressTab(ctx, st);
-    var body = reqHeader(ctx, s2) + (sum ? SCR.summaryCols(ctx, tabBody, reqSummary(ctx, st), !!st.sumHidden) : tabBody);
+    var body = reqHeader(ctx, s2) + (sum ? SCR.summaryCols(ctx, tabBody, reqSummary(ctx, st), !!st.sumHidden, null, true) : tabBody);
     var overlay = '';
     if (st.overlay === 'add' || st.overlay === 'addcap') overlay = addCreditModal(ctx, st, 'req');
     if (st.overlay === 'delete') overlay = deleteCredit(ctx, 'req');
