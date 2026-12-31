@@ -857,7 +857,14 @@ function ShowMore({
       <p className={cn("text-fg-muted tabular-nums", TYPE.small)}>
         {shown} of {total}
       </p>
-      {shown < MOST_ON_A_PHONE && <Button onClick={onMore}>Show more</Button>}
+      {shown < MOST_ON_A_PHONE && (
+        <Button
+          aria-label={`Show more changes, ${shown} of ${total} shown`}
+          onClick={onMore}
+        >
+          Show more
+        </Button>
+      )}
     </div>
   );
 }

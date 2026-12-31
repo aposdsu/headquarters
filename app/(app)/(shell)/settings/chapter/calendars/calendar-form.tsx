@@ -695,6 +695,7 @@ function OpenCalendarForm({
                   <button
                     type="button"
                     className="text-link"
+                    aria-label={`Show more members, ${SHOWN} of ${losing.length} shown`}
                     onClick={() => setAllLosing(true)}
                   >
                     Show more

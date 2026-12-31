@@ -266,16 +266,17 @@ export function History({ changes }: { changes: Change[] }) {
           ))}
         </ul>
       </Section>
-      {total > FIRST && (
+      {total > FIRST && left > 0 && (
         <div className="mt-3 flex flex-col items-start gap-2">
-          {left > 0 && (
-            <>
-              <span className={cn("text-fg-muted", TYPE.small)}>
-                {`${shown} of ${total}`}
-              </span>
-              <Button onClick={() => setShown(shown + MORE)}>Show more</Button>
-            </>
-          )}
+          <span className={cn("text-fg-muted", TYPE.small)}>
+            {`${shown} of ${total}`}
+          </span>
+          <Button
+            aria-label={`Show more changes, ${shown} of ${total} shown`}
+            onClick={() => setShown(shown + MORE)}
+          >
+            Show more
+          </Button>
         </div>
       )}
     </div>
