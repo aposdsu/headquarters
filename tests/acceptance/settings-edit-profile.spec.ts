@@ -78,8 +78,10 @@ test(
     await page.goto("/settings");
     await expect(editRow(page)).toBeVisible();
     if (!isPhone(page)) {
-      // Settings opens Account here; Edit profile is never marked current.
-      await expect(page).toHaveURL(/\/settings\/account/);
+      // Settings shows Account here; Edit profile is never marked current.
+      await expect(
+        page.getByRole("heading", { name: "Account", level: 2 }),
+      ).toBeVisible();
       await expect(editRow(page)).not.toHaveAttribute("aria-current", /.+/);
     }
     await click(editRow(page));
