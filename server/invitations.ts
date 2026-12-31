@@ -163,7 +163,7 @@ export async function sendHeld(tx: Database, actorId: string) {
     .select({ n: count() })
     .from(invitations)
     .innerJoin(members, eq(members.id, invitations.memberId))
-    .where(heldWhere);
+    .where(and(heldWhere, isNull(members.email)));
   return { sent: toEmail.length, withoutEmail: left?.n ?? 0 };
 }
 

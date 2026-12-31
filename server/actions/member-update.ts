@@ -252,8 +252,7 @@ export const updateMembers = defineAction({
     const sent = await invite(tx, actor.memberId, input.id, writes);
     return {
       updated: writes.length,
-      invitations: sent,
-      held: writes.filter((w) => w.invite?.held).length,
+      invitations: sent + writes.filter((w) => w.invite?.held).length,
       links,
     };
   },

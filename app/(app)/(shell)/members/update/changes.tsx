@@ -12,8 +12,8 @@ export type ChangedMember = Plan["members"][number];
 const note = cn("text-fg-muted", TYPE.small);
 
 const EFFECT = {
-  held: "Not invited yet. Send their invitation from Membership › Invitations.",
-  invitation: "Their invitation goes out",
+  invitation:
+    "Not invited yet. Send their invitation from Membership › Invitations",
   "new-invitation": "A new invitation goes to this address",
 } as const;
 

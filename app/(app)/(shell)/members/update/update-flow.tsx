@@ -181,9 +181,9 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   const members = checked?.members ?? [];
   const skippedRows = byRow(checked?.skipped ?? []).length;
   const details = members.flatMap((m) => m.details);
-  const heldCount = details.filter((d) => d.effect === "held").length;
+  const heldCount = details.filter((d) => d.effect === "invitation").length;
   const invitations = details.filter(
-    (d) => d.effect && d.effect !== "held",
+    (d) => d.effect === "new-invitation",
   ).length;
   const linked = members.filter((m) => m.details.some((d) => d.signsInWith));
   const update = `Update ${count(members.length, "member")}`;
@@ -231,7 +231,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
       // Nothing left to change: an earlier try that timed out had saved it.
       setDone(
         result.data.updated > 0
-          ? result.data
+          ? { ...result.data, held: heldCount }
           : {
               updated: members.length,
               invitations,

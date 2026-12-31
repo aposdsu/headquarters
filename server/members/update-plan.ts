@@ -53,7 +53,7 @@ export type Detail = {
   column: string;
   was: string;
   now: string;
-  effect?: "invitation" | "new-invitation" | "held";
+  effect?: "invitation" | "new-invitation";
   /** The address they sign in with, when this changes it. */
   signsInWith?: string;
 };
@@ -452,13 +452,13 @@ export async function planMemberUpdate(
               };
             }
             detail.effect = isHeld
-              ? "held"
+              ? "invitation"
               : member.email
                 ? "new-invitation"
                 : "invitation";
           } else if (!member.email && !anyInvitation.has(id)) {
             write.invite = { invitationId: null, held: true };
-            detail.effect = "held";
+            detail.effect = "invitation";
           }
         }
         details.push(detail);

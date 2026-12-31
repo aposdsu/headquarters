@@ -345,7 +345,7 @@ export const previewPeopleImport = defineRead({
           warnings: [
             ...(sameName
               ? [
-                  result === "no-email" && isInHq(sameName)
+                  result === "no-email" && row && isInHq(sameName)
                     ? NO_EMAIL_SAME_NAME
                     : SAME_NAME[sameName],
                 ]
