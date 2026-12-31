@@ -28,7 +28,7 @@ erDiagram
 
 **`mailbox_reads`**: where HQ last read a Google account's mailbox for bounces.
 
-**`announcements`**: a post to members. `posted_by` (not null), `text`, `image_file_id` (stored file, kind announcement-image) and `image_description`, `audience` (jsonb tagged union, `lib/announcements.ts`), `priority` (standard, important), `card_links`, `post_at` (scheduled), `posted_at` (null while waiting; indexed), `edited_at`, `pinned` (shown first on the pages and on home, newest first; at most 3 at once, kept by `announcements.pin`). Delete: hard.
+**`announcements`**: a post to members. `posted_by` (not null), `text`, `image_file_id` (stored file, kind announcement-image) and `image_description`, `audience` (jsonb tagged union, `lib/announcements.ts`), `priority` (standard, important), `card_links`, `post_at` (scheduled), `posted_at` (null while waiting; indexed), `edited_at`, `pinned_at` (when it was pinned, or null; pinned ones are shown first, the most recently pinned first, and no reader sees more than 3; officers can pin up to 3 of those they can manage, kept by `announcements.pin`). Delete: hard.
 
 ### Actions
 
