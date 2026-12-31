@@ -48,7 +48,7 @@ async function content(
       )
         continue;
       const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0) continue;
+      if (r.width < 4 || r.height < 4) continue;
       if (getComputedStyle(el).visibility === "hidden") continue;
       const cx = (r.left + r.right) / 2;
       if (side === "left" && cx >= mid) continue;
