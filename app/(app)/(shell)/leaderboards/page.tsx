@@ -6,6 +6,7 @@ import { listMoneyTerms, type MoneyTerm } from "@/server/dues";
 import { requireFeature } from "@/server/features/page";
 import {
   leaderboardRequirements,
+  leaderboardTasks,
   loadLeaderboards,
 } from "@/server/leaderboard";
 import { can } from "@/server/permissions/check";
@@ -21,18 +22,28 @@ import { Board } from "./board";
 // terms' boards are only ever read.
 export const instant = false;
 
-type Props = { searchParams: Promise<{ term?: string; requirement?: string }> };
+type Props = {
+  searchParams: Promise<{
+    term?: string;
+    requirement?: string;
+    task?: string;
+  }>;
+};
 
 export default async function LeaderboardsPage({ searchParams }: Props) {
   await requireFeature("leaderboards");
   const db = getDb();
-  const [{ term: asked, requirement: askedRequirement }, terms, today, access] =
-    await Promise.all([
-      searchParams,
-      listMoneyTerms(db),
-      termForToday(db),
-      getRequestAccess(),
-    ]);
+  const [
+    { term: asked, requirement: askedRequirement, task: askedTask },
+    terms,
+    today,
+    access,
+  ] = await Promise.all([
+    searchParams,
+    listMoneyTerms(db),
+    termForToday(db),
+    getRequestAccess(),
+  ]);
   const term =
     terms.find((t) => t.slug === asked) ??
     terms.find((t) => t.id === today?.id) ??
@@ -45,7 +56,10 @@ export default async function LeaderboardsPage({ searchParams }: Props) {
       </Page>
     );
   }
-  const boards = await loadLeaderboards(db, term.id, requirements);
+  const [boards, taskBoards] = await Promise.all([
+    loadLeaderboards(db, term.id, requirements),
+    leaderboardTasks(db, term.id, access),
+  ]);
   const first =
     requirements.find((r) => r.id === askedRequirement) ?? requirements[0]!;
   return (
@@ -57,7 +71,9 @@ export default async function LeaderboardsPage({ searchParams }: Props) {
         kind: r.kind,
         members: boards.get(r.id) ?? [],
       }))}
+      tasks={taskBoards}
       firstId={first.id}
+      firstTaskId={taskBoards.find((t) => t.id === askedTask)?.id ?? null}
       viewerId={access?.memberId ?? null}
     />
   );

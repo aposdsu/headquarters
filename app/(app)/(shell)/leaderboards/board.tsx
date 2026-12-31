@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, Check, SlidersHorizontal } from "lucide-react";
+import { format, parseISO } from "date-fns";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useMemo, useState, type ReactNode } from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
@@ -23,7 +24,9 @@ import {
   groupByClass,
   ordinal,
   rankByCredit,
+  rankByDone,
   type BoardMember,
+  type TaskBoardMember,
   type ClassRow,
   type Ranked,
 } from "@/lib/leaderboard";
@@ -36,7 +39,10 @@ import { amountFigure } from "../requirements/figures";
 // Filter button narrows it to one PNM class, or groups it by class. The term and
 // requirement are in the address; the filters and sort are the page's own.
 
-type SortBy = "member" | "class" | "credit";
+type SortBy = "member" | "class" | "credit" | "done";
+
+/** A row of a requirement's board, or of a task's (which has a date, not credit). */
+type Row = BoardMember & Partial<Pick<TaskBoardMember, "doneDay" | "doneOn">>;
 type GroupSortBy = "class" | "members" | "average" | "total";
 
 /** Which column's first press sorts downwards: most, newest, largest first. */
@@ -44,6 +50,7 @@ const FIRST_DOWN: Record<SortBy | GroupSortBy, boolean> = {
   member: false,
   class: true,
   credit: true,
+  done: false,
   members: true,
   average: true,
   total: true,
@@ -52,7 +59,9 @@ const FIRST_DOWN: Record<SortBy | GroupSortBy, boolean> = {
 export function Board({
   period,
   boards,
+  tasks,
   firstId,
+  firstTaskId,
   viewerId,
 }: {
   period: ReactNode;
@@ -62,29 +71,60 @@ export function Board({
     kind: Kind;
     members: BoardMember[];
   }[];
+  /** This term's tasks that get a board, soonest due first. */
+  tasks: {
+    id: string;
+    title: string;
+    dueOn: string;
+    members: TaskBoardMember[];
+  }[];
   /** The requirement the address asked for, or the first. */
   firstId: string;
+  /** The task the address asked for, if any. */
+  firstTaskId: string | null;
   viewerId: string | null;
 }) {
   // Every board is here already, so a tab switches at once and keeps the
   // filters; the address follows it, for sharing.
   const [requirementId, setRequirementId] = useState(firstId);
+  // A chosen task's board replaces the requirement's; the requirement stays
+  // chosen underneath, so removing the task goes back to its tab.
+  const [taskId, setTaskId] = useState(firstTaskId ?? "");
   const [pnmClass, setPnmClass] = useState("");
   const [grouped, setGrouped] = useState(false);
-  const [sort, setSort] = useState<{ by: SortBy; down: boolean }>({
-    by: "credit",
-    down: true,
-  });
+  const [sort, setSort] = useState<{ by: SortBy; down: boolean }>(
+    firstTaskId ? { by: "done", down: false } : { by: "credit", down: true },
+  );
   const [groupSort, setGroupSort] = useState<{
     by: GroupSortBy;
     down: boolean;
   }>({ by: "average", down: true });
 
-  const { members, kind, ...requirement } = boards.find(
-    (b) => b.id === requirementId,
-  )!;
+  const {
+    members: requirementMembers,
+    kind,
+    ...requirement
+  } = boards.find((b) => b.id === requirementId)!;
+  const task = tasks.find((t) => t.id === taskId);
+  const members: Row[] = useMemo(
+    () =>
+      task
+        ? task.members.map((m) => ({ ...m, credit: 0 }))
+        : requirementMembers,
+    [task, requirementMembers],
+  );
   const figure = (credit: number) => amountFigure(kind, credit);
-
+  const setUrl = (change: (params: URLSearchParams) => void) => {
+    const url = new URL(window.location.href);
+    change(url.searchParams);
+    window.history.replaceState(null, "", url);
+  };
+  const chooseTask = (id: string) => {
+    setTaskId(id);
+    setGrouped(false);
+    setSort({ by: "done", down: false });
+    setUrl((p) => (id ? p.set("task", id) : p.delete("task")));
+  };
   // Newest class first, as classes are read.
   const classes = useMemo(() => {
     const starts = new Map<string, string>();
@@ -104,8 +144,14 @@ export function Board({
   // none list in name order.
   const ranked = useMemo(
     () =>
-      rankByCredit(shown).sort((a, b) => b.credit - a.credit || byName(a, b)),
-    [shown],
+      task
+        ? rankByDone(shown).sort(
+            (a, b) => compareDone(a, b, false) || byName(a, b),
+          )
+        : rankByCredit(shown).sort(
+            (a, b) => b.credit - a.credit || byName(a, b),
+          ),
+    [shown, task],
   );
   const sorted = useMemo(
     () => [...ranked].sort(compareBy(sort)),
@@ -121,9 +167,11 @@ export function Board({
 
   const anyCredit = members.some((m) => m.credit > 0);
   const mine = ranked.find((m) => m.memberId === viewerId);
-  const filters = Number(Boolean(pnmClass)) + Number(grouped);
+  const filters =
+    Number(Boolean(task)) + Number(Boolean(pnmClass)) + Number(grouped);
   const count = grouped ? groups.length : shown.length;
   const clear = () => {
+    if (task) chooseTask("");
     setPnmClass("");
     setGrouped(false);
   };
@@ -135,6 +183,9 @@ export function Board({
 
   const panel = (
     <FilterBody
+      tasks={tasks}
+      taskId={taskId}
+      onTask={chooseTask}
       classes={classes}
       pnmClass={pnmClass}
       onClass={setPnmClass}
@@ -222,12 +273,14 @@ export function Board({
         <UnderlineTabs
           label="Requirements"
           tabs={boards.map((b) => ({ value: b.id, label: b.name }))}
-          value={requirementId}
+          value={task ? "" : requirementId}
           onChange={(id) => {
             setRequirementId(id);
-            const url = new URL(window.location.href);
-            url.searchParams.set("requirement", id);
-            window.history.replaceState(null, "", url);
+            setTaskId("");
+            setUrl((p) => {
+              p.set("requirement", id);
+              p.delete("task");
+            });
           }}
           // Pinned under the app bar on phones and tablets, so changing board
           // never means scrolling back up. A short window has no pinned app bar.
@@ -239,6 +292,13 @@ export function Board({
       <div className="max-lg:**:scroll-mt-12">
         {filters > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-3">
+            {task && (
+              <FilterChip
+                name="Task"
+                value={task.title}
+                onRemove={() => chooseTask("")}
+              />
+            )}
             {pnmClass && (
               <FilterChip
                 name="PNM class"
@@ -260,21 +320,22 @@ export function Board({
         )}
 
         <section
-          aria-label={requirement.name}
+          aria-label={task ? task.title : requirement.name}
           className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
         >
           <div className="flex min-h-12 flex-wrap items-center gap-x-2 border-b border-border-default bg-canvas-subtle px-4 py-2">
-            <h2 className={TYPE.sectionTitle}>{requirement.name}</h2>
             <div className="ml-auto flex items-center gap-2">
-              {!grouped && mine && (
-                <span className={cn("text-fg-muted", TYPE.small)}>
-                  You&apos;re {ordinal(mine.rank)} of {shown.length}
-                </span>
-              )}
+              <span className={cn("text-fg-muted", TYPE.small)}>
+                {grouped
+                  ? `${count} PNM ${count === 1 ? "class" : "classes"}`
+                  : mine
+                    ? `You're ${ordinal(mine.rank)} of ${shown.length}`
+                    : `${shown.length} ${shown.length === 1 ? "member" : "members"}`}
+              </span>
               {filter}
             </div>
           </div>
-          {!anyCredit ? (
+          {!task && !anyCredit ? (
             <p className="px-4 py-3 text-fg-muted">
               No {requirement.name} credit yet this term.
             </p>
@@ -292,6 +353,7 @@ export function Board({
               ranked={ranked}
               sort={sort}
               onSort={(by) => setSort(next(sort, by))}
+              byDate={Boolean(task)}
               figure={figure}
               viewerId={viewerId}
             />
@@ -315,9 +377,12 @@ function next<K extends SortBy | GroupSortBy>(
 /** Rows with no class always come last, whichever way the class column sorts. */
 function compareBy({ by, down }: { by: SortBy; down: boolean }) {
   const dir = down ? -1 : 1;
-  return (a: Ranked<BoardMember>, b: Ranked<BoardMember>) => {
+  return (a: Ranked<Row>, b: Ranked<Row>) => {
     if (by === "class" && !a.classStart !== !b.classStart) {
       return a.classStart ? -1 : 1;
+    }
+    if (by === "done") {
+      return compareDone(a, b, down) || byName(a, b);
     }
     const order =
       by === "member"
@@ -327,6 +392,16 @@ function compareBy({ by, down }: { by: SortBy; down: boolean }) {
           : a.credit - b.credit;
     return order * dir || byName(a, b);
   };
+}
+
+/** Earliest day first, or latest when `down`; members who haven't done it come last either way. */
+function compareDone(
+  a: { doneDay?: string | null },
+  b: { doneDay?: string | null },
+  down: boolean,
+) {
+  if (!a.doneDay || !b.doneDay) return Number(!a.doneDay) - Number(!b.doneDay);
+  return a.doneDay.localeCompare(b.doneDay) * (down ? -1 : 1);
 }
 
 function compareGroups({ by, down }: { by: GroupSortBy; down: boolean }) {
@@ -411,17 +486,28 @@ function MemberRows({
   ranked,
   sort,
   onSort,
+  byDate,
   figure,
   viewerId,
 }: {
-  rows: Ranked<BoardMember>[];
+  rows: Ranked<Row>[];
   /** In rank order, which is how phones list them. */
-  ranked: Ranked<BoardMember>[];
+  ranked: Ranked<Row>[];
   sort: { by: SortBy; down: boolean };
   onSort: (by: SortBy) => void;
+  /** A task's board: the last column is when each did it, not credit. */
+  byDate: boolean;
   figure: (credit: number) => string;
   viewerId: string | null;
 }) {
+  const last = (m: Row) =>
+    byDate ? (
+      <span className={cn("tabular-nums", !m.doneOn && "text-fg-muted")}>
+        {m.doneOn ?? "Not yet"}
+      </span>
+    ) : (
+      <Credit none={m.credit === 0}>{figure(m.credit)}</Credit>
+    );
   return (
     <>
       <ul className="md:hidden">
@@ -445,7 +531,7 @@ function MemberRows({
                 </span>
               )}
             </span>
-            <Credit none={m.credit === 0}>{figure(m.credit)}</Credit>
+            {last(m)}
           </li>
         ))}
       </ul>
@@ -467,8 +553,8 @@ function MemberRows({
                 onSort={onSort}
               />
               <Header
-                label="Credit"
-                sortKey="credit"
+                label={byDate ? "Done on" : "Credit"}
+                sortKey={byDate ? "done" : "credit"}
                 sort={sort}
                 onSort={onSort}
                 right
@@ -493,7 +579,7 @@ function MemberRows({
                 </td>
                 <td className="px-4 py-2 whitespace-nowrap">{m.pnmClass}</td>
                 <td className="px-4 py-2 text-right whitespace-nowrap">
-                  <Credit none={m.credit === 0}>{figure(m.credit)}</Credit>
+                  {last(m)}
                 </td>
               </tr>
             ))}
@@ -626,12 +712,18 @@ function You() {
 }
 
 function FilterBody({
+  tasks,
+  taskId,
+  onTask,
   classes,
   pnmClass,
   onClass,
   grouped,
   onGrouped,
 }: {
+  tasks: { id: string; title: string; dueOn: string }[];
+  taskId: string;
+  onTask: (value: string) => void;
   classes: string[];
   pnmClass: string;
   onClass: (value: string) => void;
@@ -641,11 +733,33 @@ function FilterBody({
   return (
     <div className="flex flex-col gap-4">
       <div>
+        <label htmlFor="leaderboard-task" className="mb-1 block font-semibold">
+          Task
+        </label>
+        <FilterCombobox
+          id="leaderboard-task"
+          none="No task"
+          listLabel="Tasks"
+          noMatch="No task matches."
+          options={tasks.map((t) => ({
+            value: t.id,
+            label: t.title,
+            detail: `Due ${format(parseISO(t.dueOn), "MMM d")}`,
+          }))}
+          value={taskId}
+          onChange={onTask}
+        />
+      </div>
+      <div>
         <label htmlFor="leaderboard-class" className="mb-1 block font-semibold">
           PNM class
         </label>
-        <ClassCombobox
-          classes={classes}
+        <FilterCombobox
+          id="leaderboard-class"
+          none="Any PNM class"
+          listLabel="PNM classes"
+          noMatch="No class matches."
+          options={classes.map((c) => ({ value: c, label: c }))}
           value={pnmClass}
           onChange={onClass}
           disabled={grouped}
@@ -659,7 +773,12 @@ function FilterBody({
       <CheckboxRow
         checked={grouped}
         onCheckedChange={onGrouped}
-        detail="One row per class, ranked by its members' average."
+        disabled={Boolean(taskId)}
+        detail={
+          taskId
+            ? "Grouping compares requirement credit, not tasks."
+            : "One row per class, ranked by its members' average."
+        }
       >
         Group by PNM class
       </CheckboxRow>
@@ -668,29 +787,35 @@ function FilterBody({
 }
 
 /**
- * A text field that searches the classes as you type and opens them under
- * itself, written to the WAI-ARIA combobox pattern. "Any PNM class" clears it.
+ * A text field that searches its options as you type and opens them under
+ * itself, written to the WAI-ARIA combobox pattern. The "none" option clears it.
  */
-function ClassCombobox({
-  classes,
+function FilterCombobox({
+  id,
+  none,
+  listLabel,
+  noMatch,
+  options,
   value,
   onChange,
-  disabled,
+  disabled = false,
 }: {
-  classes: string[];
+  id: string;
+  none: string;
+  listLabel: string;
+  noMatch: string;
+  options: { value: string; label: string; detail?: string }[];
   value: string;
   onChange: (value: string) => void;
-  disabled: boolean;
+  disabled?: boolean;
 }) {
   // The search typed while the list is open; null while it's closed.
   const [text, setText] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const needle = (text ?? "").trim().toLocaleLowerCase();
   const matches = [
-    ...(needle ? [] : [{ value: "", label: "Any PNM class" }]),
-    ...classes
-      .filter((c) => c.toLocaleLowerCase().includes(needle))
-      .map((c) => ({ value: c, label: c })),
+    ...(needle ? [] : [{ value: "", label: none, detail: undefined }]),
+    ...options.filter((o) => o.label.toLocaleLowerCase().includes(needle)),
   ];
   const pick = (picked: string) => {
     onChange(picked);
@@ -699,20 +824,18 @@ function ClassCombobox({
   return (
     <div>
       <input
-        id="leaderboard-class"
+        id={id}
         role="combobox"
         aria-expanded={text !== null}
-        aria-controls="leaderboard-class-options"
+        aria-controls={`${id}-options`}
         aria-autocomplete="list"
         aria-activedescendant={
-          text !== null && matches[active]
-            ? `leaderboard-class-${active}`
-            : undefined
+          text !== null && matches[active] ? `${id}-${active}` : undefined
         }
         autoComplete="off"
         disabled={disabled}
-        placeholder="Any PNM class"
-        value={text ?? value}
+        placeholder={none}
+        value={text ?? options.find((o) => o.value === value)?.label ?? ""}
         onFocus={() => setText("")}
         onClick={() => setText((t) => t ?? "")}
         onBlur={() => setText(null)}
@@ -737,18 +860,18 @@ function ClassCombobox({
       />
       {text !== null && (
         <ul
-          id="leaderboard-class-options"
+          id={`${id}-options`}
           role="listbox"
           // A list that scrolls is a Tab stop of its own, and this one closes
           // when its field loses focus, which would leave focus nowhere.
           tabIndex={-1}
-          aria-label="PNM classes"
+          aria-label={listLabel}
           className="mt-1 max-h-48 overflow-auto rounded-md border border-border-default bg-canvas p-1"
         >
           {matches.map((c, i) => (
             <li
               key={c.value}
-              id={`leaderboard-class-${i}`}
+              id={`${id}-${i}`}
               role="option"
               aria-selected={c.value === value}
               onMouseDown={(e) => {
@@ -760,12 +883,19 @@ function ClassCombobox({
                 i === active && "bg-control-hover",
               )}
             >
-              <span className="flex-1">{c.label}</span>
+              <span className="min-w-0 flex-1">
+                {c.label}
+                {c.detail && (
+                  <span className={cn("block text-fg-muted", TYPE.small)}>
+                    {c.detail}
+                  </span>
+                )}
+              </span>
               {c.value === value && <Check aria-hidden className="size-4" />}
             </li>
           ))}
           {matches.length === 0 && (
-            <li className="px-3 py-2 text-fg-muted">No class matches.</li>
+            <li className="px-3 py-2 text-fg-muted">{noMatch}</li>
           )}
         </ul>
       )}
