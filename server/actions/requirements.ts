@@ -741,9 +741,9 @@ export const describeTargetChange = defineRead({
       ...held.map((h) => h.memberId),
       ...adjusted.map((a) => a.memberId),
     ];
-    const [names, photos] = await Promise.all([
-      loadMemberNames(db, listed),
-      loadPhotoUrls(db, listed, "small"),
+    const [names, photos] = await allIn(db, [
+      async () => loadMemberNames(db, listed),
+      async () => loadPhotoUrls(db, listed, "small"),
     ]);
     const rows = new Map(
       changed.map((t) => {

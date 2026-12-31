@@ -121,15 +121,17 @@ export async function listCredits(
     )
     .orderBy(desc(credits.createdAt), desc(credits.id));
 
-  const [names, photos] = await Promise.all([
-    loadMemberNames(db, [
-      ...new Set(
-        rows.flatMap((r) =>
-          r.addedById ? [r.memberId, r.addedById] : [r.memberId],
+  const [names, photos] = await allIn(db, [
+    async () =>
+      loadMemberNames(db, [
+        ...new Set(
+          rows.flatMap((r) =>
+            r.addedById ? [r.memberId, r.addedById] : [r.memberId],
+          ),
         ),
-      ),
-    ]),
-    loadPhotoUrls(db, [...new Set(rows.map((r) => r.memberId))], "small"),
+      ]),
+    async () =>
+      loadPhotoUrls(db, [...new Set(rows.map((r) => r.memberId))], "small"),
   ]);
   const seen = where.viewer
     ? await eventsSeen(db, where.viewer, [
