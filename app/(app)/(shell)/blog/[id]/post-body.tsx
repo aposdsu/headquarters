@@ -1,10 +1,8 @@
 import Link from "next/link";
-import { Newspaper } from "lucide-react";
 import { Suspense, type ReactNode } from "react";
 import { z } from "zod";
 import { LinkPreviewCard } from "@/components/link-preview-card";
 import { RICH_TEXT } from "@/components/rich-text-style";
-import { buttonClass } from "@/components/ui/button";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { TYPE } from "@/components/ui/type";
 import { splitAtPreviews } from "@/lib/rich-text";
@@ -24,7 +22,6 @@ import { requireFeature } from "@/server/features/page";
 import { keptPreviews } from "@/server/links/previews";
 import { getRequestAccess } from "@/server/request";
 import { Box, plural } from "../../groups/parts";
-import { EmptyBox } from "../empty-box";
 import {
   AuthorAvatar,
   AuthorName,
@@ -44,9 +41,6 @@ import { SectionBoundary } from "./section-boundary";
 // author and, while it waits for approval, by publishers. For its own page,
 // and for the details panel beside Notifications, where it's arranged as on
 // phones.
-
-/** No such post, or none this member may open, which look the same. */
-export const POST_NOT_FOUND = "This post doesn't exist or was deleted.";
 
 /**
  * The post's title and body; in the panel, with no heading of its own. "gone"
@@ -175,17 +169,6 @@ export async function postPage(
     </>
   );
   return { title: post.title, body };
-}
-
-/** The panel's body for a post this member can't open. */
-export function PostGone() {
-  return (
-    <EmptyBox icon={Newspaper} title={POST_NOT_FOUND}>
-      <Link href="/blog" className={buttonClass()}>
-        Back to Blog
-      </Link>
-    </EmptyBox>
-  );
 }
 
 function byline(post: PostPage, timeZone: string): string {

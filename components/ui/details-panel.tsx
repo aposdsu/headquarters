@@ -212,6 +212,9 @@ export function DetailsPanel({
           {fullPage ? (
             <Link
               href={fullPage}
+              // Opening some pages records it (a message report's audit log
+              // entry), so the page loads only when it's opened.
+              prefetch={false}
               className={cn(buttonClass("invisible"), "h-10 w-auto lg:h-8")}
             >
               <Maximize2 aria-hidden />

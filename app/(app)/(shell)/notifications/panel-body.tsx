@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { closingPage } from "../events/[id]/close/close-data";
 import { ClosingScreen } from "../events/[id]/close/closing-screen";
-import { PostGone, postPage } from "../blog/[id]/post-body";
+import { postPage } from "../blog/[id]/post-body";
+import { PostNotFoundBox } from "../blog/post-not-found";
 import { loadReport } from "../message-reports/[id]/load";
 import { Report } from "../message-reports/[id]/report";
 import { accountPage } from "../money/members/[id]/account-body";
@@ -88,7 +89,7 @@ export async function panelBody(
     }
     case "post": {
       const page = await postPage(target.id, narrow);
-      if (page === "gone") return { ...gone, body: <PostGone /> };
+      if (page === "gone") return { ...gone, body: <PostNotFoundBox /> };
       return page
         ? { title: page.title || "Untitled post", body: page.body }
         : gone;
