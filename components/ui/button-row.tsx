@@ -1,0 +1,49 @@
+import type { ComponentProps } from "react";
+import { cn } from "@/lib/utils";
+
+/**
+ * How a set of buttons that ends a task is laid out, for the sticky action bar,
+ * a sheet or dialog footer and a confirmation alike.
+ *
+ * It goes by the width of the box holding the row, not the screen's. Narrower
+ * than `WIDE`, width follows how likely a button is to be pressed. `main`: the
+ * main button (the last child) fills the width and sits first, left; the other
+ * follows at its natural width. `equal`: both share the row in equal widths, in
+ * the order given. At `WIDE` and over, every button keeps its natural width,
+ * right-aligned, the main action last. Three or more buttons stack when narrow,
+ * the main one on top.
+ */
+export type ButtonWeight = "main" | "equal";
+
+// Written out in full, since Tailwind finds classes by reading the source.
+// "@min-[480px]" is the row's own width from which buttons keep their natural
+// width; the same number is in every class below.
+const ROW =
+  "flex gap-2 @min-[480px]:flex-row @min-[480px]:justify-end has-[>:nth-child(3)]:flex-col-reverse has-[>:nth-child(3)]:[&>*]:w-full has-[>:nth-child(3)]:[&>*]:flex-none @min-[480px]:has-[>:nth-child(3)]:flex-row @min-[480px]:has-[>:nth-child(3)]:[&>*]:w-auto";
+
+const WEIGHT = {
+  equal: "[&>*]:flex-1 @min-[480px]:[&>*]:flex-none",
+  main: "flex-row-reverse [&>:last-child]:flex-1 @min-[480px]:[&>:last-child]:flex-none",
+};
+
+export function buttonRowClass(weight: ButtonWeight = "main") {
+  return cn(ROW, WEIGHT[weight]);
+}
+
+/**
+ * The row sits in a box of its own that measures the space it has, so its
+ * layout follows the drawer, dialog or column it's in. `className` is for the
+ * row itself (its padding, say) and `boxClassName` for the box around it.
+ */
+export function ButtonRow({
+  weight = "main",
+  className,
+  boxClassName,
+  ...props
+}: ComponentProps<"div"> & { weight?: ButtonWeight; boxClassName?: string }) {
+  return (
+    <div className={cn("@container", boxClassName)}>
+      <div {...props} className={cn(buttonRowClass(weight), className)} />
+    </div>
+  );
+}
