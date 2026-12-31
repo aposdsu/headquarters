@@ -167,7 +167,7 @@ test.describe("details panel on the closing queue", { tag: "@desktop" }, () => {
     await page.goto("/closing-queue");
     const box = page
       .getByRole("heading", { name: "Waiting for approval" })
-      .locator("xpath=..");
+      .locator("xpath=ancestor::*[.//a][1]");
     const boxLinks = box.getByRole("link");
     const hrefs = await boxLinks.evaluateAll((els) =>
       els.map((el) => el.getAttribute("href") ?? ""),
