@@ -11,7 +11,7 @@ import { canBeUnused, isInUse } from "../storage/in-use.ts";
 import {
   getUploadSettings,
   isImageOnly,
-  removeStoredFileAfterCommit,
+  removeStoredFile,
   STORED_FILE_KINDS,
 } from "../storage/files.ts";
 import {
@@ -228,7 +228,7 @@ export const discardUpload = defineAction({
     if (!canBeUnused(file.kind) || (await isInUse(tx, file))) {
       return { fileId: file.id, kind: file.kind, deleted: false };
     }
-    await removeStoredFileAfterCommit(
+    await removeStoredFile(
       tx,
       file,
       actor.memberId,
