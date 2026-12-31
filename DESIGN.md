@@ -24,7 +24,7 @@ colors:
   accent-emphasis-dark: "#1F6FEB"
   success-fg: "#1A7F37"
   success-fg-dark: "#3FB950"
-  attention-fg: "#9A6700"
+  attention-fg: "#946300"
   attention-fg-dark: "#D29922"
   danger-fg: "#D1242F"
   danger-fg-dark: "#FF6A69"
@@ -387,7 +387,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 
 ### Secondary (status)
 - **Success Green** (`success-fg`, `success-muted`): "On pace", saved and approved.
-- **Attention Amber** (`attention-fg`, `attention-muted`, `attention-subtle-fg`): waiting for something, due soon, warnings such as a calendar clash. Attention words in the lines of a row that's a link (a settings group's problem summary, "Gamma Omicron can't be read") use `attention-subtle-fg`, which is `attention-fg` in dark: `attention-fg` measures only 4.33:1 on the hovered row's `control-hover`.
+- **Attention Amber** (`attention-fg`, `attention-muted`, `attention-subtle-fg`): waiting for something, due soon, warnings such as a calendar clash. Attention words in the lines of a row that's a link (a settings group's problem summary, "Gamma Omicron can't be read") use `attention-subtle-fg`, which is `attention-fg` in dark: it keeps more room on the hovered row's `control-hover` than `attention-fg` (6.31:1 against 4.62:1).
 - **Danger Red** (`danger-fg`, `danger-muted`, `button-danger`, `progress-fill-danger`): Behind, overdue, errors, and destructive buttons.
 - **Done Purple** (`done-fg`): finished things. A requirement that's met, a task that's done, a closed event.
 
@@ -482,8 +482,9 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Success text | Canvas | 5.08 | 7.45 |
 | Success text | Subtle canvas | 4.77 | 6.82 |
 | Success text | Success muted | 4.56 | 6.25 |
-| Attention text | Canvas | 4.87 | 7.50 |
-| Attention text | Subtle canvas | 4.57 | 6.86 |
+| Attention text | Canvas | 5.19 | 7.50 |
+| Attention text | Subtle canvas | 4.88 | 6.86 |
+| Attention text | Control hover | 4.62 | 5.56 |
 | Attention text (`attention-subtle-fg` light, `attention-fg` dark) | Attention muted | 6.58 | 6.33 |
 | Attention text in a link row's line (`attention-subtle-fg`: a settings group's problem summary), hovered | Control hover | 6.31 | 5.56 |
 | Danger text | Canvas | 5.24 | 6.77 |
@@ -516,8 +517,8 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Focus ring (UI) | Canvas | 5.19 | 4.08 |
 | Focus ring (UI), inside a hovered or current item, or an unselected segment | Control hover | 4.62 | 3.03 |
 | Focus ring (UI), inside a selected segment or a tinted row, lowest of the tints | Its own muted fill | 4.53 | 3.43 |
-| Backup codes running low (`attention-fg`, small 600) | Canvas | 4.87 | 7.50 |
-| Clash icon (`attention-fg`, UI) on a signed-up calendar block | Accent muted | 4.28 | 6.70 |
+| Backup codes running low (`attention-fg`, small 600) | Canvas | 5.19 | 7.50 |
+| Clash icon (`attention-fg`, UI) on a signed-up calendar block | Accent muted | 4.56 | 6.70 |
 | Signed-up calendar block border (`accent-emphasis`, UI) | Accent muted | 4.56 | 3.65 |
 | Google event border (`border-field`, UI) | Canvas | 3.45 | 3.57 |
 | Calendar color, strong (UI: dots, borders, swatches), lowest of the eight | Canvas | 4.86 | 4.53 |
@@ -550,10 +551,10 @@ Two exceptions are on purpose:
 | Done purple (setup step check, UI) | Canvas | 5.05 | 6.33 |
 | Accent fill (setup progress bar, UI) | Progress track | 4.10 | 3.03 |
 | `on-chapter` white (the letter mark and app icon) | Chapter color `#003087` | 11.85 | 11.85 |
-| Not ready clock (`attention-fg`, UI) on a ticked row | Accent muted | 4.28 | 6.70 |
-| A feature switch's unsaved-change bar (`attention-fg`, UI) | Canvas | 4.87 | 7.50 |
-| The same bar on a ticked row | Accent muted | 4.28 | 6.70 |
-| The same bar on the open or hovered row | Control hover | 4.33 | 5.56 |
+| Not ready clock (`attention-fg`, UI) on a ticked row | Accent muted | 4.56 | 6.70 |
+| A feature switch's unsaved-change bar (`attention-fg`, UI) | Canvas | 5.19 | 7.50 |
+| The same bar on a ticked row | Accent muted | 4.56 | 6.70 |
+| The same bar on the open or hovered row | Control hover | 4.62 | 5.56 |
 | Success label ("Everyone") on a ticked row, with the label's `canvas` fill | Canvas | 5.08 | 7.45 |
 
 - White on `heat-3` measures only 3.22 (light) and 3.10 (dark), which is why that step's count is dark in both modes.
@@ -6028,7 +6029,7 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 
 ### Status label (shadcn `Badge`, outline)
 - **Shape:** 22px tall, 8px side padding, full radius, 1px border, transparent background, label type, never wraps.
-- **In a row that's a link** (a subscribed calendar's "Can't read"), an attention or done label has a `canvas` background, so its words keep 4.87:1 and 5.05:1 while the row is hovered. On the hovered row's `control-hover` they would measure 4.33:1 and 4.49:1.
+- **In a row that's a link** (a subscribed calendar's "Can't read"), an attention or done label has a `canvas` background, so its words keep 5.19:1 and 5.05:1 while the row is hovered. On the hovered row's `control-hover` they would measure 4.62:1 and 4.49:1.
 - **Text centring:** the words are centred on their capital height, not their line box, so they look centred in every font: the text sits in its own block with `line-height: 1` and `text-box: trim-both cap alphabetic`. Counters do the same. Browsers without `text-box` show it centred on the line box, which is close.
 - **Variants:** text and border color.
   - **default:** `fg-muted` text on a `border-default` border.

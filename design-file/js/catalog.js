@@ -14,7 +14,7 @@ window.CATALOG = (function () {
     ['button-primary-hover', '#1C8139', '#196C2E', 'Green button hover'], ['button-danger', '#CF222E', '#DA3633', 'The final button of a confirmation'], ['button-danger-hover', '#A40E26', '#B62324', 'Red button hover (darker in both modes)'],
     ['button-default', '#F6F8FA', '#212830', 'Default buttons'], ['button-default-fg', '#25292E', '#F0F6FC', 'Default button text'],
     ['on-emphasis', '#FFFFFF', '#FFFFFF', 'Text on green, red and blue fills'], ['success-fg', '#1A7F37', '#3FB950', 'On pace, approved, saved'],
-    ['attention-fg', '#9A6700', '#D29922', 'Waiting, due soon, clashes'], ['danger-fg', '#D1242F', '#FF6A69', 'Behind, overdue, errors'],
+    ['attention-fg', '#946300', '#D29922', 'Waiting, due soon, clashes'], ['danger-fg', '#D1242F', '#FF6A69', 'Behind, overdue, errors'],
     ['done-fg', '#8250DF', '#AB7DF8', 'Met, done, closed'], ['attention-subtle-fg', '#7D4E00', '(attention-fg)', 'Attention text on attention-muted (light)'],
     ['accent-muted', '#DDF4FF', '#121D2F', 'Info flash, drop target'], ['success-muted', '#DAFBE1', '#12261E', 'Success flash, approved segment'],
     ['attention-muted', '#FFF8C5', '#272115', 'Attention flash, changed cell'], ['danger-muted', '#FFEBE9', '#25171C', 'Danger flash, rejected segment, file errors'],
