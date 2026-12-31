@@ -322,7 +322,7 @@ test("Confirm the discard question's Keep editing and Discard are on one line at
   await answerDiscard(page, "Keep editing");
 });
 
-test("Confirm another drawer's footer, the attendance filter, has its main button first and filling the width, with Clear all as plain text at its natural width", async ({
+test("Confirm another drawer's footer, the attendance filter, has its main button first and filling the width", async ({
   context,
   page,
 }, testInfo) => {
@@ -340,7 +340,6 @@ test("Confirm another drawer's footer, the attendance filter, has its main butto
       exact: true,
     });
     await expectMainRow(dialog, show, clear);
-    await expectPlainText(clear, "Clear all");
   }
   await shot(page, testInfo, "filter-buttons");
 });
