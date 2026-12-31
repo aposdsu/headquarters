@@ -62,18 +62,26 @@ test("Confirm an officer's event is on the chapter's calendar, a guest's No ther
       await officer.getByRole("option", { name: requirement }).click();
     }
     await credit.getByLabel("Credit", { exact: true }).fill("2h");
-    // Within the two weeks whose guests' answers the daily job reads.
+    // Within the two weeks whose guests' answers the daily job reads, by the
+    // runner's date or the chapter's, which is a day behind it in the evening.
     const soon = new Date();
     soon.setDate(soon.getDate() + 7);
     const month = soon.toLocaleString("en-US", { month: "short" });
     const day = officer.getByRole("button", {
       name: new RegExp(`^\\w{3}, ${month} ${soon.getDate()}$`),
     });
-    await officer.getByLabel("Start date").click();
-    const next = officer.getByRole("button", { name: "Next month" });
-    await expect(next).toBeVisible();
-    if (!(await day.isVisible())) await next.click();
-    await day.click();
+    const pick = async (field: string) => {
+      await officer.getByLabel(field).click();
+      const next = officer.getByRole("button", { name: "Next month" });
+      await expect(next).toBeVisible();
+      if (!(await day.isVisible())) await next.click();
+      await day.click();
+      await expect(next).toBeHidden();
+    };
+    await pick("Start date");
+    // A new event's sign-ups lock at the next full hour, whatever day it's on,
+    // which can pass before the member signs up. Lock them on the event's day.
+    await pick("Sign-ups lock date");
     await officer.getByRole("button", { name: "Create event" }).click();
     await expect(officer).toHaveURL(/\/events\/[0-9a-f-]{36}$/);
     const eventPage = officer.url();
