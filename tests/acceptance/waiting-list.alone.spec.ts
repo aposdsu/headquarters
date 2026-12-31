@@ -126,6 +126,11 @@ test("Confirm an admin turns on Members can choose Ask me first from Chapter set
     await expect(
       MAIN(page).getByRole("checkbox", { name: SETTING }),
     ).toBeChecked();
+    await expect(
+      MAIN(page).getByText(
+        "Spots are offered, and the hold counts, only between these hours in the chapter's time zone.",
+      ),
+    ).toBeVisible();
     await shot(page, testInfo, "events-settings-on");
 
     const other = await context.browser()!.newContext();
@@ -172,7 +177,7 @@ test("Confirm while the setting is on the joining dialog asks when a spot opens,
     ).toBeVisible();
     await expect(
       group.getByText(
-        "HQ holds the spot for you for 3 hours, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups lock, you're moved in at once.",
+        "The app holds the spot for you for 3 hours, counting only 8 AM to 10 PM. In the last 3 hours before sign-ups lock, you're moved in at once.",
       ),
     ).toBeVisible();
     await shot(page, testInfo, "join-dialog-with-choice");
@@ -216,7 +221,7 @@ test("Confirm a hold length and waking hours an admin changed show in the dialog
       page
         .getByRole("dialog", { name: "Join waiting list" })
         .getByText(
-          /HQ holds the spot for you for 2 hours, counting only 9 AM to 5 PM\./,
+          /The app holds the spot for you for 2 hours, counting only 9 AM to 5 PM\./,
         ),
     ).toBeVisible();
   } finally {
@@ -247,7 +252,7 @@ test("Confirm a hold length of 1.5 hours is written in the dialog as 1 hour 30 m
       page
         .getByRole("dialog", { name: "Join waiting list" })
         .getByText(
-          /HQ holds the spot for you for 1 hour 30 minutes, counting only 9 AM to 5 PM\./,
+          /The app holds the spot for you for 1 hour 30 minutes, counting only 9 AM to 5 PM\./,
         ),
     ).toBeVisible();
   } finally {

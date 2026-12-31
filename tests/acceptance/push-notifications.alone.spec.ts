@@ -205,7 +205,7 @@ test("Confirm a device saved with another key says push stopped there while its 
     await expect(page.getByText("Push stopped on this device.")).toBeVisible();
     await expect(
       page.getByText(
-        "HQ's setup for push changed. Turn it on again to keep getting it here.",
+        "The app's setup for push changed. Turn it on again to keep getting it here.",
       ),
     ).toBeVisible();
     await expect(turnOn(page)).toBeVisible();

@@ -8,7 +8,7 @@ import { expect, test } from "../support/test";
 needsDatabase();
 test.use({ baseURL: offURL });
 
-test("Confirm before any sending account is set up the page that sends a password link says HQ can't send email, and never says to check it", async ({
+test("Confirm before any sending account is set up the page that sends a password link says the app can't send email, and never says to check it", async ({
   page,
 }) => {
   const read = page.waitForResponse((r) =>
@@ -17,7 +17,7 @@ test("Confirm before any sending account is set up the page that sends a passwor
   await page.goto("/forgot-password");
   await read;
   await expect(
-    page.getByText("HQ can't send email right now.", { exact: true }),
+    page.getByText("The app can't send email right now.", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText(
@@ -31,7 +31,7 @@ test("Confirm before any sending account is set up the page that sends a passwor
   await click(page.getByRole("button", { name: "Email me a link" }));
   await expect(
     page.getByRole("heading", {
-      name: "HQ can't send email right now",
+      name: "The app can't send email right now",
       exact: true,
     }),
   ).toBeVisible();

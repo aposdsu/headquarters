@@ -1212,33 +1212,33 @@ describe("HQ's files account", () => {
 
     await note("files");
     expect(await words()).toBe(
-      `HQ can't upload files. Google ended its access to the files account. Uploads to shared files are off. ${ask}`,
+      `The app can't upload files. Google ended its access to the files account. Uploads to shared files are off. ${ask}`,
     );
     await note("sending");
     expect(await words()).toBe(
-      `HQ lost its Google connection. Google ended its access to 2 of HQ's accounts. ${ask}`,
+      `The app lost its Google connection. Google ended its access to 2 of its Google accounts. ${ask}`,
     );
     await note("calendar");
     expect(await words()).toBe(
-      `HQ lost its Google connection. Google ended its access to all 3 of HQ's accounts. ${ask}`,
+      `The app lost its Google connection. Google ended its access to all 3 of its Google accounts. ${ask}`,
     );
 
     // One that only lacks a permission still does its other work, so it
     // doesn't count.
     await note("calendar", { refusedAt: new Date() });
     expect(await words()).toBe(
-      `HQ lost its Google connection. Google ended its access to 2 of HQ's accounts. ${ask}`,
+      `The app lost its Google connection. Google ended its access to 2 of its Google accounts. ${ask}`,
     );
 
     // Not all for the same reason: one isn't allowed by the Workspace.
     const { noteStopped } = await load("@root/server/stopped.ts");
     await noteStopped(w.db, "calendar", "not-allowed");
     expect(await words()).toBe(
-      `HQ lost its Google connection. All 3 of HQ's accounts aren't working. ${ask}`,
+      `The app lost its Google connection. All 3 of its Google accounts aren't working. ${ask}`,
     );
     await note("sending", {});
     expect(await words()).toBe(
-      `HQ lost its Google connection. 2 of HQ's accounts aren't working. ${ask}`,
+      `The app lost its Google connection. 2 of its Google accounts aren't working. ${ask}`,
     );
   });
 });

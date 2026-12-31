@@ -333,23 +333,41 @@ describe("the admins' warning", () => {
     expect(await w.words()).toBeNull();
   });
 
+  it("Confirm the other words about accounts and devices call the app 'the app'", async () => {
+    const google = await load("@root/server/google/warning.ts");
+    const { pushWarning } = await load("@root/server/admins-warning.ts");
+    expect(google.NONE_WORKS).toBe(
+      "The app can't use any of its Google accounts right now.",
+    );
+    expect(google.ASK_SYSTEM_ADMIN).toContain("A setting the app needs is");
+    expect(
+      pushWarning({
+        keysWrong: true,
+        refused: [],
+        devices: 0,
+        otherKey: 0,
+        reached: 0,
+      }).text,
+    ).toContain("They still show in the app.");
+  });
+
   it.each([
     [
       "sending",
       37,
-      "HQ can't send email.",
+      "The app can't send email.",
       "Google ended its access to the sending account. 37 emails are waiting.",
     ],
     [
       "calendar",
       5,
-      "HQ can't update calendars.",
+      "The app can't update calendars.",
       "Google ended its access to the calendar account. 5 changes are waiting.",
     ],
     [
       "files",
       0,
-      "HQ can't upload files.",
+      "The app can't upload files.",
       "Google ended its access to the files account. Uploads to shared files are off.",
     ],
   ] as const)(
@@ -368,7 +386,7 @@ describe("the admins' warning", () => {
     w.google.grant(["https://www.googleapis.com/auth/gmail.readonly"]);
     await expect(w.call(w.env, SEND, "POST")).rejects.toThrow();
     expect(await w.words()).toEqual({
-      lead: "HQ can't send email.",
+      lead: "The app can't send email.",
       text: `It doesn't have permission to send from the sending account. 37 emails are waiting. ${ASK}`,
     });
   });
@@ -378,7 +396,7 @@ describe("the admins' warning", () => {
     await w.end("sending");
     await w.end("calendar");
     expect(await w.words()).toEqual({
-      lead: "HQ lost its Google connection.",
+      lead: "The app lost its Google connection.",
       text: `Email and calendar changes are waiting until it's fixed. ${ASK}`,
     });
   });
@@ -388,7 +406,7 @@ describe("the admins' warning", () => {
     expect(await w.words()).toBeNull();
     await w.hold("sending", 37);
     expect(await w.words()).toEqual({
-      lead: "HQ can't send email.",
+      lead: "The app can't send email.",
       text: `The sending account isn't set up. 37 emails are waiting. ${ASK}`,
     });
   });
@@ -399,13 +417,13 @@ describe("the admins' warning", () => {
     await w.hold("calendar", 5);
     const waits = "The calendar account isn't set up. 5 changes are waiting.";
     expect(await w.words()).toEqual({
-      lead: "HQ can't update calendars.",
+      lead: "The app can't update calendars.",
       text: `${waits} ${ASK}`,
     });
 
     await w.end("files");
     expect(await w.words()).toEqual({
-      lead: "HQ can't update calendars.",
+      lead: "The app can't update calendars.",
       text: `${waits} Uploads to shared files are off. ${ASK}`,
     });
   });
@@ -420,7 +438,7 @@ describe("the admins' warning", () => {
     await ended.hold("calendar", 5);
     await ended.end("sending");
     expect(await ended.words()).toEqual({
-      lead: "HQ can't send email.",
+      lead: "The app can't send email.",
       text: `Google ended its access to the sending account. 37 emails are waiting. ${waits} ${ASK}`,
     });
 
@@ -428,7 +446,7 @@ describe("the admins' warning", () => {
     await neither.hold("sending", 37);
     await neither.hold("calendar", 5);
     expect(await neither.words()).toEqual({
-      lead: "HQ can't send email.",
+      lead: "The app can't send email.",
       text: `The sending account isn't set up. 37 emails are waiting. ${waits} ${ASK}`,
     });
   });
@@ -436,7 +454,7 @@ describe("the admins' warning", () => {
   it("Confirm invitations held for a coming day are warned of while the sending account isn't set up", async () => {
     const w = await warned(CLIENT as Record<string, string>);
     expect(await w.words({ count: 600, day: "January 1" })).toEqual({
-      lead: "HQ can't send email yet.",
+      lead: "The app can't send email yet.",
       text: `600 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
     });
   });
