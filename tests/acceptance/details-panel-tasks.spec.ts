@@ -180,6 +180,21 @@ test.describe("details panel on Tasks", { tag: "@desktop" }, () => {
     ).toHaveAttribute("href", `/tasks/${target.id}`);
   });
 
+  test("Confirm a link to a task meant for another member opens no panel and the list shows as usual", async ({
+    context,
+    page,
+  }) => {
+    const mine = await memberWithTasks();
+    const theirs = await memberWithTasks(1);
+    await signIn(context, mine.member.email);
+    await page.goto(`/tasks?task=${theirs.made[0]!.id}`);
+    await expect(
+      MAIN(page).getByRole("link", { name: new RegExp(mine.made[0]!.title) }),
+    ).toBeVisible();
+    await expect(DIALOG(page)).toHaveCount(0);
+    await expect(page.getByText(theirs.made[0]!.title)).toHaveCount(0);
+  });
+
   test("Confirm Mark as done sits in the panel's footer, marks the task done with a toast and then reads Mark as not done", async ({
     context,
     page,
@@ -210,6 +225,21 @@ test("Confirm on a phone a task row opens the task's full page with no panel", a
   await MAIN(page)
     .getByRole("link", { name: new RegExp(target.title) })
     .click();
+  await expect(page).toHaveURL(new RegExp(`/tasks/${target.id}$`));
+  await expect(
+    page.getByRole("heading", { name: target.title, level: 1 }),
+  ).toBeVisible();
+  await expect(DIALOG(page)).toHaveCount(0);
+});
+
+test("Confirm on a phone a shared link to a task on the list lands on the task's full page with no dialog", async ({
+  context,
+  page,
+}) => {
+  const w = await memberWithTasks();
+  await signIn(context, w.member.email);
+  const target = w.made[0]!;
+  await page.goto(`/tasks?task=${target.id}`);
   await expect(page).toHaveURL(new RegExp(`/tasks/${target.id}$`));
   await expect(
     page.getByRole("heading", { name: target.title, level: 1 }),
