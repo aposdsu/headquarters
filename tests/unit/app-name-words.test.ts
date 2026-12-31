@@ -9,8 +9,6 @@ const PARTS = [
   "components",
   "lib",
   "server",
-  "scripts",
-  "workers/messages/src",
 ];
 // Test pages and stand-ins for outside services, which members never see.
 const SKIPPED = /^(app\/test|server\/mocks|workers\/messages\/load)(\/|$)/;

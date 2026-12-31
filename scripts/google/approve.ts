@@ -38,7 +38,7 @@ const isAddress = (typed: string) =>
 /** Google itself, with the client the person names. */
 export async function realGoogle(): Promise<Google> {
   say("In Google Cloud, open the chapter's internal project, Google Auth");
-  say(`Platform, Clients, and the app's web client. It has to list`);
+  say(`Platform, Clients, and HQ's web client. It has to list`);
   say(`${RETURN_ADDRESS} under Authorized redirect URIs.`);
   const client = {
     clientId: await askUntil(
@@ -113,7 +113,7 @@ export function whyNot(result: NotApproved | NoAnswer, address: string) {
     case "wrong-account":
       return `${result.signedInAs} approved, not ${address}, so nothing was kept. On Google's page, choose Use another account.`;
     case "missing-permission":
-      return `A box was left unticked, so the app couldn't ${letsHQ(result.missing)}. Tick every box.`;
+      return `A box was left unticked, so HQ couldn't ${letsHQ(result.missing)}. Tick every box.`;
     case "client-refused":
       return "Google doesn't take that client ID and secret. Copy both again.";
     case "refused":

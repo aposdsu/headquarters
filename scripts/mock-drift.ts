@@ -415,7 +415,7 @@ async function main() {
   for (const u of report.unreachable)
     console.log(`${u.service}: its description couldn't be read`);
   if (!report.findings.length && !report.rereads.length)
-    console.log("Nothing the app relies on has changed.");
+    console.log("Nothing HQ relies on has changed.");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {

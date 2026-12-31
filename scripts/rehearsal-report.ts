@@ -154,7 +154,7 @@ export function report(r: Rehearsal): string {
     `**${wentWell(r) ? "Everyone got in." : "Something went wrong."}**`,
     [
       `- Signed in: ${r.signedIn} of ${r.people}, in ${Math.round(r.signInSeconds)} seconds. ${mistyped} mistyped their password first.`,
-      `- Checked in: ${r.checkedIn} of ${r.people}, in ${Math.round(r.checkInSeconds)} seconds. ${late} scanned a code that had run out, ${twice} sent it twice, and ${weak} had a weak connection: ${lost} of them lost the app's first answer and tried again.`,
+      `- Checked in: ${r.checkedIn} of ${r.people}, in ${Math.round(r.checkInSeconds)} seconds. ${late} scanned a code that had run out, ${twice} sent it twice, and ${weak} had a weak connection: ${lost} of them lost HQ's first answer and tried again.`,
       `- On the list more than once: ${r.twice}.`,
       `- Right credit once the event was closed: ${r.rightCredit} of ${r.people}.`,
     ].join("\n"),

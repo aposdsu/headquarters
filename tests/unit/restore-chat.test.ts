@@ -284,7 +284,7 @@ it("asks again when Cloudflare is busy, and gives its reason when it refuses", a
 
 it("stops when HQ deleted the chat, and when the day's limit is reached", async () => {
   answers["restore-start"] = () => ({ closed: false });
-  await expect(go()).rejects.toThrow(/The app deleted/);
+  await expect(go()).rejects.toThrow(/HQ deleted/);
   expect(names()).toEqual(["restorable", "restore-start"]);
   answers["restore-start"] = () =>
     Response.json(
@@ -327,8 +327,8 @@ it("stops once restores have written all they may today, and never ends that run
 
 it("closes nothing unless HQ has the chat and answers", async () => {
   for (const [said, why] of [
-    [() => ({ known: false }), /The app has no chat/],
-    [() => new Response(null, { status: 503 }), /The app couldn't be reached/],
+    [() => ({ known: false }), /HQ has no chat/],
+    [() => new Response(null, { status: 503 }), /HQ couldn't be reached/],
   ] as const) {
     for (const what of ["restore", "open"]) {
       env.DO = what;

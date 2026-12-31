@@ -421,9 +421,7 @@ async function realPhone(
   // The sign-in page and home are both at `/`, one after the other.
   const second = both.findLastIndex((step) => step.opensPage);
   if (second < 1)
-    throw new Error(
-      "The real phone's sign-in didn't open the app's home page.",
-    );
+    throw new Error("The real phone's sign-in didn't open HQ's home page.");
   await page.goto(`${base}/events/${eventId}`);
   const event = await settled();
   await page.goto(base + code());
@@ -895,7 +893,7 @@ async function rehearse(
     // Its own sign-in and check-in.
     2 +
     screen.requests.count;
-  const stopsVercel = "The app stops until the 30 days are over";
+  const stopsVercel = "HQ stops until the 30 days are over";
   const strange = answers.filter((a) => !["checked-in", "already"].includes(a));
   return {
     people: PEOPLE,
@@ -924,7 +922,7 @@ async function rehearse(
         past: "refused until the minute is over",
       },
       {
-        what: "Sign-in requests from one address, in the app",
+        what: "Sign-in requests from one address, in HQ",
         used: watching.most.flood,
         limit: ONE_NETWORK.requestsAMinute,
         per: "a minute",
@@ -942,7 +940,7 @@ async function rehearse(
         used: messages() - messagesBefore,
         limit: 1_000,
         per: "a day",
-        past: "work for later waits, or the app does it itself",
+        past: "work for later waits, or HQ does it itself",
       },
       {
         what: "Emails",
@@ -984,7 +982,7 @@ async function rehearse(
       ...(strange.length
         ? [`Answers nobody should get: ${[...new Set(strange)].join(", ")}.`]
         : []),
-      `The database: at most ${watching.most.connections} connections from the app at once, ${watching.most.running} queries running and ${watching.most.waiting} waiting for another. The longest seen had been running ${watching.most.longestMs} ms.`,
+      `The database: at most ${watching.most.connections} connections from HQ at once, ${watching.most.running} queries running and ${watching.most.waiting} waiting for another. The longest seen had been running ${watching.most.longestMs} ms.`,
       ...(used && usedBefore
         ? [
             `The server: ${(used.seconds - usedBefore.seconds).toFixed(0)} seconds of processor time in ${busySeconds.toFixed(0)}, and at most ${used.megabytes.toFixed(0)} MB of memory.`,
@@ -993,8 +991,8 @@ async function rehearse(
       `The organiser's screen showed ${screen.shown.length} codes.`,
       `Work queued for later, closing included: ${queued.length ? queued.map((q) => `${q.rows} ${q.kind}`).join(", ") : "none"}.`,
       "Times are this computer's, for every phone but the first. The live site is further from its database, and can start more servers.",
-      "Closing tells everyone in the app. Pushes and emails about attendance are off until a member turns them on, as at launch. If everyone did, that's one of each a person, handed to QStash together.",
-      "Not counted: calls QStash makes back to the app, retries, PostHog (off here), and the hours the live database would stay awake.",
+      "Closing tells everyone in HQ. Pushes and emails about attendance are off until a member turns them on, as at launch. If everyone did, that's one of each a person, handed to QStash together.",
+      "Not counted: calls QStash makes back to HQ, retries, PostHog (off here), and the hours the live database would stay awake.",
       "This computer isn't Vercel: the first page after a quiet hour is slower there, while a server starts and the database wakes. Nor is it a phone on campus Wi-Fi.",
     ],
   };

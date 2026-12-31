@@ -38,7 +38,7 @@ try {
     console.log(`Changed ${first}. People see it within a minute.`);
     if (waits) {
       console.log(
-        "Anyone who just lost Messages can stay connected until the app next does its waiting work, by 6:00 am at the latest. Changing the switch on the Feature switches page disconnects them at once.",
+        "Anyone who just lost Messages can stay connected until HQ next does its waiting work, by 6:00 am at the latest. Changing the switch on the Feature switches page disconnects them at once.",
       );
     }
   } else {

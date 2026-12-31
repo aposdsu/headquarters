@@ -430,7 +430,7 @@ function rows(
   if (restore?.run !== sent.run || restore.opens_with !== null)
     throw new Error("Rows for a restore that isn't running");
   if (isChatErased(chapter.sql, chatId))
-    throw new Error("The app deleted this chat");
+    throw new Error("HQ deleted this chat");
   const now = Date.now();
   if (writtenToday(chapter.sql, now) >= ROWS_A_DAY)
     return { added: 0, repaired: 0, until: nextReset(now) };
