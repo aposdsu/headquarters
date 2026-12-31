@@ -51,9 +51,14 @@ import {
   tag,
 } from "./roster-helpers";
 import {
+  boxOf,
+  cutShort,
   enlarge,
   expectStackedBoxes,
   expectWholeWords,
+  inside,
+  largeTextBrowser,
+  seen,
   splitWords,
 } from "./large-text-helpers";
 import { expectFigureBeside } from "./layout-helpers";
@@ -692,6 +697,112 @@ test("Confirm Members behind lists members most requirements behind first, each 
     // So they don't stay at the top of the list for other runs.
     await removeMember(most.id);
     await removeMember(fewer.id);
+  }
+});
+
+test("Confirm with the page's text at 200% a requirement's name in Members behind shows whole in its label, which stays beside the member's avatar at normal size, and both Copy buttons show whole inside the box", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.skip(isPhone(page), "Sets its own width");
+  test.slow();
+  const officer = await officerWith("view-reports");
+  const t = tag();
+  const type = await makeAccountType(`Label type ${t}`);
+  // Made first, so it's the first label. Behind on more than other specs'
+  // members, so the row is among those the box shows at every width.
+  await makeRequirement("Service hours", "hours", [[type.id, 6000]]);
+  for (let i = 10; i < 30; i++) {
+    await makeRequirement(`Label ${i} ${t}`, "hours", [[type.id, 6000]]);
+  }
+  // With a phone, so there is someone to copy by email and by phone.
+  const member = await makeMember({
+    lastName: `Zq${t}`,
+    typeId: type.id,
+    phone: `555-${t}-Zq`,
+  });
+  const copyButtonsShowWhole = async (on: Page, at: string) => {
+    const box = whosBehind(on);
+    for (const name of ["Copy emails", "Copy phones"]) {
+      const button = box.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      const edges = await boxOf(box);
+      const rect = await boxOf(button);
+      expect
+        .soft(rect.left, `${at}: "${name}" starts left of the box`)
+        .toBeGreaterThanOrEqual(edges.left - 1);
+      expect
+        .soft(rect.right, `${at}: "${name}" ends right of the box`)
+        .toBeLessThanOrEqual(edges.right + 1);
+      expect
+        .soft(await cutShort(button), `${at}: "${name}" is cut off`)
+        .toEqual([]);
+      const words = await seen(button, "text");
+      expect
+        .soft(
+          words !== null && inside(words, rect),
+          `${at}: "${name}" keeps its words inside the button`,
+        )
+        .toBe(true);
+    }
+  };
+  try {
+    await signIn(context, officer.email);
+    for (const width of [390, 768, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(REPORTS);
+      const row = whosBehind(page)
+        .getByRole("listitem")
+        .filter({ hasText: member.lastName });
+      const label = row.getByText("Service hours", { exact: true });
+      // How much of the name the label is too narrow to show.
+      const cutBy = () =>
+        label.evaluate((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          return (
+            words.getBoundingClientRect().width -
+            el.getBoundingClientRect().width
+          );
+        });
+      await expect(label).toBeVisible();
+
+      const avatar = (await row
+        .getByText("PZ", { exact: true })
+        .boundingBox())!;
+      const at = (await label.boundingBox())!;
+      expect(
+        at.x,
+        `${width}px, normal size: the label is beside the avatar`,
+      ).toBeGreaterThanOrEqual(avatar.x + avatar.width);
+      expect(await cutBy(), `${width}px, normal size`).toBeLessThanOrEqual(1);
+
+      await enlarge(page, "page");
+      await shot(page, testInfo, `large-text-whos-behind-${width}`);
+      expect
+        .soft(await cutBy(), `${width}px: "Service hours" is cut off by`)
+        .toBeLessThanOrEqual(1);
+      await copyButtonsShowWhole(page, `${width}px, page text`);
+    }
+
+    const large = await largeTextBrowser("browser", {
+      viewport: { width: 390, height: 900 },
+    });
+    try {
+      await signIn(large.context, officer.email);
+      const phone = await large.context.newPage();
+      await phone.goto(REPORTS);
+      await expect(whosBehind(phone)).toBeVisible();
+      await enlarge(phone, "browser");
+      await shot(phone, testInfo, "large-text-whos-behind-browser-390");
+      await copyButtonsShowWhole(phone, "390px, browser text");
+    } finally {
+      await large.close();
+    }
+  } finally {
+    // So the member doesn't stay at the top of the list for other runs.
+    await removeMember(member.id);
   }
 });
 
