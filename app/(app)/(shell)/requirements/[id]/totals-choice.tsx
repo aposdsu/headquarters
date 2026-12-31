@@ -9,9 +9,11 @@ import { saveTotals } from "../actions";
 // Whether the totals column beside a requirement is showing, kept on the
 // member's account. The header's button and the tabs share the choice here.
 
-const Choice = createContext<{ hidden: boolean; toggle: () => void } | null>(
-  null,
-);
+// Outside a page that offers the choice, the totals show.
+const Choice = createContext<{ hidden: boolean; toggle: () => void }>({
+  hidden: false,
+  toggle: () => {},
+});
 
 export function TotalsChoice({
   hidden: initiallyHidden,
@@ -31,9 +33,7 @@ export function TotalsChoice({
 }
 
 export function useTotalsChoice() {
-  const choice = useContext(Choice);
-  if (!choice) throw new Error("Put this inside TotalsChoice.");
-  return choice;
+  return useContext(Choice);
 }
 
 /** "Hide totals" / "Show totals", on tablets and desktop. */
