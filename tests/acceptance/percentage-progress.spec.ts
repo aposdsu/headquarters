@@ -318,7 +318,9 @@ test("Confirm filtering the progress table by Behind shows everyone the behind c
   await page.goto(`/requirements/${s.requirementId}`);
   const row = (name: string) =>
     MAIN(page).getByRole("row").filter({ hasText: name });
-  await expect(MAIN(page).getByText(/3 members.*2 behind/)).toBeVisible();
+  const totals = page.getByRole("complementary", { name: "Totals" });
+  await expect(totals).toContainText(/Members\s*3/);
+  await expect(totals).toContainText(/Behind\s*2, 1 can't meet/);
 
   await choosePace(page, "Behind");
   await expect(row(behind)).toBeVisible();
