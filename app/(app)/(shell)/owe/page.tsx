@@ -4,6 +4,7 @@ import { getDb } from "@/server/db";
 import {
   getWhatIOwe,
   historyStart,
+  termStarts,
   treasurerName,
   unpaid,
 } from "@/server/dues";
@@ -34,9 +35,10 @@ export default async function WhatIOwePage() {
     listUnpaidOrders(db, actor, actor.memberId),
     getVenmoAccount(db),
   ]);
-  const [treasurer, from] = await Promise.all([
+  const [treasurer, from, starts] = await Promise.all([
     treasurerName(db),
     historyStart(db, term?.id ?? null),
+    termStarts(db),
   ]);
   const today = chapterToday(settings.timeZone);
   const owes = account.owedCents > 0;
@@ -66,7 +68,12 @@ export default async function WhatIOwePage() {
             today={today}
           />
           <div className="mt-4 md:mt-6">
-            <HistoryBox account={account} from={from} />
+            <HistoryBox
+              account={account}
+              from={from}
+              termStarts={starts}
+              today={today}
+            />
           </div>
         </div>
       </div>

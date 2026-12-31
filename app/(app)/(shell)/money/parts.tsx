@@ -1,12 +1,13 @@
 import { ChevronRight, Lock, Wallet } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ShowEarlier } from "./show-earlier";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { chargeLabel, dueDay, dueNow } from "@/lib/due-label";
 import { money } from "@/lib/money";
-import { dayDate } from "@/lib/term-dates";
+import { dayDate, dayDateYear } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import {
   chargeKey,
@@ -260,13 +261,16 @@ const oldestFirst = (a: Entry, b: Entry) =>
 /**
  * This term's and last term's charges (from `from` on), newest first, each
  * with the changes and payments toward it under it, oldest first. A payment
- * from before payments had a charge is a row of its own, by its date.
+ * from before payments had a charge is a row of its own, by its date. With
+ * `termStarts`, the terms before `from` follow behind "Show earlier".
  * Officers (`officer`) also see who changed dues and the private note; the
  * `…Menu`s give them each row's "…".
  */
 export function HistoryBox({
   account,
   from,
+  termStarts,
+  today,
   officer = false,
   feeMenu,
   paymentMenu,
@@ -275,14 +279,23 @@ export function HistoryBox({
   account: Account;
   /** The first day shown: the start of last term. */
   from: string;
+  /** Every term's first day, oldest first; with it, older entries are offered. */
+  termStarts?: string[];
+  /** Today, so a date in another year carries its year. */
+  today?: string;
   officer?: boolean;
   feeMenu?: (c: Charge) => ReactNode;
   paymentMenu?: (p: Payment) => ReactNode;
   changeMenu?: (c: DuesChange) => ReactNode;
 }) {
+  const day = (iso: string) =>
+    today && iso.slice(0, 4) !== today.slice(0, 4)
+      ? dayDateYear(iso)
+      : dayDate(iso);
   const charges = new Set(account.charges.map(chargeKey));
   const under = new Map<string, Entry[]>();
   const top: Entry[] = [];
+  const older: Entry[] = [];
   const add = (key: string, e: Entry) =>
     under.set(key, [...(under.get(key) ?? []), e]);
 
@@ -290,7 +303,7 @@ export function HistoryBox({
     const key = p.charge && chargeKey(p.charge);
     const toward = key && charges.has(key) ? p.charge : null;
     const meta = [
-      dayDate(p.paidOn),
+      day(p.paidOn),
       p.recordedBy && `Recorded by ${p.recordedBy}`,
       p.note,
     ]
@@ -306,14 +319,14 @@ export function HistoryBox({
         indent={Boolean(toward)}
         aria-label={
           toward
-            ? `Payment toward ${toward.name}, ${dayDate(p.paidOn)}, ${money(-p.amountCents)}`
+            ? `Payment toward ${toward.name}, ${day(p.paidOn)}, ${money(-p.amountCents)}`
             : undefined
         }
       />
     );
     const at = p.paidOn + p.recordedAt.toISOString();
     if (key && toward) add(key, { at, order: 1, row });
-    else if (p.paidOn >= from) top.push({ at, order: 1, row });
+    else (p.paidOn >= from ? top : older).push({ at, order: 1, row });
   }
   for (const c of account.changes) {
     add(chargeKey({ kind: "dues", id: c.termId }), {
@@ -324,7 +337,7 @@ export function HistoryBox({
           key={`change-${c.termId}`}
           title="Dues changed"
           meta={[
-            dayDate(c.changedOn),
+            day(c.changedOn),
             officer && c.by && `By ${c.by}`,
             `${money(c.fromCents)} to ${money(c.toCents)}`,
           ]
@@ -356,8 +369,8 @@ export function HistoryBox({
     const rows = (under.get(key) ?? []).sort(oldestFirst);
     // A charge from before `from` still shows while something under it is
     // recent, so a payment toward it is never hidden.
-    if (c.addedOn < from && !rows.some((r) => r.at >= from)) continue;
-    top.push({
+    const early = c.addedOn < from && !rows.some((r) => r.at >= from);
+    (early ? older : top).push({
       at: c.addedOn,
       order: 0,
       row: (
@@ -370,7 +383,7 @@ export function HistoryBox({
             ) : undefined
           }
           meta={[
-            dayDate(c.addedOn),
+            day(c.addedOn),
             c.accountType,
             c.kind === "late-fee" && c.forDues && `For ${c.forDues}`,
           ]
@@ -384,10 +397,28 @@ export function HistoryBox({
     });
   }
   top.sort(newestFirst);
+  // The older entries by term, the nearest term first.
+  const earlier = (termStarts ?? [])
+    .filter((start) => start < from)
+    .reverse()
+    .map((start, i, before) =>
+      older
+        .filter((e) => {
+          const at = e.at.slice(0, 10);
+          return (
+            (i === before.length - 1 || at >= start) &&
+            (i === 0 || at < before[i - 1])
+          );
+        })
+        .sort(newestFirst)
+        .map((e) => e.row),
+    )
+    .filter((rows) => rows.length > 0);
   return (
     <MoneyBox title="History">
       {top.length === 0 && <MutedRow>Nothing yet this term or last.</MutedRow>}
       {top.map((e) => e.row)}
+      {earlier.length > 0 && <ShowEarlier terms={earlier} />}
     </MoneyBox>
   );
 }

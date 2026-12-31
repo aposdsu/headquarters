@@ -1168,6 +1168,11 @@ export async function historyStart(
   return all[Math.max(0, at - 1)].startsOn;
 }
 
+/** The first day of every term, oldest first. */
+export async function termStarts(db: Database): Promise<string[]> {
+  return (await listMoneyTerms(db)).map((t) => t.startsOn);
+}
+
 /** The member a money account belongs to: their name, email and this term's account type. */
 export async function getMoneyMember(
   db: Database,
