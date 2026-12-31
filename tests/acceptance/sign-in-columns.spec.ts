@@ -39,17 +39,28 @@ async function content(
       top = Infinity,
       bottom = -Infinity,
       maxWidth = 0;
+    const rects: DOMRect[] = [];
     for (const el of Array.from(document.body.querySelectorAll("*"))) {
-      if (el.children.length) continue;
       if (
         el.closest(
           "footer,[role=contentinfo],script,style,noscript,a[href='/about'],a[href='/privacy']",
-        )
+        ) ||
+        el.querySelector("a[href='/about']") ||
+        getComputedStyle(el).visibility === "hidden"
       )
         continue;
-      const r = el.getBoundingClientRect();
+      // What a person sees: an element with nothing inside it, and each run of text.
+      if (!el.children.length) rects.push(el.getBoundingClientRect());
+      for (const node of Array.from(el.childNodes)) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim())
+          continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        rects.push(range.getBoundingClientRect());
+      }
+    }
+    for (const r of rects) {
       if (r.width < 4 || r.height < 4) continue;
-      if (getComputedStyle(el).visibility === "hidden") continue;
       const cx = (r.left + r.right) / 2;
       if (side === "left" && cx >= mid) continue;
       if (side === "right" && cx < mid) continue;
