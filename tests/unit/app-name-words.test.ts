@@ -4,12 +4,7 @@ import { expect, test } from "vitest";
 
 // The app is never called HQ in words people read: it is "the app", or the
 // name from settings. Code names and stored values aren't words about the app.
-const PARTS = [
-  "app",
-  "components",
-  "lib",
-  "server",
-];
+const PARTS = ["app", "components", "lib", "server"];
 // Test pages and stand-ins for outside services, which members never see.
 const SKIPPED = /^(app\/test|server\/mocks|workers\/messages\/load)(\/|$)/;
 
