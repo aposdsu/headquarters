@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { buttonClass } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TYPE } from "@/components/ui/type";
+import { TABLET_UP } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 
 // On tablet and desktop, a row in a list opens its page in this panel from
@@ -26,7 +27,7 @@ import { cn } from "@/lib/utils";
 // Back still closes the panel in one step.
 
 /** Tablets and up open a row in the panel; phones open its page. */
-const PANEL_WIDTH = "(min-width: 768px)";
+const PANEL_WIDTH = TABLET_UP;
 
 /** Opened from the list in this tab, so closing goes back a step. */
 let openedHere = false;
