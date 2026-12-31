@@ -1,4 +1,4 @@
-/* Events to close and Approvals, as one plan to look at before DESIGN.md changes. The Closing queue goes: closing an event
+/* Events to close and Approvals, as one plan. The Closing queue goes: closing an event
    moves to the Requirements page as "Events to close", beside the member's tasks, since any member can organise or chair an
    event; everything waiting on someone's approval moves to one Approvals page in the Officer section. Drawn from the
    existing screens (the Requirements page, Close event, a suggested event, a form submission, a blog post) with this
@@ -34,15 +34,15 @@
     return U.row({ title: esc(q.title), meta: 'Ended ' + esc(q.ended) + ' · waiting ' + days(q.days) + ' · ' + q.list + ' on the list' + (q.sent ? ' · ' + q.sent + ' sent attendance' : ''), link: true, go: 'close:' + q.id,
       extra: '<div class="labels row-labels">' + (q.days > 7 ? U.lbl('danger', 'Overdue') : '') + credit(q.credit) + '</div>' });
   }
-  // st: any (can close any event: Mine and All), tab, empty, loading, failed, approve (an organiser asked to approve a close), panel (a row's id)
+  // st: any (can close any event: All, then Mine), tab, empty, loading, failed, approve (an organiser asked to approve a close), panel (a row's id)
   function eventsToClose(ctx, st) {
     var rows = st.any ? ETC.slice() : ETC.filter(function (q) { return q.mine; });
     if (st.approve) rows.push({ id: 'p1a', title: 'Fall food drive at Vons', toApprove: 'Closed Mon, Mar 15 by Jordan Lee · 11 approved, 1 rejected', credit: ['Service 3h'] });
-    var mineN = ETC.filter(function (q) { return q.mine; }).length, tab = st.tab || 'mine';
+    var mineN = ETC.filter(function (q) { return q.mine; }).length, tab = st.tab || 'all'; // opens on All, as the Closing queue did
     if (st.any && tab === 'mine') rows = rows.filter(function (q) { return q.mine; });
     if (st.empty) rows = [];
     var title = '<h2 class="t-section" id="tr-c">Events to close</h2>';
-    var head = st.any ? '<div class="tr-h">' + title + '</div><div class="tr-tabs">' + U.tabs([{ t: 'Mine', n: st.loading || st.failed ? null : st.empty ? 0 : mineN, cur: tab === 'mine' }, { t: 'All', n: st.loading || st.failed ? null : st.empty ? 0 : ETC.length, cur: tab === 'all' }]) + '</div>'
+    var head = st.any ? '<div class="tr-h">' + title + '</div><div class="tr-tabs">' + U.tabs([{ t: 'All', n: st.loading || st.failed ? null : st.empty ? 0 : ETC.length, cur: tab === 'all' }, { t: 'Mine', n: st.loading || st.failed ? null : st.empty ? 0 : mineN, cur: tab === 'mine' }]) + '</div>'
       : '<div class="tr-h">' + title + (st.loading || st.failed ? '' : U.counter(rows.length)) + '</div>';
     var body;
     if (st.loading) body = U.box({ label: 'Events to close', body: U.skelRows(3) });
@@ -180,7 +180,7 @@
       if (item) overlay = panelFor(ctx, kind, item, order);
       if (st.next) toast = U.toast(st.next, 'ok');
     }
-    return { nav: 'closing', body: head + body, overlay: overlay || undefined, toast: toast || undefined, me: M(st.who === 'admin' ? 'df' : st.who === 'forms' ? 'am' : 'pr') };
+    return { nav: 'approvals', body: head + body, overlay: overlay || undefined, toast: toast || undefined, me: M(st.who === 'admin' ? 'df' : st.who === 'forms' ? 'am' : 'pr') };
   };
   // The row's own page in the details panel, with that page's Approve in the panel's footer.
   function panelFor(ctx, kind, x, order) {
@@ -221,7 +221,7 @@
     };
   }
   // The menu frames are tall enough to show every group, the Admin group included.
-  var TALL = { viewport: true, vh: { phone: 1240, tablet: 1100, desktop: 1100 } };
+  var TALL = { viewport: true, vh: { phone: 1240, tablet: 1100, desktop: 1240 } };
   function row(name, fn, o) { return { name: name, frames: frames(fn, o) }; }
   function grp(title, ref, rows) { return { title: title, ref: ref, rows: rows }; }
 
@@ -280,10 +280,10 @@
       row('An admin: every Officer page, then Admin', menuOpen('approvals', { who: 'admin' }), mix(ADMIN, TALL))]),
     grp('2. Requirements › Events to close', 'Under Tasks: the right column on desktop, last on tablets and phones', [
       row('A chair with two events to close (no Close task in To do)', page('planTasks', CH()), CHAIR),
-      row('Someone who can close any event: Mine and All', page('planTasks', { any: true, me: 'pr' }), OFFICER),
-      row('All: the one waiting 10 days is Overdue', page('planTasks', { any: true, tab: 'all', me: 'pr' }), mix(OFFICER, { only: ['desktop', 'phone'] })),
+      row('Someone who can close any event: All first, and Mine', page('planTasks', { any: true, me: 'pr' }), OFFICER),
+      row('Mine: the events they organise or chair', page('planTasks', { any: true, tab: 'mine', me: 'pr' }), mix(OFFICER, { only: ['desktop', 'phone'] })),
       row('A row opens Close event in the details panel', page('planTasks', CH({ panel: 'p1' })), mix(CHAIR, { only: ['tablet', 'desktop'], viewport: true })),
-      row('An organiser asked to approve someone else’s close (to decide)', page('planTasks', CH({ approve: true })), mix(CHAIR, { only: ['desktop', 'phone'] })),
+      row('An organiser asked to approve someone else’s close', page('planTasks', CH({ approve: true })), mix(CHAIR, { only: ['desktop', 'phone'] })),
       row('The organiser opens it: Approve in the panel', page('planTasks', CH({ approve: true, panel: 'p1a' })), mix(CHAIR, { only: ['desktop'], viewport: true })),
       row('Nothing waiting, for someone who can close any event', page('planTasks', { any: true, empty: true, me: 'pr' }), mix(OFFICER, { only: ['desktop', 'phone'] })),
       row('Loading', page('planTasks', CH({ loading: true })), mix(CHAIR, { only: ['desktop', 'phone'] })),
