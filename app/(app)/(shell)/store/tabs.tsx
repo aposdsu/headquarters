@@ -33,6 +33,7 @@ export function StoreTabs({
         if (tab === "items") next.delete("tab");
         else next.set("tab", tab);
         next.delete("show");
+        next.delete("order");
         const query = next.toString();
         router.replace(query ? `${path}?${query}` : path, { scroll: false });
       }}
