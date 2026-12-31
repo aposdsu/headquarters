@@ -10,7 +10,7 @@ import {
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { seedPost, makeWriter } from "./blog-helpers";
+import { seedPost, makePublisher } from "./blog-helpers";
 import { back } from "./discard-helpers";
 import {
   note,
@@ -83,7 +83,7 @@ async function world() {
   if (!order.ok) throw new Error(JSON.stringify(order));
   const orderId = order.data.id as string;
 
-  const writer = await makeWriter();
+  const writer = await makePublisher();
   const postId = await seedPost(writer, `Spring recap ${t}`, "published");
 
   const text = {
