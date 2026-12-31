@@ -103,6 +103,11 @@ async function world() {
   // Publishing the post and placing the order made the app notify the
   // recipient itself. Only the rows made below are the test's own, so the
   // count of rows that open in the panel is theirs alone.
+  // Publishing a post tells members through the outbox, later; send those now
+  // so none arrives after the clearing below.
+  const { handlers } = await import("../../server/jobs/handlers.ts");
+  const { processOutbox } = await import("../../server/jobs/outbox.ts");
+  await processOutbox(getDb(), handlers);
   await sql("delete from notifications where member_id = $1", [recipient.id]);
 
   const text = {
