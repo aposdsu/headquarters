@@ -49,6 +49,7 @@ const order = (over: Partial<StoreOrder>): StoreOrder => ({
   totalCents: 3500,
   status: "not-paid",
   orderedAt: new Date("2027-03-02T18:00:00Z"),
+  pickedUpAt: null,
   ...over,
 });
 
