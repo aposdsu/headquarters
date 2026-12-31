@@ -1304,7 +1304,7 @@ test("Confirm Edit… lists the first 10 members who change, Show more reveals t
   const affected = dialog.getByRole("group", { name: "Affected members" });
   await expect(affected.getByRole("listitem")).toHaveCount(10);
   await expect(
-    affected.getByText("Empty, then 6195550123").first(),
+    affected.getByText("Empty, then +1 (619) 555-0123").first(),
   ).toBeVisible();
   await expect(dialog.getByText(/doesn't change|don't change/)).toHaveCount(0);
   await click(affected.getByRole("button", { name: "Show more" }));
