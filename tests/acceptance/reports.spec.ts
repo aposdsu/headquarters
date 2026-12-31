@@ -51,9 +51,14 @@ import {
   tag,
 } from "./roster-helpers";
 import {
+  boxOf,
+  cutShort,
   enlarge,
   expectStackedBoxes,
   expectWholeWords,
+  inside,
+  largeTextBrowser,
+  seen,
   splitWords,
 } from "./large-text-helpers";
 import { expectFigureBeside } from "./layout-helpers";
@@ -689,7 +694,7 @@ test("Confirm Who's behind lists members most requirements behind first, each wi
   }
 });
 
-test("Confirm with the page's text at 200% a requirement's name in Who's behind shows whole in its label, which stays beside the member's avatar at normal size", async ({
+test("Confirm with the page's text at 200% a requirement's name in Who's behind shows whole in its label, which stays beside the member's avatar at normal size, and both Copy buttons show whole inside the box", async ({
   context,
   page,
 }, testInfo) => {
@@ -705,7 +710,37 @@ test("Confirm with the page's text at 200% a requirement's name in Who's behind 
   for (let i = 10; i < 30; i++) {
     await makeRequirement(`Label ${i} ${t}`, "hours", [[type.id, 6000]]);
   }
-  const member = await makeMember({ lastName: `Zq${t}`, typeId: type.id });
+  // With a phone, so there is someone to copy by email and by phone.
+  const member = await makeMember({
+    lastName: `Zq${t}`,
+    typeId: type.id,
+    phone: `555-${t}-Zq`,
+  });
+  const copyButtonsShowWhole = async (on: Page, at: string) => {
+    const box = whosBehind(on);
+    for (const name of ["Copy emails", "Copy phones"]) {
+      const button = box.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      const edges = await boxOf(box);
+      const rect = await boxOf(button);
+      expect
+        .soft(rect.left, `${at}: "${name}" starts left of the box`)
+        .toBeGreaterThanOrEqual(edges.left - 1);
+      expect
+        .soft(rect.right, `${at}: "${name}" ends right of the box`)
+        .toBeLessThanOrEqual(edges.right + 1);
+      expect
+        .soft(await cutShort(button), `${at}: "${name}" is cut off`)
+        .toEqual([]);
+      const words = await seen(button, "text");
+      expect
+        .soft(
+          words !== null && inside(words, rect),
+          `${at}: "${name}" keeps its words inside the button`,
+        )
+        .toBe(true);
+    }
+  };
   try {
     await signIn(context, officer.email);
     for (const width of [390, 768, 1024]) {
@@ -742,6 +777,22 @@ test("Confirm with the page's text at 200% a requirement's name in Who's behind 
       expect
         .soft(await cutBy(), `${width}px: "Service hours" is cut off by`)
         .toBeLessThanOrEqual(1);
+      await copyButtonsShowWhole(page, `${width}px, page text`);
+    }
+
+    const large = await largeTextBrowser("browser", {
+      viewport: { width: 390, height: 900 },
+    });
+    try {
+      await signIn(large.context, officer.email);
+      const phone = await large.context.newPage();
+      await phone.goto(REPORTS);
+      await expect(whosBehind(phone)).toBeVisible();
+      await enlarge(phone, "browser");
+      await shot(phone, testInfo, "large-text-whos-behind-browser-390");
+      await copyButtonsShowWhole(phone, "390px, browser text");
+    } finally {
+      await large.close();
     }
   } finally {
     // So the member doesn't stay at the top of the list for other runs.
