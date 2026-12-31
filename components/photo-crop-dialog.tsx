@@ -90,13 +90,7 @@ function CropDialog(props: CropDialogProps) {
   );
 }
 
-function Cropper({
-  photo,
-  problem,
-  saving,
-  onSave,
-  shape,
-}: CropDialogProps) {
+function Cropper({ photo, problem, saving, onSave, shape }: CropDialogProps) {
   const words = SHAPES[shape];
   const size = photo
     ? { width: photo.bitmap.width, height: photo.bitmap.height }
