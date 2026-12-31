@@ -70,6 +70,7 @@ import {
   type EventReminder,
 } from "@/lib/event-reminder";
 import { keySaved } from "@/lib/kept-rows";
+import { defaultSignUpsLock } from "@/lib/sign-ups-lock";
 import { sanitizeRichText } from "@/lib/rich-text";
 import { prepareUpload } from "@/lib/prepare-upload";
 import { parseDuration } from "@/lib/duration";
@@ -792,9 +793,18 @@ function FormBody({
   const [signUpsOpen, setSignUpsOpen] = useState<When>(
     initial.signUpsOpen ?? { date: "", time: null },
   );
-  const [signUpsLock, setSignUpsLock] = useState<When>(
-    initial.signUpsLock ?? { date: "", time: null },
+  // The lock a saved event has, or one set or cleared here. A new event has
+  // none chosen until then, and its lock follows the start.
+  const [chosenLock, setSignUpsLock] = useState<When | null>(
+    saved ? (initial.signUpsLock ?? { date: "", time: null }) : null,
   );
+  const signUpsLock =
+    chosenLock ??
+    defaultSignUpsLock(
+      { date: start.date, time: allDay ? 0 : (start.time ?? 0) },
+      new Date(reminderClock.now),
+      timeZone,
+    );
   const [calendar, setCalendar] = useState(initial.calendar);
   const [seeSome, setSeeSome] = useState(initial.whoCanSee !== "everyone");
   // They picked "Everyone in the chapter" for the calendar chosen now.
@@ -2370,7 +2380,14 @@ function FormBody({
                 label="Sign-ups lock"
                 hint="After this, members can't sign up or cancel. You can still change the list."
                 value={signUpsLock}
-                onChange={edit(setSignUpsLock)}
+                onChange={(next) => {
+                  // The time field reports its value on every blur.
+                  if (
+                    next.date !== signUpsLock.date ||
+                    next.time !== signUpsLock.time
+                  )
+                    edit(setSignUpsLock)(next);
+                }}
                 onTypo={typo("lock")}
                 bad={typos.has("lock")}
                 today={today}
