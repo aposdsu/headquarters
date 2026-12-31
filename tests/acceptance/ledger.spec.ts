@@ -289,8 +289,10 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await expectNoDialog(page);
   await expect(page).not.toHaveURL(/entry=/);
   await expect(main(page).getByText(`Paper ${t}`)).toHaveCount(0);
+  // With other entries on the ledger the filters match nothing; when this was
+  // the only entry, the ledger is empty.
   await expect(
-    main(page).getByText("Nothing matches these filters."),
+    main(page).getByText(/^Nothing (matches these filters|in the ledger yet)/),
   ).toBeVisible();
 });
 
