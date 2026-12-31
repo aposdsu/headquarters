@@ -1217,9 +1217,13 @@ test("Confirm saving dues of 0.00 keeps the type's dues at $0, with its members 
   await context.clearCookies();
   await signIn(context, free.email);
   await page.goto("/owe");
+  // Exact, so the home page box's "Nothing to pay." can't stand in for it.
   await expect(
-    main(page).getByText("You don't owe anything").first(),
+    main(page).getByText("Nothing to pay", { exact: true }).first(),
   ).toBeVisible();
+  await expect(main(page)).not.toContainText(
+    "Dues, fees and store orders show",
+  );
   await expect(main(page)).not.toContainText("$0.00");
   await expect(main(page)).not.toContainText("Fall 2026 dues");
   await shot(page, testInfo, "what I owe with dues of zero");
