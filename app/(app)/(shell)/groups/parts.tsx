@@ -122,6 +122,7 @@ export function DetailGrid({
   side,
   main,
   remove,
+  narrow,
 }: {
   /** The labels and lines under the title. */
   head?: ReactNode;
@@ -129,9 +130,17 @@ export function DetailGrid({
   main: ReactNode;
   /** The danger outline "Delete…" button. */
   remove?: ReactNode;
+  /** In the details panel, one column as on phones at every width. */
+  narrow?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-1 items-start gap-4 pb-24 [grid-template-areas:'head'_'side'_'main'_'remove'] lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-6 lg:pb-0 lg:[grid-template-areas:'head_side'_'main_side'_'main_remove'] tablet-side:grid-cols-[minmax(0,1fr)_256px] tablet-side:gap-x-6 tablet-side:[grid-template-areas:'head_side'_'main_side'_'remove_.']">
+    <div
+      className={
+        narrow
+          ? "grid grid-cols-1 items-start gap-4 [grid-template-areas:'head'_'side'_'main'_'remove']"
+          : "grid grid-cols-1 items-start gap-4 pb-24 [grid-template-areas:'head'_'side'_'main'_'remove'] lg:grid-cols-[minmax(0,1fr)_var(--side-column)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-6 lg:pb-0 lg:[grid-template-areas:'head_side'_'main_side'_'main_remove'] tablet-side:grid-cols-[minmax(0,1fr)_256px] tablet-side:gap-x-6 tablet-side:[grid-template-areas:'head_side'_'main_side'_'remove_.']"
+      }
+    >
       <div className="flex flex-col gap-1 [grid-area:head] empty:hidden">
         {head}
       </div>

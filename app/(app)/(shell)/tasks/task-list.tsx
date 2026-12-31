@@ -9,8 +9,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { DetailsPanel, PanelLink } from "@/components/ui/details-panel";
 import { withUndo } from "@/components/ui/undo";
 import { Checkbox } from "@/components/ui/checkbox";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -23,8 +24,10 @@ import { ANSWERS_LABEL, STATE_LABEL } from "./state-label";
 
 // The Tasks section of Requirements: To do, Done and Closed, each a box of
 // task rows. A row's checkbox ticks the task off at once, with Undo; the rest
-// of the row opens the task. The dues task ticks itself off, and a hand-over
-// and a form are done on their own page, so none of them has a checkbox.
+// of the row opens the task: its page on phones, and on tablet and desktop the
+// details panel beside the list. The dues task ticks itself off, and a
+// hand-over and a form are done on their own page, so none of them has a
+// checkbox.
 
 export type TaskRowView = {
   id: string;
@@ -58,12 +61,30 @@ function what(done: boolean) {
   return done ? "mark the task done" : "mark the task not done";
 }
 
+/** Where Tasks is, and the same with one task open in the panel. */
+const LIST = "/tasks";
+const openIn = (id: string) => `${LIST}?task=${id}`;
+
+/** Opens in the panel: a row that goes to the task's own page. */
+const panelRows = (rows: TaskRowView[]) => rows.filter((t) => !t.href);
+
 export function TaskTabs({
   tasks,
+  panel,
 }: {
   tasks: Record<TabValue, TaskRowView[]>;
+  /** The task open in the panel, from the address. */
+  panel?: { id: string; title: string; body: ReactNode } | null;
 }) {
-  const [tab, setTab] = useState<TabValue>("todo");
+  // A shared link opens the tab its task is in.
+  const [tab, setTab] = useState<TabValue>(
+    () =>
+      (["todo", "done", "closed"] as const).find(
+        (t) => panel && tasks[t].some((r) => r.id === panel.id),
+      ) ?? "todo",
+  );
+  const rows = panelRows(tasks[tab]);
+  const at = panel ? rows.findIndex((r) => r.id === panel.id) : -1;
   return (
     <>
       <UnderlineTabs
@@ -78,8 +99,27 @@ export function TaskTabs({
         className="mb-4 border-b border-border-default"
       />
       <ul className="overflow-hidden rounded-md border border-border-default bg-canvas">
-        <TaskItems rows={tasks[tab]} empty={EMPTY[tab]} />
+        <TaskItems
+          rows={tasks[tab]}
+          empty={EMPTY[tab]}
+          openId={panel?.id}
+          inPanel
+        />
       </ul>
+      {panel && (
+        <DetailsPanel
+          title={panel.title}
+          fullPage={`/tasks/${panel.id}`}
+          position={at < 0 ? "" : `${at + 1} of ${rows.length}`}
+          previous={at > 0 ? openIn(rows[at - 1]!.id) : null}
+          next={
+            at >= 0 && at < rows.length - 1 ? openIn(rows[at + 1]!.id) : null
+          }
+          close={LIST}
+        >
+          {panel.body}
+        </DetailsPanel>
+      )}
     </>
   );
 }
@@ -92,11 +132,17 @@ export function TaskItems({
   rows,
   empty = EMPTY.todo,
   halfWidth,
+  openId,
+  inPanel,
 }: {
   rows: TaskRowView[];
   empty?: string;
   /** In one of two columns, where a tablet's is as narrow as a phone. */
   halfWidth?: boolean;
+  /** The task open in the details panel. */
+  openId?: string;
+  /** Rows open in the details panel on tablet and desktop. */
+  inPanel?: boolean;
 }) {
   // A tick shows at once; the page's fresh lists replace it once it's saved.
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
@@ -137,6 +183,8 @@ export function TaskItems({
       key={t.id}
       task={t}
       href={t.href}
+      panelHref={inPanel && !t.href ? openIn(t.id) : undefined}
+      open={t.id === openId}
       halfWidth={halfWidth}
       lead={
         t.auto ? (
@@ -188,11 +236,17 @@ export function TaskRow({
   task,
   lead,
   href = `/tasks/${task.id}`,
+  panelHref,
+  open,
   halfWidth,
 }: {
   task: TaskRowView;
   lead: React.ReactNode;
   href?: string;
+  /** Tasks' address with this task open in the details panel. */
+  panelHref?: string;
+  /** Its details panel is open. */
+  open?: boolean;
   /** In one of two columns, where a tablet's is as narrow as a phone. */
   halfWidth?: boolean;
 }) {
@@ -247,31 +301,39 @@ export function TaskRow({
       />
     </>
   );
+  const link = (className: string, children: ReactNode) =>
+    panelHref ? (
+      <PanelLink
+        href={href}
+        panelHref={panelHref}
+        open={open}
+        className={className}
+      >
+        {children}
+      </PanelLink>
+    ) : (
+      <Link href={href} prefetch={false} className={className}>
+        {children}
+      </Link>
+    );
   // With nothing to tick, the whole row is one link.
   if (task.handOver || task.form) {
     return (
       <li className="border-border-muted not-first:border-t">
-        <Link
-          href={href}
-          prefetch={false}
-          className="flex items-start gap-3 pl-4 focus-inside hover:bg-control-hover"
-        >
-          {leadBox}
-          <span className={grid}>{body}</span>
-        </Link>
+        {link(
+          "flex items-start gap-3 pl-4 focus-inside hover:bg-control-hover",
+          <>
+            {leadBox}
+            <span className={grid}>{body}</span>
+          </>,
+        )}
       </li>
     );
   }
   return (
     <li className="flex items-start gap-3 border-border-muted pl-4 not-first:border-t">
       {leadBox}
-      <Link
-        href={href}
-        prefetch={false}
-        className={cn(grid, "focus-inside hover:bg-control-hover")}
-      >
-        {body}
-      </Link>
+      {link(cn(grid, "focus-inside hover:bg-control-hover"), body)}
     </li>
   );
 }

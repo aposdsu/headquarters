@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ActionBar } from "@/components/ui/details-panel";
 import { within15s, couldnt } from "@/lib/utils";
 import { actionBar, actionBarButton } from "../../groups/parts";
 import { tick, untick } from "../actions";
@@ -32,7 +33,7 @@ export function MarkDone({ id, done }: { id: string; done: boolean }) {
   }
 
   return (
-    <div data-bottom-bar className={actionBar}>
+    <ActionBar className={actionBar}>
       <Button
         variant={done ? "default" : "primary"}
         className={actionBarButton}
@@ -41,6 +42,6 @@ export function MarkDone({ id, done }: { id: string; done: boolean }) {
       >
         {done ? "Mark as not done" : "Mark as done"}
       </Button>
-    </div>
+    </ActionBar>
   );
 }

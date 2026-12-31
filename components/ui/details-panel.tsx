@@ -1,0 +1,233 @@
+"use client";
+
+import { ChevronDown, ChevronUp, Link2, Maximize2, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  useContext,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { toast } from "sonner";
+import { buttonClass } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { TYPE } from "@/components/ui/type";
+import { cn } from "@/lib/utils";
+
+// On tablet and desktop, a row in a list opens its page in this panel from
+// the right, so the list stays in place behind it. Phones open the full page.
+// The row is in the list's address, so Back closes the panel and a shared
+// link opens it. Up and Down replace the address rather than add to it, so
+// Back still closes the panel in one step.
+
+/** Tablets and up open a row in the panel; phones open its page. */
+const PANEL_WIDTH = "(min-width: 768px)";
+
+/** Opened from the list in this tab, so closing goes back a step. */
+let openedHere = false;
+
+/** The panel's footer: undefined outside a panel, null until it's there. */
+const FooterContext = createContext<HTMLElement | null | undefined>(undefined);
+
+/**
+ * Where a page's primary action goes: the sticky action bar on its own page,
+ * or the panel's footer, pinned to its bottom.
+ */
+export function ActionBar({
+  className,
+  children,
+}: {
+  /** The action bar's classes on the page itself. */
+  className: string;
+  children: ReactNode;
+}) {
+  const footer = useContext(FooterContext);
+  if (footer === null) return null;
+  if (footer) {
+    return createPortal(
+      <div className="flex flex-wrap items-center gap-3">{children}</div>,
+      footer,
+    );
+  }
+  return (
+    <div data-bottom-bar className={className}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * A row's link: its page on phones, and the panel on wider screens. Without
+ * JavaScript it's the page.
+ */
+export function PanelLink({
+  href,
+  panelHref,
+  className,
+  children,
+  open,
+}: {
+  /** The row's own page. */
+  href: string;
+  /** The list's address with this row open. */
+  panelHref: string;
+  className?: string;
+  children: ReactNode;
+  /** This row's panel is open. */
+  open?: boolean;
+}) {
+  const router = useRouter();
+  const go = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+      return;
+    }
+    if (!window.matchMedia(PANEL_WIDTH).matches) return;
+    e.preventDefault();
+    openedHere = true;
+    router.push(panelHref, { scroll: false });
+  };
+  return (
+    <Link
+      href={href}
+      prefetch={false}
+      onClick={go}
+      aria-current={open ? "true" : undefined}
+      className={cn(className, open && "bg-control-hover")}
+    >
+      {children}
+    </Link>
+  );
+}
+
+export function DetailsPanel({
+  title,
+  fullPage,
+  position,
+  previous,
+  next,
+  close,
+  children,
+}: {
+  /** The row's page title, the panel's heading. */
+  title: string;
+  /** The row's own page; null when it has none, which offers its link. */
+  fullPage: string | null;
+  /** Where the row is in the list, such as "2 of 52". */
+  position: string;
+  /** The list's address with the row before or after open; null at the ends. */
+  previous: string | null;
+  next: string | null;
+  /** The list's address with nothing open. */
+  close: string;
+  children: ReactNode;
+}) {
+  const router = useRouter();
+  const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const shut = () => {
+    if (openedHere) {
+      openedHere = false;
+      router.back();
+    } else {
+      router.replace(close, { scroll: false });
+    }
+  };
+  const step = (to: string | null) =>
+    to ? () => router.replace(to, { scroll: false }) : undefined;
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success("Link copied.");
+    } catch {
+      toast.error("Couldn't copy. Try again.");
+    }
+  };
+  const icon = cn(buttonClass("invisible"), "size-10 p-0 lg:size-8");
+  return (
+    <Sheet open onOpenChange={(open) => !open && shut()}>
+      <SheetContent side="right" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border-default px-2">
+          {fullPage ? (
+            <Link
+              href={fullPage}
+              className={cn(buttonClass("invisible"), "h-10 w-auto lg:h-8")}
+            >
+              <Maximize2 aria-hidden />
+              Open full page
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void copyLink()}
+              className={cn(buttonClass("invisible"), "h-10 w-auto lg:h-8")}
+            >
+              <Link2 aria-hidden />
+              Copy link
+            </button>
+          )}
+          <span className="flex-1" />
+          <span className={cn("px-2 text-fg-muted tabular-nums", TYPE.small)}>
+            {position}
+          </span>
+          <PanelStep label="Previous" onClick={step(previous)} className={icon}>
+            <ChevronUp aria-hidden />
+          </PanelStep>
+          <PanelStep label="Next" onClick={step(next)} className={icon}>
+            <ChevronDown aria-hidden />
+          </PanelStep>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={shut}
+            className={icon}
+          >
+            <X aria-hidden />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <SheetTitle className="mb-4 text-xl leading-7 font-semibold wrap-anywhere">
+            {title}
+          </SheetTitle>
+          <FooterContext.Provider value={footer}>
+            {children}
+          </FooterContext.Provider>
+        </div>
+        <div
+          ref={setFooter}
+          className="shrink-0 border-t border-border-default px-4 py-3 empty:hidden"
+        />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function PanelStep({
+  label,
+  onClick,
+  className,
+  children,
+}: {
+  label: string;
+  onClick?: () => void;
+  className: string;
+  children: ReactNode;
+}) {
+  // At the ends it's marked disabled rather than made so, so it keeps focus
+  // once pressing it reaches the first or last row.
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-disabled={!onClick || undefined}
+      onClick={onClick}
+      className={cn(
+        className,
+        "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+      )}
+    >
+      {children}
+    </button>
+  );
+}

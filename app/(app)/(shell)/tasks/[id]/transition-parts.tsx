@@ -12,6 +12,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn, within15s, couldnt } from "@/lib/utils";
 import type { ActionResult } from "@/server/actions/define";
 import type { AccountStep } from "@/server/transitions";
+import { ActionBar } from "@/components/ui/details-panel";
 import { actionBar, actionBarButton, sideButton } from "../../groups/parts";
 import { completeForThem, markStep, tickOff } from "../actions";
 
@@ -109,8 +110,7 @@ export function TickOff({
   }
 
   return (
-    <div
-      data-bottom-bar
+    <ActionBar
       className={cn(actionBar, "gap-3 max-lg:flex-wrap lg:flex lg:flex-col")}
     >
       {waitingLine ? (
@@ -129,7 +129,7 @@ export function TickOff({
           {first && <p className={cn("text-fg-muted", TYPE.small)}>{first}</p>}
         </>
       )}
-    </div>
+    </ActionBar>
   );
 }
 

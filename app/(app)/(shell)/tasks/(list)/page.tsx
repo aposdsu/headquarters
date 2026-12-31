@@ -14,6 +14,7 @@ import {
 import { ProgressSortMenu } from "../../requirements/progress-sort";
 import { TryAgain } from "../../requirements/try-again";
 import { ownTaskRows } from "../own-rows";
+import { taskPage } from "../[id]/task-body";
 import { TaskTabs } from "../task-list";
 import { NeedsJavaScript } from "../needs-javascript";
 
@@ -22,12 +23,18 @@ import { NeedsJavaScript } from "../needs-javascript";
 // there while its feature is on; with neither, the page isn't found.
 export const instant = false;
 
-export default async function RequirementsPage() {
+export default async function RequirementsPage({
+  searchParams,
+}: PageProps<"/tasks">) {
   await connection();
-  const [progress, tasks] = await Promise.all([
+  const { task } = await searchParams;
+  const open = typeof task === "string" ? task : null;
+  const [progress, tasks, opened] = await Promise.all([
     ownProgress(),
     // Only Tasks failed: Progress still shows.
     ownTaskRows().catch(() => "failed" as const),
+    // The task open in the details panel; one that's gone opens nothing.
+    open ? taskPage(open, { narrow: true }).catch(() => null) : null,
   ]);
   if (!progress && !tasks) notFound();
   return (
@@ -73,7 +80,10 @@ export default async function RequirementsPage() {
                 </Flash>
               </div>
             ) : (
-              <TaskTabs tasks={tasks} />
+              <TaskTabs
+                tasks={tasks}
+                panel={opened && open ? { id: open, ...opened } : null}
+              />
             )}
           </section>
         )}
