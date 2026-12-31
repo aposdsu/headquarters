@@ -21,6 +21,7 @@ import {
 import { memberRecordsVisits } from "@/server/recording";
 import { leaders } from "@/server/setup";
 import { getRequestAccess } from "@/server/request";
+import { loadMemberNames } from "@/server/members/name";
 import { loadPushSetup } from "@/server/notifications/push-setup";
 import { getVenmoAccount } from "@/server/store";
 import { listProfileFields } from "@/server/profile-fields";
@@ -38,6 +39,7 @@ export type SettingsGroup = {
     | "notifications"
     | "google-calendar"
     | "privacy"
+    | "edit-profile"
     | "general"
     | "menu"
     | "terms"
@@ -70,7 +72,8 @@ export type SettingsGroup = {
     | "briefcase"
     | "newspaper"
     | "link-2"
-    | "upload";
+    | "upload"
+    | "user-pen";
   summary: string;
   /** Notifications: the member's devices with push on. The browser knows if it's one, and then says so in place of the summary. */
   pushEndpoints?: string[];
@@ -136,6 +139,20 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     icon: "eye",
     summary: `Recording your visits is ${records ? "on" : "off"}`,
   });
+  // Not a group: it opens the member's own Edit profile page.
+  const me = (await loadMemberNames(db, [access.memberId])).get(
+    access.memberId,
+  );
+  if (me) {
+    groups.push({
+      slug: "edit-profile",
+      section: "You",
+      label: "Edit profile",
+      href: `/members/${access.memberId}/edit`,
+      icon: "user-pen",
+      summary: me.pronouns ? `${me.name} · ${me.pronouns}` : me.name,
+    });
+  }
   if (!on("chapter-setup")) return groups;
   if (can(access, "change-chapter-settings")) {
     groups.push({
