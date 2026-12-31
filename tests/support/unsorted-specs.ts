@@ -223,7 +223,6 @@ export const UNSORTED_SPECS: string[] = [
   "reports.alone.spec.ts",
   "reports.spec.ts",
   "reports.switches-off.spec.ts",
-  "requirement-progress.spec.ts",
   "requirement-targets.alone.spec.ts",
   "requirement-targets.spec.ts",
   "requirement-targets.switches-off.spec.ts",

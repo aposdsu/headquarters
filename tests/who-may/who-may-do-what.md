@@ -379,6 +379,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | profile-fields.deleteProfileField | Change chapter settings |
 | profile-fields.editProfileField | Change chapter settings |
 | profile-fields.moveProfileField | Change chapter settings |
+| progress.downloadRequirementProgress | Download CSVs, with Set requirements or Add credit by hand too |
 | progress.sortOwnProgress | Everyone signed in |
 | progress.viewMemberProgress | The member themself, Set requirements, and Add credit by hand |
 | progress.viewRequirementProgress | Set requirements, and Add credit by hand |

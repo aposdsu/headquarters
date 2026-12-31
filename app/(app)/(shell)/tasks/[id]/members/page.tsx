@@ -20,7 +20,6 @@ import {
 } from "@/server/tasks";
 import { Page } from "../../../../_shell/page-frame";
 import { NoPermission } from "../../../settings/frame";
-import { plural } from "../../../groups/parts";
 import { NeedsJavaScript } from "../../needs-javascript";
 import { taskDay } from "../../state-label";
 import { WhosDone, WhosDoneTabs } from "./whos-done";
@@ -84,8 +83,7 @@ export default async function WhosDonePage({
         tabs={<WhosDoneTabs rows={shown} overdue={overdue} hasForm={hasForm} />}
         sub={
           <p className={cn("text-fg-muted", TYPE.small)}>
-            Due {taskDay(task.dueOn)} · For {words} ·{" "}
-            {plural(rows.length, "member")}
+            Due {taskDay(task.dueOn)} · For {words}
           </p>
         }
         actions={

@@ -218,20 +218,24 @@ test("Confirm Overview's Profiles box counts the same members as the tab's two l
   await bounce(member.id);
   await signIn(context, officer.email);
   await openProfiles(page);
-  const any = (await fieldOptions(page))[0]!.match(/\(([\d,]+)\)/)![1]!;
+  // Each list's count stands beside its box's title.
+  await expect(missingBox(page)).toContainText(/^\s*Missing fields\s*[\d,]+/);
+  const missing = (await missingBox(page).textContent())!.match(
+    /^\s*Missing fields\s*([\d,]+)/,
+  )![1]!;
   const bounced = (
     await query<{ n: string }>(
       "select count(*) as n from members where removed_at is null and email_bounced_at is not null",
     )
   )[0]!.n;
-  await expect(
-    bouncesBox(page).getByText(bounced, { exact: true }).first(),
-  ).toBeVisible();
+  await expect(bouncesBox(page)).toContainText(
+    new RegExp(`^\\s*Email bounces\\s*${bounced}(?!\\d)`),
+  );
 
   await page.goto("/reports");
   const box = main(page).getByRole("region", { name: /^Profiles/ });
   await expect(box).toContainText(
-    new RegExp(`Missing fields\\s*${any}(?!\\d)`),
+    new RegExp(`Missing fields\\s*${missing}(?!\\d)`),
   );
   await expect(box).toContainText(
     new RegExp(`Email bounces\\s*${bounced}(?!\\d)`),

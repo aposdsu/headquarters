@@ -259,12 +259,7 @@ test("Confirm Overview for a term with no requirements says so, with Set require
         name: term.name,
         exact: true,
       });
-      for (const label of [
-        "Members",
-        "Behind on something",
-        "On pace",
-        "Met everything",
-      ]) {
+      for (const label of ["Members", "On pace", "Met everything"]) {
         await expect(summary).toContainText(new RegExp(`${label}\\s*0(?!\\d)`));
       }
     }
@@ -478,7 +473,6 @@ test("Confirm Overview for a term that has ended sums it up: the requirements co
       });
       for (const [label, count] of [
         ["Members", 4],
-        ["Behind on something", 2],
         ["On pace", 0],
         ["Met everything", 2],
       ] as const) {
@@ -486,6 +480,11 @@ test("Confirm Overview for a term that has ended sums it up: the requirements co
           new RegExp(`${label}\\s*${count}(?!\\d)`),
         );
       }
+      // How many are behind is said on Who's behind, not in the term's box.
+      await expect(summary).not.toContainText(/behind/i);
+      await expect(
+        main.getByRole("region", { name: /^Who.s behind/ }),
+      ).toContainText(/Who.s behind\s*2(?!\d)/);
       await shot(page, testInfo, "overview-ended-term");
     } finally {
       for (const id of made) await db.delete(events).where(eq(events.id, id));

@@ -410,3 +410,15 @@ test("Confirm someone with Download CSVs but not Create tasks sees no table and 
   await expect(downloadButton(page)).toHaveCount(0);
   await expect(page.locator("body")).not.toContainText(`Adams${s.t}`);
 });
+
+test("Confirm the line under the task's title gives when and who it's for without counting members, which the All tab does", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await formTask();
+  await open(page, context, s);
+  await expect(tab(page, "All")).toHaveText(/^All\s*4$/);
+  await expect(main(page).getByText(/^Due .+ For /)).toBeVisible();
+  await expect(main(page).getByText(/\b4 members\b/)).toHaveCount(0);
+  await shot(page, testInfo, "whos done line under the title");
+});

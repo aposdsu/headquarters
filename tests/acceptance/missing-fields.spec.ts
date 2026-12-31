@@ -199,7 +199,7 @@ test("Confirm Email bounces lists each member whose email bounces with the addre
   await shot(page, testInfo, "email-bounces");
 });
 
-test("Confirm Show starts on Any field with the box's count, and choosing a field lists only the members missing it", async ({
+test("Confirm Show starts on Any field with no count, since the count beside the box's title says it, and choosing a field lists only the members missing it", async ({
   context,
   page,
 }, testInfo) => {
@@ -215,17 +215,17 @@ test("Confirm Show starts on Any field with the box's count, and choosing a fiel
   await page.goto(PROFILES);
   const box = missingBox(page);
   const select = box.getByRole("combobox", { name: "Show" });
-  await expect(select).toContainText(/Any field \([\d,]+\)/);
+  await expect(select).toHaveText(/^\s*Any field\s*$/);
+  // The box's counter still says how many.
+  await expect(box).toContainText(/^\s*Missing fields\s*[\d,]+/);
 
   const options = await fieldOptions(page);
-  expect(options[0]).toMatch(/^Any field \([\d,]+\)$/);
+  expect(options[0]).toBe("Any field");
   const counts = options
     .slice(1)
     .map((o) => Number(o.match(/\(([\d,]+)\)$/)![1]!.replace(/,/g, "")));
   expect(counts).toEqual([...counts].sort((a, b) => b - a));
   expect(Math.min(...counts)).toBeGreaterThan(0);
-  const any = options[0]!.match(/\(([\d,]+)\)/)![1]!;
-  await expect(box.getByText(any, { exact: true }).first()).toBeVisible();
   // Pronouns are never asked of anyone.
   expect(options.join(" ")).not.toContain("Pronouns");
 
@@ -235,7 +235,7 @@ test("Confirm Show starts on Any field with the box's count, and choosing a fiel
   await expect(rowFor(page, box, noEmail)).toHaveCount(0);
   await shot(page, testInfo, "show-phone");
 
-  await chooseField(page, /^Any field \([\d,]+\)$/);
+  await chooseField(page, /^Any field$/);
   await showAll(page, box);
   await expect(rowFor(page, box, noPhone)).toHaveCount(1);
   await expect(rowFor(page, box, noEmail)).toHaveCount(1);
