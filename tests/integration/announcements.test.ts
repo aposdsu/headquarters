@@ -609,3 +609,19 @@ it("doesn't count an executive-board announcement the officer can't manage towar
     await pinAnnouncement(t.db, outsider, { id, pinned: true }),
   ).toMatchObject({ ok: false, error: "invalid-input" });
 });
+
+it("shows a reader at most the 3 most recently pinned as pinned, and the rest by date", async () => {
+  const who = await officer();
+  const ids: string[] = [];
+  for (let i = 0; i < 5; i++) ids.push((await posted(who, {})).id);
+  for (const [i, id] of ids.slice(0, 4).entries()) {
+    await t.db
+      .update(announcements)
+      .set({ pinnedAt: new Date(Date.UTC(2027, 1, 1, i)) })
+      .where(eq(announcements.id, id));
+  }
+  const views = await listAnnouncements(t.db, who.memberId, {});
+  expect(views.slice(0, 3).map((v) => v.id)).toEqual([ids[3], ids[2], ids[1]]);
+  expect(views.map((v) => v.pinned)).toEqual([true, true, true, false, false]);
+  expect(views.slice(3).map((v) => v.id)).not.toContain(ids[3]);
+});
