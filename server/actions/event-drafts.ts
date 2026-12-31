@@ -74,7 +74,10 @@ export const discardEventDraft = defineAction({
       .select({ id: eventDrafts.id, form: eventDrafts.form })
       .from(eventDrafts)
       .where(
-        and(eq(eventDrafts.id, input.id), eq(eventDrafts.memberId, actor.memberId)),
+        and(
+          eq(eventDrafts.id, input.id),
+          eq(eventDrafts.memberId, actor.memberId),
+        ),
       )
       .for("update");
     if (!draft) throw new NotFound("Draft");

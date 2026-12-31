@@ -7,10 +7,6 @@ import { getRequestActor } from "@/server/request";
 // after the page is gone only when it's asked to (`keepalive`).
 export async function POST(request: Request) {
   const input: unknown = await request.json().catch(() => null);
-  const result = await saveEventDraft(
-    getDb(),
-    await getRequestActor(),
-    input,
-  );
+  const result = await saveEventDraft(getDb(), await getRequestActor(), input);
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 }
