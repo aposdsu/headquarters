@@ -136,9 +136,11 @@ export async function attendanceReport(
     if (d.decision === "excused") mark(d.memberId, d.eventId, "excused");
   }
 
-  const names = await loadMemberNames(db, [...marks.keys()]);
-  const deleted = await deletedAmong(db, [...marks.keys()]);
-  const photos = await loadPhotoUrls(db, [...marks.keys()], "small");
+  const [names, deleted, photos] = await allIn(db, [
+    async () => loadMemberNames(db, [...marks.keys()]),
+    async () => deletedAmong(db, [...marks.keys()]),
+    async () => loadPhotoUrls(db, [...marks.keys()], "small"),
+  ]);
   report.rows = [...marks]
     .flatMap(([memberId, own]): AttendanceRow[] => {
       const who = names.get(memberId);
