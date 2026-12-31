@@ -57,6 +57,6 @@ function namesHq(path: string): string[] {
   return found;
 }
 
-test("the app and its commands call the app by its own name, never HQ", () => {
+test("the app calls itself by its own name, never HQ", () => {
   expect(PARTS.flatMap(files).flatMap(namesHq)).toEqual([]);
 });
