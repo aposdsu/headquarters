@@ -1,6 +1,7 @@
 // Measurements of what fits on a screen. Widths are compared with the
 // document's or a box's client width, so a scrollbar that takes up room counts.
 import type { Locator, Page } from "@playwright/test";
+import { expect } from "../support/test";
 
 /** How many pixels the whole page scrolls sideways. */
 export const sidewaysScroll = (page: Page) =>
@@ -41,3 +42,23 @@ export const lineCount = (target: Locator) =>
     }
     return tops.length;
   });
+
+/**
+ * The figure of a summary box's row is right of its name, level with the
+ * name's first line, not under it. Soft, so one run reports every row.
+ */
+export async function expectFigureBeside(box: Locator, name: string) {
+  const term = box.getByRole("term").filter({ hasText: name });
+  await expect(term).toBeVisible();
+  const figure = term.locator("..").getByRole("definition");
+  const [at, value] = [
+    (await term.boundingBox())!,
+    (await figure.boundingBox())!,
+  ];
+  expect
+    .soft(value.y, `${name}: the figure starts under the name, at`)
+    .toBeLessThan(at.y + at.height - 1);
+  expect
+    .soft(value.x, `${name}: the figure isn't right of the name`)
+    .toBeGreaterThanOrEqual(at.x + at.width - 1);
+}

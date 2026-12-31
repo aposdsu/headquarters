@@ -47,11 +47,16 @@ import {
   expectNoDialog,
   openMoneyByLinks,
 } from "./discard-helpers";
-import { sidewaysScroll } from "./layout-helpers";
+import {
+  expectFigureBeside,
+  lineCount,
+  sidewaysScroll,
+} from "./layout-helpers";
 import {
   enlarge,
   expectStackedBoxes,
   expectWholeWords,
+  splitWords,
 } from "./large-text-helpers";
 
 // Dues, payments and one-off fees, in the browser at phone and desktop width.
@@ -3193,27 +3198,50 @@ for (const [tabName, address, others] of [
   });
 }
 
-test(
-  "Confirm with the page's text at 200% the totals beside the list on a desktop keep every word of a due date's name whole",
-  { tag: "@desktop" },
-  async ({ context, page }, testInfo) => {
-    const t = tag();
-    const treasurer = await makeDownloadingTreasurer(t);
-    const member = await makeMember({ lastName: `Sidebox${t}` });
-    await addFeeFor(treasurer, [member.id], `Retreat banquet ${t}`, "95.00");
+test("Confirm with the page's text at 200% the totals beside the list on a desktop keep every word of a due date's name whole", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "Sets its own width");
+  const t = tag();
+  const treasurer = await makeDownloadingTreasurer(t);
+  const member = await makeMember({ lastName: `Sidebox${t}` });
+  await addFeeFor(treasurer, [member.id], `Retreat banquet ${t}`, "95.00");
 
-    await signIn(context, treasurer.email);
-    // The narrowest desktop layout, where the column has the least room.
-    await page.setViewportSize({ width: 1024, height: 800 });
-    await page.goto("/money");
-    const due = totalsColumn(page).getByRole("region", {
-      name: "Due dates",
-      exact: true,
-    });
-    await expect(due).toContainText(`Retreat banquet ${t}`);
+  await signIn(context, treasurer.email);
+  // The narrowest desktop layout, where the column has the least room.
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.goto("/money");
+  const due = totalsColumn(page).getByRole("region", {
+    name: "Due dates",
+    exact: true,
+  });
+  await expect(due).toContainText(`Retreat banquet ${t}`);
 
-    await enlarge(page, "page");
-    await shot(page, testInfo, "large-text-desktop-due-dates");
-    await expectWholeWords(page, [["Due dates", due]]);
-  },
-);
+  await enlarge(page, "page");
+  await shot(page, testInfo, "large-text-desktop-due-dates");
+  await expectWholeWords(page, [["Due dates", due]]);
+});
+
+test("Confirm a long fee name in Due dates wraps between words with its date still beside it", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeDownloadingTreasurer(t);
+  const member = await makeMember({ lastName: `Longfee${t}` });
+  const fee = `Spring formal banquet, awards night and alumni reception ${t}`;
+  await addFeeFor(treasurer, [member.id], fee, "95.00");
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  const due = totalsColumn(page).getByRole("region", {
+    name: "Due dates",
+    exact: true,
+  });
+  await expectFigureBeside(due, fee);
+  const name = due.getByRole("term").filter({ hasText: fee });
+  expect(await lineCount(name), "lines the name takes").toBeGreaterThan(1);
+  expect(await splitWords(name), "words split between lines").toEqual([]);
+  await shot(page, testInfo, "long-fee-name-due-dates");
+});
