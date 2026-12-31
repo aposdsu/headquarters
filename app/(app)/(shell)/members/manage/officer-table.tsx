@@ -214,6 +214,8 @@ export function OfficerTableView({
     (c) => c.editable && c.type !== "email" && c.type !== "names",
   );
   const allShown = shown.length > 0 && shown.every((m) => selected.has(m.id));
+  // The selection outlasts a search, a filter or another page.
+  const hidden = selected.size - shown.filter((m) => selected.has(m.id)).length;
 
   function narrow(next: Filter) {
     setFilter(next);
@@ -523,6 +525,11 @@ export function OfficerTableView({
   ) : selected.size ? (
     <>
       <span className={TYPE.sectionTitle}>{selected.size} selected</span>
+      {hidden > 0 && (
+        <span className={cn("text-fg-muted", TYPE.small)}>
+          {hidden} not shown
+        </span>
+      )}
       {allShown && found.length > selected.size && (
         <button
           type="button"
@@ -532,6 +539,13 @@ export function OfficerTableView({
           Select all {found.length}
         </button>
       )}
+      <button
+        type="button"
+        onClick={() => setSelected(new Set())}
+        className="min-h-11 text-link lg:min-h-0"
+      >
+        Clear
+      </button>
       <div className="ml-auto flex gap-2">
         {bulkColumns.length > 0 && (
           <Button size="small" onClick={() => setBulk(true)}>
