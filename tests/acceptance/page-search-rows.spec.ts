@@ -2,7 +2,8 @@ import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makePoster, seedAnnouncement, tag } from "./announcements-helpers";
-import { endedEvent, execId } from "./closing-helpers";
+import { getDb } from "../../server/db/index.ts";
+import { requirements, requirementTerms } from "../../server/db/schema.ts";
 import { makePublisher, seedPost } from "./blog-helpers";
 import { makeMember as makeNotified, note } from "./notifications-helpers";
 import { SIZES, round } from "./page-width-helpers";
@@ -10,6 +11,7 @@ import {
   makeAccountType,
   makeMember as makeRostered,
   searchField,
+  THIS_TERM,
 } from "./roster-helpers";
 import { SEEDED, needsDatabase } from "./shell-helpers";
 
@@ -178,8 +180,16 @@ test("Confirm a list with only a Filter has it in the list's own header row, at 
   context,
 }) => {
   test.slow();
-  // A requirement, so there is a leaderboard to filter.
-  await endedEvent(await execId());
+  // A requirement of its own, named longer than the phone is wide, so the
+  // board shown never depends on which requirement another spec left first.
+  const longName = `Extraordinarily Long Requirement Name Needing Several Lines ${tag()}`;
+  const [made] = await getDb()
+    .insert(requirements)
+    .values({ name: longName, color: "green", kind: "hours" })
+    .returning({ id: requirements.id });
+  await getDb()
+    .insert(requirementTerms)
+    .values({ requirementId: made!.id, termId: THIS_TERM });
   const member = await makeNotified();
   await note(member, { text: `Filter row ${tag()}` });
 
@@ -191,6 +201,15 @@ test("Confirm a list with only a Filter has it in the list's own header row, at 
     await context.clearCookies();
     await signIn(context, SEEDED.exec);
     await page.goto("/leaderboards");
+    const tab = page.getByRole("tab", { name: longName, exact: true });
+    const more = page.getByRole("tab", { name: /^More/ });
+    await expect(tab.or(more).first()).toBeVisible();
+    if (await tab.isVisible()) {
+      await tab.click();
+    } else {
+      await more.click();
+      await page.getByRole("menuitem", { name: longName, exact: true }).click();
+    }
     // The board's box; its header row starts with the count text.
     const board = main(page).getByRole("region").first();
     failures.push(
