@@ -272,7 +272,7 @@ Email [contact address] for anything on this list you can't do yourself. The cha
 
 The app removes:
 
-- your contact and profile details, your photo and your APOonline ID
+- your contact and profile details and your photo
 - your password and your connections to Google
 - your answers to task forms, and the files you sent with them
 - notes you wrote when you signed up for an event or sent your attendance
@@ -285,8 +285,6 @@ The app removes:
 <!-- /messages -->
 
 You also come off upcoming events, including as a driver or chair, and out of any position or role you have this term or later. The app stops sharing the chapter's Google calendars with your email address, unless the chapter still uses that address. It does the same for anyone removed from the chapter.
-
-If you had an APOonline ID, the app keeps a scrambled code made from it, only so a later import doesn't add you again.
 
 The app keeps these as part of the chapter's history, with your name:
 
