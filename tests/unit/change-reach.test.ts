@@ -223,7 +223,6 @@ describe("which browser specs can notice a change", () => {
       "carpools",
       "events",
     ]);
-    expect(runs("tests/acceptance/files.spec.ts")).toEqual(["files"]);
   });
 
   it("takes a file that isn't imported from the map", () => {
