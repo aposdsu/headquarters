@@ -31,7 +31,7 @@ const SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const TOKEN = "1//0g-secret-refresh-token-AbC123xyz";
 const NEW_TOKEN = "1//0g-another-secret-token-Zz9";
 const EMAIL = "notifications@example.test";
-const HELD = "HQ's sending Google account needs connecting.";
+const HELD = "The app's sending Google account needs connecting.";
 const ASK = "Ask the system admin to fix it. The System page tells them how.";
 
 const CLIENT = {
@@ -314,7 +314,7 @@ describe("the admins' warning", () => {
           key: `held-${account}-${i}`,
           kind: "held-work",
           payload: {},
-          lastError: `HQ's ${account} Google account needs connecting.`,
+          lastError: `The app's ${account} Google account needs connecting.`,
         });
     };
     const words = async (due: { count: number; day: string } | null = null) => {

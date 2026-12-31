@@ -452,7 +452,7 @@ describe("What the Stored files page lists", () => {
     });
     expect(find(byRule.id)).toMatchObject({
       status: "deleted",
-      deletedBy: "HQ",
+      deletedBy: expect.stringMatching(/^the app$/i),
     });
   });
 });

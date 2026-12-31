@@ -329,7 +329,7 @@ describe("Who else can change permissions", () => {
     ).toMatchObject({ ok: true });
     // An imported list that says the status they already have.
     const file = {
-      columns: ["HQ ID", "Status"],
+      columns: ["App ID", "Status"],
       rows: [[sam, "Steward"]],
     };
     expect(await previewMemberUpdate(t.db, w.officer, file)).toMatchObject({

@@ -13,7 +13,7 @@
 //       error reason (error.errors[0].reason, else error.status), and for a
 //       file its mimeType and whether it is trashed, has an owner's address,
 //       is in a shared drive and has a last-changed time. Each yes/no line ends
-//       ": yes" or ": no". The last line is "HQ would read this as: " then
+//       ": yes" or ": no". The last line is "The app would read this as: " then
 //       "open", "not found" or "Google didn't say".
 //     ok: true when Google gave an answer to record (200 or 404), else false.
 //   scripts/drive-key-check.ts, run as `pnpm drive:check "<link>"`: prints the
@@ -152,7 +152,7 @@ describe("Checking what Drive answers to the API key", () => {
     expect(line(shared.lines, OWNER)).toMatch(YES);
     expect(line(shared.lines, SHARED_DRIVE)).toMatch(NO);
     expect(line(shared.lines, CHANGED)).toMatch(YES);
-    expect(shared.lines.at(-1)).toBe("HQ would read this as: open");
+    expect(shared.lines.at(-1)).toBe("The app would read this as: open");
 
     // A link with no resource key, to a shared drive file Google says less about.
     const bare = await check(
@@ -169,7 +169,7 @@ describe("Checking what Drive answers to the API key", () => {
     expect(line(bare.lines, OWNER)).toMatch(NO);
     expect(line(bare.lines, SHARED_DRIVE)).toMatch(YES);
     expect(line(bare.lines, CHANGED)).toMatch(NO);
-    expect(bare.lines.at(-1)).toBe("HQ would read this as: open");
+    expect(bare.lines.at(-1)).toBe("The app would read this as: open");
   });
 
   it("Confirm a trashed file is reported as trashed, with what Google still told, and read as not found", async () => {
@@ -183,7 +183,7 @@ describe("Checking what Drive answers to the API key", () => {
     expect(line(trashed.lines, TRASHED)).toMatch(YES);
     expect(line(trashed.lines, OWNER)).toMatch(YES);
     expect(line(trashed.lines, CHANGED)).toMatch(YES);
-    expect(trashed.lines.at(-1)).toBe("HQ would read this as: not found");
+    expect(trashed.lines.at(-1)).toBe("The app would read this as: not found");
   });
 
   it("Confirm a private file's 404 is reported with Google's reason and read as not found", async () => {
@@ -195,7 +195,7 @@ describe("Checking what Drive answers to the API key", () => {
     expect(line(hidden.lines, RESOURCE)).toMatch(YES);
     expect(line(hidden.lines, /status/i)).toContain("404");
     expect(hidden.text).toContain("notFound");
-    expect(hidden.lines.at(-1)).toBe("HQ would read this as: not found");
+    expect(hidden.lines.at(-1)).toBe("The app would read this as: not found");
   });
 
   it("Confirm a refused key is reported with Google's reason and records nothing about the file", async () => {
@@ -207,7 +207,7 @@ describe("Checking what Drive answers to the API key", () => {
     expect(line(refused.lines, /status/i)).toContain("403");
     expect(refused.text).toContain("accessNotConfigured");
     expect(refused.lines.at(-1)).toBe(
-      "HQ would read this as: Google didn't say",
+      "The app would read this as: Google didn't say",
     );
 
     // Without a list of reasons, Google's error status is the reason.
@@ -219,7 +219,7 @@ describe("Checking what Drive answers to the API key", () => {
     expect(invalid.text).toContain("400");
     expect(invalid.text).toContain("INVALID_ARGUMENT");
     expect(invalid.lines.at(-1)).toBe(
-      "HQ would read this as: Google didn't say",
+      "The app would read this as: Google didn't say",
     );
   });
 
@@ -229,7 +229,7 @@ describe("Checking what Drive answers to the API key", () => {
     expect(silent.ok).toBe(false);
     expect(line(silent.lines, RESOURCE)).toMatch(YES);
     expect(silent.lines.at(-1)).toBe(
-      "HQ would read this as: Google didn't say",
+      "The app would read this as: Google didn't say",
     );
 
     const broken = await check({
@@ -239,7 +239,7 @@ describe("Checking what Drive answers to the API key", () => {
     expect(broken.ok).toBe(false);
     expect(broken.text).toContain("503");
     expect(broken.lines.at(-1)).toBe(
-      "HQ would read this as: Google didn't say",
+      "The app would read this as: Google didn't say",
     );
   });
 

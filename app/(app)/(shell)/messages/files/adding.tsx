@@ -43,7 +43,7 @@ export function FilesAboveBox({ chat, box }: { chat: ChatView; box: Box }) {
     : "";
   const lines = [
     refused?.why === "space-full" &&
-      "Photos and files are off for now because HQ's space for them is full. You can still send text.",
+      "Photos and files are off for now because the app's space for them is full. You can still send text.",
     refused?.why === "files-day-limit" &&
       `You've reached today's limit for photos and files.${more}`,
     says,

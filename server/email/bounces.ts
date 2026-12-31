@@ -144,7 +144,7 @@ export async function readBounces(
   if (listed.tooMany) {
     (deps?.errors ?? createErrorClient(process.env)).captureException(
       new Error(
-        `More than ${listed.ids.length} delivery failure notices are waiting. HQ skips the oldest.`,
+        `More than ${listed.ids.length} delivery failure notices are waiting. The app skips the oldest.`,
       ),
       { properties: { check: "bounces" } },
     );
@@ -454,13 +454,13 @@ async function saveRead(
     });
   if (unread > 0) {
     report(
-      "Delivery failure notices gave no reason HQ can read. Open them in the sending account's mailbox.",
+      "Delivery failure notices gave no reason the app can read. Open them in the sending account's mailbox.",
       { notices: String(unread) },
     );
   }
   if (notTrusted.size > 0) {
     report(
-      "HQ left out delivery failure notices that it couldn't confirm were Google's, about an email it sent. Open them in the sending account's mailbox.",
+      "The app left out delivery failure notices that it couldn't confirm were Google's, about an email it sent. Open them in the sending account's mailbox.",
       {
         notTrusted: String([...notTrusted.values()].reduce((a, b) => a + b)),
         why: byCode(notTrusted),

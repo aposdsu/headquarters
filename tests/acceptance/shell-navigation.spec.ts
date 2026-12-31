@@ -29,6 +29,7 @@ import {
   overlaps,
   seen,
   type Rect,
+  splitWords,
 } from "./large-text-helpers";
 import {
   filterButton as bellFilter,
@@ -932,8 +933,23 @@ for (const { how, width, height } of [
       await expect(
         page.getByRole("button", { name: "Collapse sidebar" }),
       ).toBeVisible();
-      await enlarge(page, how);
       const sidebar = page.getByRole("navigation", { name: "Menu" });
+      if (how === "page") {
+        // At normal size an item is one row, its name beside its icon.
+        const item = sidebar.getByRole("link", { name: /^Requirements/ });
+        const at = await boxOf(item);
+        const words = (await seen(item, "text"))!;
+        expect(
+          at.bottom - at.top,
+          "Requirements is one row",
+        ).toBeLessThanOrEqual(33);
+        // The item's padding, the 16px icon and the gap after it.
+        expect(
+          words.left - at.left,
+          "Requirements leaves its icon room beside it",
+        ).toBeGreaterThanOrEqual(31);
+      }
+      await enlarge(page, how);
       // The logo is the sidebar's first link.
       await expect(sidebar.getByRole("link").first()).toHaveAttribute(
         "href",
@@ -981,6 +997,37 @@ for (const { how, width, height } of [
             `${name} stays in its own menu item`,
           )
           .toBe(true);
+      }
+      const split: string[] = [];
+      for (const item of await sidebar.getByRole("link").all()) {
+        split.push(...(await splitWords(item)));
+      }
+      expect.soft(split, "menu words split between lines").toEqual([]);
+      if (how === "page" && width === 1024) {
+        const item = sidebar.getByRole("link", { name: /^Requirements/ });
+        await item.scrollIntoViewIfNeeded();
+        const icon = await boxOf(item.locator("svg").first());
+        const line = await item.evaluate((el) => {
+          const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          let node = walk.nextNode()!;
+          while (!node.textContent!.includes("Requirements")) {
+            node = walk.nextNode()!;
+          }
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const { left, top, bottom } = range.getClientRects()[0]!;
+          return { left, top, bottom };
+        });
+        const middle = (icon.top + icon.bottom) / 2;
+        expect
+          .soft(
+            middle > line.top && middle < line.bottom,
+            "Requirements' icon is on the word's first line",
+          )
+          .toBe(true);
+        expect
+          .soft(icon.right, "Requirements' icon is before the word")
+          .toBeLessThanOrEqual(line.left);
       }
     } finally {
       await close();

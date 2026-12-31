@@ -59,7 +59,7 @@ const isWrong = (a: AccountStatus) =>
 /** What only the system admin can put right about HQ's own sign-in details. */
 function ClientStopped({ stop, since }: { stop: StopReason; since: string }) {
   if (stop === "deleted") {
-    return `Google says HQ's sign-in client was deleted. HQ has been refused since ${since}. It can be restored in Google Cloud for 30 days after it was deleted. Later than that, HQ needs a new one, and then new access for each account.`;
+    return `Google says the app's sign-in client was deleted. The app has been refused since ${since}. It can be restored in Google Cloud for 30 days after it was deleted. Later than that, the app needs a new one, and then new access for each account.`;
   }
   if (stop === "missing") {
     const [one, other] = missingSettings();
@@ -73,19 +73,19 @@ function ClientStopped({ stop, since }: { stop: StopReason; since: string }) {
           </>
         )}
         {other
-          ? " are missing in HQ's settings on Vercel. Put them back, then redeploy. HQ's environment variables guide says where to find both."
-          : " is missing in HQ's settings on Vercel. Put it back, then redeploy. HQ's environment variables guide says where to find it."}
+          ? " are missing in the app's settings on Vercel. Put them back, then redeploy. The app's environment variables guide says where to find both."
+          : " is missing in the app's settings on Vercel. Put it back, then redeploy. The app's environment variables guide says where to find it."}
       </>
     );
   }
   // Google doesn't say which of the two it refuses.
   return (
     <>
-      {`Google has refused HQ's sign-in details since ${since}. `}
+      {`Google has refused the app's sign-in details since ${since}. `}
       <Setting>GOOGLE_INTERNAL_CLIENT_ID</Setting> or{" "}
-      <Setting>GOOGLE_INTERNAL_CLIENT_SECRET</Setting> is wrong in HQ&apos;s
-      settings on Vercel. Put the right one back, then redeploy. HQ&apos;s
-      environment variables guide says where to find both.
+      <Setting>GOOGLE_INTERNAL_CLIENT_SECRET</Setting> is wrong in the
+      app&apos;s settings on Vercel. Put the right one back, then redeploy. The
+      app&apos;s environment variables guide says where to find both.
     </>
   );
 }
@@ -108,10 +108,10 @@ function NewAccess({
         </p>
       )}
       <p>
-        On a computer with HQ&apos;s code, run{" "}
+        On a computer with the app&apos;s code, run{" "}
         <Setting>{commandFor(account)}</Setting>. It gives a new value for{" "}
-        <Setting>{setting}</Setting>. Save it in HQ&apos;s settings on Vercel,
-        then redeploy.
+        <Setting>{setting}</Setting>. Save it in the app&apos;s settings on
+        Vercel, then redeploy.
       </p>
     </>
   );
@@ -192,7 +192,7 @@ function AccountRow({
       )}
       {a.state === "broken" && a.brokenAt && (
         <p>
-          {`Google ended HQ's access on ${formatChapterTime(a.brokenAt, timeZone, "MMM d 'at' h:mm a")}.`}
+          {`Google ended the app's access on ${formatChapterTime(a.brokenAt, timeZone, "MMM d 'at' h:mm a")}.`}
         </p>
       )}
       {(a.state === "never" ||
@@ -276,7 +276,7 @@ export async function JobsBox({ readings }: { readings: Readings }) {
       >
         <div className="flex flex-col items-start gap-2">
           <p>
-            {`Upstash has refused HQ's token since ${sinceWhen(since, timeZone)}. What people do in HQ still goes out at once. Reminders, waiting-list offers that run out and second tries wait until someone next saves something in HQ, or until 6:00 AM.`}
+            {`Upstash has refused the app's token since ${sinceWhen(since, timeZone)}. What people do in the app still goes out at once. Reminders, waiting-list offers that run out and second tries wait until someone next saves something in the app, or until 6:00 AM.`}
             {waiting > 0 && (
               <>
                 {" "}
@@ -289,8 +289,9 @@ export async function JobsBox({ readings }: { readings: Readings }) {
             )}
           </p>
           <p>
-            <Setting>QSTASH_TOKEN</Setting> is missing or wrong in HQ&apos;s
-            settings on Vercel. Copy it again from Upstash, then redeploy.
+            <Setting>QSTASH_TOKEN</Setting> is missing or wrong in the
+            app&apos;s settings on Vercel. Copy it again from Upstash, then
+            redeploy.
           </p>
           <TryNow service="jobs" />
         </div>
@@ -326,8 +327,8 @@ export async function PushBox({ readings }: { readings: Readings }) {
           label={notWorking}
         >
           <p>
-            HQ&apos;s two push keys are wrong or don&apos;t belong together, so
-            nobody gets push.
+            The app&apos;s two push keys are wrong or don&apos;t belong
+            together, so nobody gets push.
           </p>
         </Row>
       ) : (
@@ -341,7 +342,7 @@ export async function PushBox({ readings }: { readings: Readings }) {
           >
             {PUSH_BROWSERS[maker] && <p>{PUSH_BROWSERS[maker]}</p>}
             <p>
-              {`${maker} has refused HQ's push key since ${formatChapterTime(since, timeZone, "MMM d 'at' h:mm a")}, so these devices get no push.`}
+              {`${maker} has refused the app's push key since ${formatChapterTime(since, timeZone, "MMM d 'at' h:mm a")}, so these devices get no push.`}
             </p>
           </Row>
         ))
@@ -349,9 +350,9 @@ export async function PushBox({ readings }: { readings: Readings }) {
       {stopped && (
         <LastRow>
           <Setting>VAPID_PUBLIC_KEY</Setting> and{" "}
-          <Setting>VAPID_PRIVATE_KEY</Setting> in HQ&apos;s settings on Vercel
-          have to be from the same pair. Put back both copies from the password
-          manager, then redeploy.
+          <Setting>VAPID_PRIVATE_KEY</Setting> in the app&apos;s settings on
+          Vercel have to be from the same pair. Put back both copies from the
+          password manager, then redeploy.
           {!keysWrong && " This goes away once a push gets through."}
         </LastRow>
       )}
@@ -366,10 +367,10 @@ export async function PushBox({ readings }: { readings: Readings }) {
             <p>They turned push on with another key, so push is off there.</p>
           </Row>
           <LastRow>
-            If HQ&apos;s push key wasn&apos;t meant to change, put back both
-            copies from the password manager, then redeploy, and they get push
-            again. If it was, each member turns push on again in Settings, under
-            Notifications.
+            If the app&apos;s push key wasn&apos;t meant to change, put back
+            both copies from the password manager, then redeploy, and they get
+            push again. If it was, each member turns push on again in Settings,
+            under Notifications.
           </LastRow>
         </>
       )}

@@ -148,7 +148,9 @@ export function MeterNotChecked({ name }: { name: string }) {
         <StatusLabel>Not checked</StatusLabel>
       </div>
       <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-        {"HQ doesn't read this number yet. Cloudflare's dashboard shows it."}
+        {
+          "The app doesn't read this number yet. Cloudflare's dashboard shows it."
+        }
       </p>
     </div>
   );

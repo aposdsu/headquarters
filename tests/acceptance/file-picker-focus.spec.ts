@@ -259,7 +259,7 @@ test.describe("on screens with the chapter's data", () => {
       .filter({ has: page.locator("#update-file") })
       .last();
     const rows = csv([
-      ["HQ ID", "Name"],
+      ["App ID", "Name"],
       [randomUUID(), "Nobody"],
     ]);
 

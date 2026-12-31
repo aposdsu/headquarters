@@ -169,7 +169,7 @@ async function checkFile(
     .locator('input[type="file"]')
     .setInputFiles(
       csvFile(
-        csv([["HQ ID", "Email"], ...people.map((p) => [p.id, newAddress()])]),
+        csv([["App ID", "Email"], ...people.map((p) => [p.id, newAddress()])]),
       ),
     );
   await next(page, "Check changes");

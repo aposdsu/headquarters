@@ -32,6 +32,7 @@ export type Reach = {
 };
 
 const SPECS = "tests/acceptance/";
+const PROJECT_SETUP = `${SPECS}project-setup.spec.ts`;
 const isSpec = (file: string) =>
   file.startsWith(SPECS) && file.endsWith(".spec.ts");
 
@@ -308,7 +309,15 @@ export function reachIn(tree: Tree, map: Record<string, string[]>) {
     const all = (why: string): Reach => ({ file, specs: "all", why });
     if (isSpec(file))
       return files.has(file)
-        ? { file, specs: [file], why: "it's a browser spec" }
+        ? {
+            file,
+            // Only project-setup checks a spec's size marks, and PR CI would
+            // otherwise leave it to the merge queue.
+            specs: [...new Set([file, PROJECT_SETUP])]
+              .filter((s) => files.has(s))
+              .sort(),
+            why: "it's a browser spec, and project-setup checks its size marks",
+          }
         : { file, specs: [], why: "it's a browser spec that's gone" };
     if (EVERY_REQUEST.has(file)) return all("every page goes through it");
     if (EVERY_PAGE.test(file)) return all("it's part of every page");

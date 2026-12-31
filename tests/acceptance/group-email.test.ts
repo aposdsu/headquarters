@@ -631,7 +631,7 @@ describe("what each copy says and where replies go", SLOW, () => {
     );
     expect(
       (await errors({ audience, body: "<p>Hi {name},</p>" })).body,
-    ).toContain("HQ only fills in {first name}. Change or remove {name}.");
+    ).toContain("The app only fills in {first name}. Change or remove {name}.");
     expect(await w.rows("select 1 from group_emails")).toHaveLength(0);
     expect(await w.rows("select 1 from outbox")).toHaveLength(0);
   });

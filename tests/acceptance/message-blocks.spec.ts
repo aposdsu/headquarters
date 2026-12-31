@@ -111,7 +111,7 @@ test("Confirm blocking from a chat's page asks first with what it does, and can 
     /^Jordan isn.t told, and you can unblock at any time\.$/,
   ]);
   await expect(dialog(page)).toContainText(
-    "You still see each other in the rest of HQ, such as events and Members.",
+    "You still see each other in the rest of the app, such as events and Members.",
   );
   await shot(page, testInfo, "block-question");
 
@@ -455,6 +455,11 @@ test("Confirm Privacy settings lists the people you blocked, and Unblock takes e
   await expect
     .poll(async () => (await blockedBy(me.id)).sort())
     .toEqual([first.id, second.id].sort());
+
+  // The new toast comes up under the pointer, where Undo was, and stays while
+  // it's there. On a desktop it lies over the next Unblock, so move off it.
+  await page.mouse.move(0, 0);
+  await expect(toast(page, "Blocked Pat.")).toHaveCount(0);
 
   await click(button(item(first.name), /^Unblock/));
   await expect(item(first.name)).toHaveCount(0);

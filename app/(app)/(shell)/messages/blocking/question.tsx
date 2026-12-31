@@ -45,7 +45,8 @@ export function BlockQuestion({
         <li>{`${first} isn't told, and you can unblock at any time.`}</li>
       </ul>
       <p className="mt-3">
-        You still see each other in the rest of HQ, such as events and Members.
+        You still see each other in the rest of the app, such as events and
+        Members.
       </p>
     </DialogContent>
   );

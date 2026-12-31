@@ -179,7 +179,7 @@ export class GoogleBadResponse extends Error {
 export class GoogleConnectionBroken extends Waiting {
   readonly account: GoogleAccount;
   constructor(account: GoogleAccount) {
-    super(`HQ's ${account} Google account needs connecting.`);
+    super(`The app's ${account} Google account needs connecting.`);
     this.account = account;
     this.name = "GoogleConnectionBroken";
   }
@@ -195,7 +195,7 @@ export class GoogleStopped extends GoogleConnectionBroken {
   constructor(account: GoogleAccount, reason: StopReason) {
     super(account);
     this.reason = reason;
-    this.message = `Google doesn't let HQ use its ${account} account for now.`;
+    this.message = `Google doesn't let the app use its ${account} account for now.`;
     this.name = "GoogleStopped";
   }
 }
@@ -203,7 +203,7 @@ export class GoogleStopped extends GoogleConnectionBroken {
 /** For error tracking, which emails whoever looks after HQ: what to run. */
 const needsNewAccess = (account: GoogleAccount, why: string, cause: Error) =>
   new Error(
-    `Google ${why} HQ's ${account} account. Run \`${commandFor(account)}\` on a computer with HQ's code, save what it gives as ${GOOGLE_ACCOUNTS[account].setting} in the hosting's settings, then redeploy. What was waiting then goes out.`,
+    `Google ${why} the app's ${account} account. Run \`${commandFor(account)}\` on a computer with the app's code, save what it gives as ${GOOGLE_ACCOUNTS[account].setting} in the hosting's settings, then redeploy. What was waiting then goes out.`,
     { cause },
   );
 
@@ -226,7 +226,7 @@ export class GoogleCalendarLimit extends GoogleRequestFailed {
 export class GoogleNeedsPermission extends Waiting {
   readonly account: GoogleAccount;
   constructor(account: GoogleAccount) {
-    super(`HQ's ${account} Google account needs a permission.`);
+    super(`The app's ${account} Google account needs a permission.`);
     this.account = account;
     this.name = "GoogleNeedsPermission";
   }

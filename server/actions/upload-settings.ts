@@ -132,7 +132,7 @@ export const chooseSharedFileUploadFolder = defineSystemAction({
     if (usable !== true) {
       throw new InvalidInput(
         "folderId",
-        "HQ can't add files to that folder. Choose another one.",
+        "The app can't add files to that folder. Choose another one.",
       );
     }
     const row = {

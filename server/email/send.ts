@@ -307,7 +307,7 @@ async function compose(
   env?: GoogleDeps["env"],
 ): Promise<Buffer> {
   const from = googleAddress("sending", env);
-  if (!from) throw new Error("HQ's sending account isn't set up.");
+  if (!from) throw new Error("The app's sending account isn't set up.");
   const replyTo = email.replyTo ?? settings.contactEmail;
   const footer = footerFor(email);
   return new MailComposer({

@@ -336,7 +336,7 @@ test("Confirm finishing setup asks first with the permissions it gives, then sho
   const confirm = dialog(page);
   for (const text of [
     "Finish setup?",
-    "HQ gives these starting permissions. You can change any of them later in Permissions.",
+    "The app gives these starting permissions. You can change any of them later in Permissions.",
     "Executive Board",
     chapter!.position.name,
     "Delete an account",
