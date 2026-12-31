@@ -373,11 +373,11 @@ async function checkHq(callHq: Call, chatId: string): Promise<void> {
   );
   if (!answer)
     throw new Stop(
-      "HQ couldn't be reached, and only HQ can open the chat again. This run changed nothing.",
+      "The app couldn't be reached, and only the app can open the chat again. This run changed nothing.",
     );
   if (!answer.known)
     throw new Stop(
-      `HQ has no chat ${chatId}, so nothing could open it again. This run changed nothing.`,
+      `The app has no chat ${chatId}, so nothing could open it again. This run changed nothing.`,
     );
 }
 
@@ -398,7 +398,7 @@ async function start(
   });
   if (!closed)
     throw new Stop(
-      `HQ deleted chat ${chatId}, so it can't be restored. Nothing was changed.`,
+      `The app deleted chat ${chatId}, so it can't be restored. Nothing was changed.`,
     );
   if (onlyTo !== undefined)
     throw new Stop(
@@ -437,7 +437,7 @@ async function finish(
   );
   if (!arrived)
     throw new Stop(
-      `${done}\nHQ couldn't be reached, or couldn't send who's in the chat, so it's still closed. ${STAYS_CLOSED} For a preview that GitHub can't open, write "none" as its address.`,
+      `${done}\nThe app couldn't be reached, or couldn't send who's in the chat, so it's still closed. ${STAYS_CLOSED} For a preview that GitHub can't open, write "none" as its address.`,
     );
   return `${done} It's open again.`;
 }

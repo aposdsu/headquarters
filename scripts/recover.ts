@@ -37,7 +37,7 @@ if (!process.env.DATABASE_URL) {
 const forMember = values["first-member"];
 if (forMember && !isAppAddress(process.env.BETTER_AUTH_URL)) {
   console.error(
-    "Set BETTER_AUTH_URL to HQ's own address first, the one members open, starting with https://, so the link leads there. Nothing was changed.",
+    "Set BETTER_AUTH_URL to the app's own address first, the one members open, starting with https://, so the link leads there. Nothing was changed.",
   );
   process.exit(1);
 }
