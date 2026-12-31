@@ -181,7 +181,7 @@ test(
 
     // They are in the invitation list, held: nothing was sent.
     await click(control(page, "See invitations").first());
-    await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+    await expect(page).toHaveURL(new RegExp(`${INVITATIONS}(\\?show=held)?$`));
     for (const p of people) {
       await expect(
         invitationRow(page, `${p.first} ${p.last}`).getByText(
@@ -384,7 +384,7 @@ test("Confirm a row without an email shows No email in the preview, is imported 
   expect(await queuedKindsFor(patRow!.id)).toEqual([]);
 
   await click(control(page, "See invitations").first());
-  await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+  await expect(page).toHaveURL(new RegExp(`${INVITATIONS}(\\?show=held)?$`));
   const row = invitationRow(page, nia.name);
   await expect(row).toBeVisible();
   await expect(row).toContainText("No email");
@@ -402,7 +402,7 @@ test("Confirm a row without an email shows No email in the preview, is imported 
 });
 
 test(
-  "Confirm Add email on a person imported without one asks for an address in a dialog, keeps them not invited yet, and queues no email",
+  "Confirm Add email on a person imported without one asks for an address in a dialog, sends the invitation from the Send invitation button, and queues one invite email",
   { tag: NEEDS_EMAIL },
   async ({ context, page }, testInfo) => {
     const t = tag();
@@ -413,7 +413,7 @@ test(
     await signIn(context, officer.email);
     await importThroughTheScreens(page, [nia]);
     await click(control(page, "See invitations").first());
-    await expect(page).toHaveURL(new RegExp(`${INVITATIONS}$`));
+    await expect(page).toHaveURL(new RegExp(`${INVITATIONS}(\\?show=held)?$`));
     await click(
       invitationRow(page, nia.name).getByRole("button", { name: "Add email" }),
     );
@@ -436,16 +436,23 @@ test(
     await click(dialog.getByRole("button", { name: "Send invitation" }));
     await expect(dialog).toBeHidden();
 
+    // Send invitation from the Invitations tab is a deliberate send, so the
+    // row leaves the Not invited yet list.
+    await expect(invitationRow(page, nia.name)).toHaveCount(0);
+    await showOnly(page, /^All/);
     const row = invitationRow(page, nia.name);
     await expect(row).toContainText(address);
-    await expect(
-      row.getByText("Not invited yet", { exact: true }),
-    ).toBeVisible();
+    await expect(row.getByText(/^(Going out|Waiting)$/)).toBeVisible();
+    await expect(row.getByText("Not invited yet", { exact: true })).toHaveCount(
+      0,
+    );
     await expect(row.getByRole("button", { name: "Add email" })).toHaveCount(0);
 
     const [saved] = await memberRow(address);
     expect(saved, "the address was saved").toBeTruthy();
-    expect(await queuedKindsFor(saved!.id)).toEqual([]);
+    const queued = await queuedKindsFor(saved!.id);
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatch(/^invite-email/);
   },
 );
 

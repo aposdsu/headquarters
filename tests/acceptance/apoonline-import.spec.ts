@@ -525,7 +525,7 @@ test("Confirm the preview counts the rows with a name to check and lists them on
   await click(page.getByRole("tab", { name: /^To check/ }));
   await expect(line).toBeVisible();
   await expect(rowOfKit).toContainText(
-    "Same name as someone who already has a profile. Check they aren't the same person.",
+    "No email, and someone in APO App has the same name. Check they aren't the same person.",
   );
   await expect(rowOfWren).toHaveCount(0);
   await shot(page, testInfo, "rows-to-check");

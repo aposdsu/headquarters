@@ -952,7 +952,7 @@ describe("importing the member list back", () => {
   );
 
   it(
-    "Confirm adding an email to a member who had none sends their invitation, and a member who still has none gets no way to sign in",
+    "Confirm adding an email to a member whose invitation is held keeps it held, one already sent gets a mail, and a member who still has none gets no way to sign in",
     async () => {
       const w = await world();
       const never = await w.member({ first: "Nia", last: "Park", email: null });
@@ -981,6 +981,7 @@ describe("importing the member list back", () => {
       expect(detail(seen, never, "Email")).toMatchObject({
         was: "",
         effect: "invitation",
+        held: true,
       });
       expect(detail(seen, waiting, "Email").effect).toBe("invitation");
       expect(detail(seen, invited, "Email").effect).toBe("new-invitation");
@@ -991,7 +992,10 @@ describe("importing the member list back", () => {
         invitations: 3,
         links: 0,
       });
-      for (const m of [never, waiting, invited]) {
+      // No invitation row means held: one is made, and nothing is queued.
+      expect(await w.invitationsOf(never)).toHaveLength(1);
+      expect(await w.inviteMailFor(never)).toHaveLength(0);
+      for (const m of [waiting, invited]) {
         expect(await w.invitationsOf(m)).toHaveLength(1);
         expect(await w.inviteMailFor(m)).toHaveLength(1);
       }
