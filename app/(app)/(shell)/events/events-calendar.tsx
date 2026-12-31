@@ -1159,10 +1159,8 @@ function FilterBody({
                       className="size-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: `var(--cal-${c.color})` }}
                     />
-                    <span>
-                      {c.name}
-                      {c.forSome && <ForSomeLock name={c.name} />}
-                    </span>
+                    <span>{c.name}</span>
+                    {c.forSome && <ForSomeLock name={c.name} />}
                   </label>
                   {c.sharing && (
                     <ShareCalendar
@@ -1246,7 +1244,7 @@ function FilterBody({
 function ForSomeLock({ name }: { name: string }) {
   return (
     <Tooltip label={`Only some members can see ${name}`}>
-      <span className="ml-1 inline-flex align-middle text-fg-muted">
+      <span className="-ml-1 inline-flex text-fg-muted">
         <Lock aria-hidden className="size-4" />
       </span>
     </Tooltip>
