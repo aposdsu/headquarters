@@ -1857,7 +1857,7 @@ Every other screen is built from the patterns and components here.
 
 ### Member settings
 
-**One Settings page** (Kingsley, 2026-12-07, modelled on Monarch). The gear opens **Settings** (`/settings`), one page with two groups of groups: **You** (Account, Notifications, Google Calendar, Privacy, below) and, under it, **Chapter** (the groups in Chapter settings › Groups), shown only to people who can open at least one chapter group. On tablet and desktop both are in the one sub-navigation under their headings; on phones `/settings` lists both, each group under its heading. The page is always "Settings" with the `settings` icon; "Your settings" and "Chapter settings" are no longer page names.
+**One Settings page** (Kingsley, 2026-12-07, modelled on Monarch). The gear opens **Settings** (`/settings`), one page with two groups of groups: **You** (Account, Notifications, Google Calendar, Privacy and Edit profile, below) and, under it, **Chapter** (the groups in Chapter settings › Groups), shown only to people who can open at least one chapter group. On tablet and desktop both are in the one sub-navigation under their headings; on phones `/settings` lists both, each group under its heading. The page is always "Settings" with the `settings` icon; "Your settings" and "Chapter settings" are no longer page names.
 
 Designed 2026-12-04 as its own page: the **You** group, for a member's own account, notifications, Google Calendar and privacy, built on the settings pattern. It uses parts from Screens designed so far and Components (the two-step setup steps, backup codes, Codes) and hosts the Google Calendar settings from Screens designed so far.
 
@@ -1885,12 +1885,13 @@ Designed 2026-12-04 as its own page: the **You** group, for a member's own accou
 | Notifications | `bell` | "Push is on for this device" or "Push is off for this device" | `notifications` is on |
 | Google Calendar | `calendar` | "Connected as alex.kim@gmail.com" or "Not connected" | `calendar-reading` is on |
 | Privacy | `eye` | "Recording your visits is on" or "Recording your visits is off" | Always |
+| Edit profile (Kingsley, 2026-12-31) | `user-pen` | The member's name, and their pronouns after " · " when they have some ("Alex Kim · he/him") | Always. It isn't a group: at every size it opens the member's own Edit profile page, `/members/{own id}/edit`, so it's never the current item in the sub-navigation |
 
 **Layout**
-- **Phone, `/settings`:** the page title "Settings", then the heading "You" and one box with a link row per group: the group's 16px icon in `fg-muted`, its name in item title type with the summary line under it in small `fg-muted`, and the chevron. 8px under the box, in small `fg-muted`: "Your name, pronouns and photo are on your profile." and an "Edit profile" link.
+- **Phone, `/settings`:** the page title "Settings", then the heading "You" and one box with a link row per group: the group's 16px icon in `fg-muted`, its name in item title type with the summary line under it in small `fg-muted`, and the chevron.
 - **A group's page (phone):** the back button "Settings" in the app bar, the group's name as the page title, then its boxes. A form page opened from a group (Change password) has its group's name as the back button. Pages with fields have the sticky action bar. Pages that save as they change (Notifications, Privacy, and Google Calendar's switches) have none.
 - **Tablet and desktop:** the page title "Settings" (the one `h1`), then, 16px below it, two columns 24px apart (the sub-navigation is 200px on tablets, with 44px items):
-  - the sub-navigation, 220px: one item per group in the sidebar's nav item style (32px tall, the 16px icon, body text, `control-hover` and 600 for the current group). 16px under the last item, the profile line and its "Edit profile" link in small `fg-muted`;
+  - the sub-navigation, 220px: one item per group in the sidebar's nav item style (32px tall, the 16px icon, body text, `control-hover` and 600 for the current group);
   - the group (640px, or up to 1280px in all for a list or a table: Page width): its name as a section title (`h2`) with a 1px `border-muted` line under it and 8px padding below, as reading-page headings have, then 16px to its first box. The line makes it read as the group's heading over the boxes' own header rows. A form page opened from a group keeps that group current in the sub-navigation and uses its own name as the `h2` ("Change password"). Cancel goes back to the group.
 - **Boxes** stack 16px apart on phones and tablets and 24px apart on desktop, as everywhere.
 - **Flashes** about the page (Google said no, a link expired) sit above the first box, 16px above it, and go when the member leaves the page.

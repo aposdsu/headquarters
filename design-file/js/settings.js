@@ -3,20 +3,20 @@
    Google Calendar (the Google Calendar settings page, in this frame), Privacy, and the unsubscribe page. Placeholder data throughout. */
 (function () {
   var D = window.DATA, U = window.U, I = window.I, esc = U.esc, SCR = window.SCR, S = SCR.S;
-  var GROUPS = [['account', 'Account', 'shield'], ['notifications', 'Notifications', 'bell'], ['gcal', 'Google Calendar', 'calendar'], ['privacy', 'Privacy', 'eye']];
+  var GROUPS = [['account', 'Account', 'shield'], ['notifications', 'Notifications', 'bell'], ['gcal', 'Google Calendar', 'calendar'], ['privacy', 'Privacy', 'eye'], ['profile', 'Edit profile', 'user-pen']];
   var isD = function (ctx) { return ctx.size === 'desktop'; };
   var ME = function () { return D.member(D.me); };
   var NEW_EMAIL = 'alex.kim@gmail.com', GOOGLE = 'alex.kim@gmail.com', GSIGN = 'alex.kim@example.edu'; // GOOGLE: the connected Google Calendar; GSIGN: Google sign-in, always the sign-in email
   var ic = function (name) { return '<span class="set-ic">' + I(name, 16) + '</span>'; };
-  var go = function (key) { return key === 'gcal' ? 'gcal' : 'set-' + key; };
+  var go = function (key) { return key === 'gcal' ? 'gcal' : key === 'profile' ? 'profile-edit' : 'set-' + key; }; // Edit profile opens the member's own profile form
 
   function summary(key, st) {
     if (key === 'account') return esc(ME().email) + (st.tf === 'off' ? '' : '<br>Two-step sign-in on');
     if (key === 'notifications') return st.push === 'on' ? 'Push is on for this device' : 'Push is off for this device';
+    if (key === 'profile') return U.name(ME()) + (ME().pronouns ? ' · ' + ME().pronouns : '');
     if (key === 'gcal') return st.gc === false ? 'Not connected' : 'Connected as ' + GOOGLE;
     return st.rec === false ? 'Recording your visits is off' : 'Recording your visits is on';
   }
-  function profileLine() { return '<p class="set-prof">Your name, pronouns and photo are on your profile. <a href="#" data-go="profile-edit">Edit profile</a></p>'; }
 
   // One frame for every group. Phone: a page with the back button. Tablet and desktop: "Settings", the sub-navigation and the group
   // (tablets save in the sticky action bar; desktop under the form).
@@ -59,7 +59,7 @@
       return U.row({ lead: ic(g[2]), title: g[1], meta: st.loading ? skel(i) : sm, link: true, go: g[3] });
     }).join('');
     var showCh = SCR.canChapter(ctx) && !st.youOnly && chRows;
-    return { nav: 'more', yours: true, width: 'form', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-gh">You</div>' + U.box({ body: rows }) + profileLine() +
+    return { nav: 'more', yours: true, width: 'form', body: '<h1 class="t-page set-h1">Settings</h1><div class="set-gh">You</div>' + U.box({ body: rows }) +
       (showCh ? '<div class="set-gh">Chapter</div>' + U.box({ body: chRows }) : ''), toast: st.toast };
   };
 
