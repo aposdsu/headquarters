@@ -1,0 +1,265 @@
+"use client";
+
+import {
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
+} from "lucide-react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { Button } from "@/components/ui/button";
+import {
+  COLUMN_MIN,
+  COLUMN_NORMAL,
+  fitColumns,
+  type ColumnsFit,
+} from "@/lib/events-columns";
+import {
+  FILTERS_COOKIE,
+  FILTERS_WIDTH_COOKIE,
+  SUMMARY_COOKIE,
+  SUMMARY_WIDTH_COOKIE,
+  setCookie,
+} from "@/lib/events-cookies";
+import { cn } from "@/lib/utils";
+
+// Desktop's two columns beside the calendar: the filters on the left and the
+// sign-ups and free time on the right. The buttons that hide them sit in the
+// page header, outside the calendar, so the two share the choices through this
+// context.
+
+type Side = "filters" | "summary";
+
+type Columns = {
+  hidden: Record<Side, boolean>;
+  toggle: (side: Side) => void;
+  /** The widths the columns are drawn at, and null where one isn't drawn. */
+  fit: ColumnsFit;
+  /** Whether the window has room for each column, shown or not. */
+  room: Record<Side, boolean>;
+  /** The row that holds the columns and the calendar, measured by the calendar. */
+  setRoom: (room: number) => void;
+  setWidth: (side: Side, width: number, keep: boolean) => void;
+  /** How many filters are on, for the button that brings the column back. */
+  filtersOn: number;
+  setFiltersOn: (count: number) => void;
+  /** The right column's popover, where there's no room for the column. */
+  summaryOpen: boolean;
+  setSummaryOpen: (open: boolean) => void;
+  summaryButton: RefObject<HTMLButtonElement | null>;
+};
+
+const ColumnsContext = createContext<Columns | null>(null);
+
+const COOKIES = {
+  filters: [FILTERS_COOKIE, FILTERS_WIDTH_COOKIE],
+  summary: [SUMMARY_COOKIE, SUMMARY_WIDTH_COOKIE],
+} as const;
+
+export function ColumnsProvider({
+  hidden: initiallyHidden,
+  widths: initialWidths,
+  children,
+}: {
+  hidden: Record<Side, boolean>;
+  widths: Record<Side, number>;
+  children: ReactNode;
+}) {
+  const [hidden, setHidden] = useState(initiallyHidden);
+  const [widths, setWidths] = useState(initialWidths);
+  const [room, setRoom] = useState<number | null>(null);
+  const [filtersOn, setFiltersOn] = useState(0);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const summaryButton = useRef<HTMLButtonElement>(null);
+  const fit = fitColumns({
+    room,
+    filters: hidden.filters ? null : widths.filters,
+    summary: hidden.summary ? null : widths.summary,
+  });
+  const probe = fitColumns({
+    room,
+    filters: hidden.filters ? null : widths.filters,
+    summary: COLUMN_NORMAL,
+  });
+  const fits = {
+    filters: !fitColumns({ room, filters: COLUMN_NORMAL, summary: null })
+      .filtersGaveWay,
+    summary: !probe.summaryGaveWay,
+  };
+  const toggle = (side: Side) => {
+    setCookie(COOKIES[side][0], hidden[side] ? "shown" : "hidden");
+    setHidden({ ...hidden, [side]: !hidden[side] });
+    setSummaryOpen(false);
+  };
+  const setWidth = (side: Side, width: number, keep: boolean) => {
+    setWidths((now) => ({ ...now, [side]: width }));
+    if (keep) setCookie(COOKIES[side][1], String(width));
+  };
+  return (
+    <ColumnsContext
+      value={{
+        hidden,
+        toggle,
+        fit,
+        room: fits,
+        setRoom,
+        setWidth,
+        filtersOn,
+        setFiltersOn,
+        summaryOpen,
+        setSummaryOpen,
+        summaryButton,
+      }}
+    >
+      {children}
+    </ColumnsContext>
+  );
+}
+
+export function useColumns() {
+  const columns = useContext(ColumnsContext);
+  if (!columns) throw new Error("Put this inside ColumnsProvider.");
+  return columns;
+}
+
+/** Whether the sign-ups column is hidden by choice. */
+export const useSummary = () => {
+  const { hidden } = useColumns();
+  return { hidden: hidden.summary };
+};
+
+/**
+ * "Hide sign-ups and free time" / "Show sign-ups and free time", desktop only.
+ * Without calendar reading the column holds only Your sign-ups, so it says
+ * "Hide your sign-ups" / "Show your sign-ups". Where the window has no room for
+ * the column, the button opens it as a popover.
+ */
+export function SummaryToggle({ reading }: { reading: boolean }) {
+  const { hidden, toggle, room, summaryOpen, setSummaryOpen, summaryButton } =
+    useColumns();
+  const what = reading ? "sign-ups and free time" : "your sign-ups";
+  const gaveWay = !room.summary;
+  const isHidden = hidden.summary || gaveWay;
+  return (
+    <Button
+      ref={summaryButton}
+      className="hidden lg:inline-flex"
+      aria-haspopup={gaveWay ? "dialog" : undefined}
+      aria-expanded={gaveWay ? summaryOpen : undefined}
+      onClick={() =>
+        gaveWay ? setSummaryOpen(!summaryOpen) : toggle("summary")
+      }
+    >
+      {isHidden ? (
+        <PanelRightOpen aria-hidden />
+      ) : (
+        <PanelRightClose aria-hidden />
+      )}
+      {isHidden ? `Show ${what}` : `Hide ${what}`}
+    </Button>
+  );
+}
+
+/**
+ * "Hide filters" / "Show filters", desktop only. Hidden with something on, it
+ * carries the count, as the Filter button does.
+ */
+export function FiltersToggle() {
+  const { hidden, toggle, room, filtersOn } = useColumns();
+  if (!room.filters) return null;
+  const count = hidden.filters ? filtersOn : 0;
+  return (
+    <Button
+      className="hidden lg:inline-flex"
+      aria-label={count > 0 ? `Show filters, ${count} on` : undefined}
+      onClick={() => toggle("filters")}
+    >
+      {hidden.filters ? (
+        <PanelLeftOpen aria-hidden />
+      ) : (
+        <PanelLeftClose aria-hidden />
+      )}
+      {hidden.filters ? "Show filters" : "Hide filters"}
+      {count > 0 && <span className="tabular-nums"> {count}</span>}
+    </Button>
+  );
+}
+
+const STEP = 16;
+const BIG_STEP = 48;
+
+/**
+ * A column's edge beside the calendar: dragged or moved by the arrow keys to
+ * change the column's width, and double-clicked to put the normal width back.
+ * `grows` is the direction of the arrow key that makes the column wider.
+ */
+export function ResizeEdge({ side, label }: { side: Side; label: string }) {
+  const { fit, setWidth } = useColumns();
+  const width = side === "filters" ? fit.filters : fit.summary;
+  const most = side === "filters" ? fit.filtersMax : fit.summaryMax;
+  const drag = useRef<{ x: number; width: number } | null>(null);
+  if (width === null) return null;
+  // The filters' edge is on their right, so moving it right widens them.
+  const sign = side === "filters" ? 1 : -1;
+  const set = (next: number, keep = true) =>
+    setWidth(side, Math.min(most, Math.max(COLUMN_MIN, next)), keep);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    const step = e.shiftKey ? BIG_STEP : STEP;
+    if (e.key === "ArrowRight") set(width + sign * step);
+    else if (e.key === "ArrowLeft") set(width - sign * step);
+    else if (e.key === "Home") set(COLUMN_MIN);
+    else if (e.key === "End") set(most);
+    else if (e.key === "Enter") set(COLUMN_NORMAL);
+    else return;
+    e.preventDefault();
+  };
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    drag.current = { x: e.clientX, width };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (drag.current)
+      set(drag.current.width + sign * (e.clientX - drag.current.x), false);
+  };
+  const onPointerUp = () => {
+    if (!drag.current) return;
+    drag.current = null;
+    set(width);
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={label}
+      aria-valuenow={width}
+      aria-valuemin={COLUMN_MIN}
+      aria-valuemax={most}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onDoubleClick={() => set(COLUMN_NORMAL)}
+      className={cn(
+        "group absolute inset-y-0 z-10 hidden w-2 cursor-col-resize touch-none items-stretch justify-center focus-inside select-none lg:flex",
+        side === "filters" ? "-right-1" : "-left-1",
+      )}
+    >
+      <span className="w-px bg-border-default group-hover:w-0.5 group-hover:bg-accent-emphasis group-active:w-0.5 group-active:bg-accent-emphasis" />
+    </div>
+  );
+}

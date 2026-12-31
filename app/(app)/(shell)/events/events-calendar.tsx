@@ -73,7 +73,7 @@ import { foldBanner } from "../../_shell/banner-fold";
 import { JoinDialog } from "./join-dialog";
 import { Rail, useSwipe, type Step, type Swiped } from "./calendar-swipe";
 import { ShareCalendar } from "./share-calendar";
-import { useSummary } from "./summary-toggle";
+import { ResizeEdge, useColumns } from "./columns";
 
 // The Events page's calendar: the toolbar (one header row on phones), the
 // Filter panel (a popover, or the View and filter sheet on phones), and the
@@ -339,7 +339,8 @@ export function EventsCalendar(props: Props) {
   } = props;
   const router = useRouter();
   const phone = useIsPhone();
-  const { hidden: summaryHidden } = useSummary();
+  const columns = useColumns();
+  const { fit, setRoom, setFiltersOn } = columns;
   const [open, setOpen] = useState<{
     id: string;
     anchor: HTMLElement;
@@ -496,9 +497,10 @@ export function EventsCalendar(props: Props) {
   // with neither switched on there's nothing to filter.
   const filterable = months || reading;
 
-  const panel = (sheet: boolean) => (
+  const panel = (sheet: boolean, pinned = false) => (
     <FilterBody
       sheet={sheet}
+      pinned={pinned}
       views={sheet ? views : []}
       view={shownView}
       onView={pick}
@@ -523,7 +525,21 @@ export function EventsCalendar(props: Props) {
     );
   const fill = !phone || view !== "list";
   const bodyRef = useFillHeight(fill && !chooseView, area, phone);
-  const column = months && !phone && !summaryHidden;
+  const column = months && !phone && fit.summary !== null;
+  const filtersColumn = filterable && !phone && fit.filters !== null;
+
+  // The row's width decides how wide the columns may be; what's filtered, what
+  // the button that brings the filters back counts.
+  useEffect(() => {
+    const row = bodyRef.current;
+    if (!row) return;
+    const measure = () => setRoom(row.clientWidth);
+    measure();
+    const watched = new ResizeObserver(measure);
+    watched.observe(row);
+    return () => watched.disconnect();
+  }, [bodyRef, chooseView, setRoom]);
+  useEffect(() => setFiltersOn(filters), [filters, setFiltersOn]);
 
   const strip = (chosen: string) => (
     <WeekStrip
@@ -552,13 +568,37 @@ export function EventsCalendar(props: Props) {
     />
   );
 
+  const summaryProps = {
+    lists,
+    counts,
+    why: fitsFirst && whyLine(fitsFirst),
+    show: shownShow,
+    reading,
+    cantTell: cantRead(google),
+    onShow: choose,
+  };
+
   // Until the browser has opened the member's last view, nothing to read.
   if (chooseView) return <div aria-busy className="min-h-40 noscript:hidden" />;
 
   // The toolbar and the view are one region; desktop's column sits beside
   // them, level with the toolbar.
   return (
-    <div ref={bodyRef} className="flex min-h-0 gap-4">
+    <div ref={bodyRef} className="flex min-h-0 gap-6">
+      {filtersColumn && (
+        <div
+          className="relative hidden min-h-0 shrink-0 lg:flex"
+          style={{ width: fit.filters! }}
+        >
+          <aside
+            aria-label="Filters"
+            className="flex min-h-0 w-full flex-col overflow-y-auto"
+          >
+            {panel(false, true)}
+          </aside>
+          <ResizeEdge side="filters" label="Resize filters" />
+        </div>
+      )}
       <div
         role="region"
         aria-label="Calendar"
@@ -640,7 +680,12 @@ export function EventsCalendar(props: Props) {
                 <ViewSwitch views={views} view={shownView} onChange={pick} />
               )}
               {filterable && (
-                <FilterPopover count={filters}>{panel(false)}</FilterPopover>
+                <FilterPopover
+                  count={filters}
+                  className={columns.room.filters ? "lg:hidden" : undefined}
+                >
+                  {panel(false)}
+                </FilterPopover>
               )}
             </div>
           </div>
@@ -783,15 +828,30 @@ export function EventsCalendar(props: Props) {
         </div>
       </div>
       {column && (
-        <SummaryColumn
-          lists={lists}
-          counts={counts}
-          why={fitsFirst && whyLine(fitsFirst)}
-          show={shownShow}
-          reading={reading}
-          cantTell={cantRead(google)}
-          onShow={choose}
-        />
+        <div
+          className="relative hidden min-h-0 shrink-0 lg:flex"
+          style={{ width: fit.summary! }}
+        >
+          <SummaryColumn {...summaryProps} />
+          <ResizeEdge side="summary" label="Resize sign-ups and free time" />
+        </div>
+      )}
+      {months && !phone && columns.summaryOpen && !columns.room.summary && (
+        <Popover.Root
+          open
+          onOpenChange={(open) => columns.setSummaryOpen(open)}
+        >
+          <Popover.Anchor virtualRef={columns.summaryButton} />
+          <Popover.Portal>
+            <Popover.Content
+              align="end"
+              sideOffset={4}
+              className="z-50 max-h-[var(--radix-popover-content-available-height)] w-[360px] overflow-y-auto rounded-lg border border-border-default bg-canvas p-2 shadow-overlay dark:bg-canvas-subtle"
+            >
+              <SummaryColumn {...summaryProps} popover />
+            </Popover.Content>
+          </Popover.Portal>
+        </Popover.Root>
       )}
 
       {opened && open && opened.kind === "subscribed" && (
@@ -923,14 +983,18 @@ function ViewSwitch({
 
 function FilterPopover({
   count,
+  className,
   children,
 }: {
   count: number;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <Popover.Root>
-      <Popover.Trigger className={buttonClass("default", "control", "lg:h-8")}>
+      <Popover.Trigger
+        className={buttonClass("default", "control", "lg:h-8", className)}
+      >
         <SlidersHorizontal aria-hidden />
         Filter
         {count > 0 && <span className="tabular-nums"> {count}</span>}
@@ -1056,6 +1120,7 @@ function RadioMenu({
 }
 
 function FilterBody({
+  pinned = false,
   sheet,
   views,
   view,
@@ -1072,6 +1137,8 @@ function FilterBody({
   active,
   onClear,
 }: {
+  /** Clear all stays at the foot of a column that scrolls. */
+  pinned?: boolean;
   active: boolean;
   onClear: () => void;
   sheet: boolean;
@@ -1092,7 +1159,7 @@ function FilterBody({
     ? ["all", "signed-up", "fits"]
     : ["all", "signed-up"];
   return (
-    <div className="flex flex-col">
+    <div className="flex min-h-full flex-col">
       {sheet && views.length > 1 && (
         <>
           <h3 className={GROUP_HEADING}>View</h3>
@@ -1220,21 +1287,20 @@ function FilterBody({
           )}
         </>
       )}
-      <div className="mt-2 border-t border-border-muted px-2 pt-2">
-        {active ? (
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              onClear();
-            }}
-            className={cn(SMALL, "text-link")}
-          >
-            Clear all
-          </a>
-        ) : (
-          <span className={cn(SMALL, "text-fg-muted")}>Clear all</span>
+      <div
+        className={cn(
+          "mt-2 border-t border-border-muted px-2 pt-2",
+          pinned && "sticky bottom-0 mt-auto bg-canvas pb-2",
         )}
+      >
+        <button
+          type="button"
+          disabled={!active}
+          onClick={onClear}
+          className={cn(SMALL, active ? "text-link" : "text-fg-muted")}
+        >
+          Clear all
+        </button>
       </div>
     </div>
   );
@@ -2757,7 +2823,9 @@ function SummaryColumn({
   reading,
   cantTell,
   onShow,
+  popover = false,
 }: {
+  popover?: boolean;
   lists: Props["lists"];
   counts: Props["counts"];
   why: string | null;
@@ -2769,7 +2837,10 @@ function SummaryColumn({
   return (
     <aside
       aria-label="Your sign-ups and free time"
-      className="hidden w-(--side-column) shrink-0 flex-col gap-4 overflow-y-auto lg:flex"
+      className={cn(
+        "flex min-h-0 flex-col gap-4 overflow-y-auto",
+        !popover && "w-full",
+      )}
     >
       <SummaryBox
         title="Your sign-ups"

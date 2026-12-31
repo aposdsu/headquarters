@@ -6,7 +6,15 @@ import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { isCalendarDate } from "@/lib/calendar-steps";
 import { saysPhone } from "@/lib/device";
-import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
+import { COLUMN_NORMAL } from "@/lib/events-columns";
+import {
+  FILTERS_COOKIE,
+  FILTERS_WIDTH_COOKIE,
+  SHOW_COOKIE,
+  SUMMARY_COOKIE,
+  SUMMARY_WIDTH_COOKIE,
+  widthFrom,
+} from "@/lib/events-cookies";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { getCalendarView } from "@/server/actions/calendar-view";
 import {
@@ -32,7 +40,7 @@ import type { Requirement } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
 import { capFigure } from "../requirements/figures";
 import { EventsCalendar } from "./events-calendar";
-import { SummaryProvider, SummaryToggle } from "./summary-toggle";
+import { ColumnsProvider, FiltersToggle, SummaryToggle } from "./columns";
 
 // The Events page: every chapter event the member can see, as a list or, with
 // `month-calendar` on, on a calendar (Day, Week and Month), with their own
@@ -76,13 +84,23 @@ export default async function EventsPage({ searchParams }: Props) {
       ? "credit"
       : VIEWS.find((v) => v === params.view);
   return (
-    <SummaryProvider hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}>
+    <ColumnsProvider
+      hidden={{
+        summary: jar.get(SUMMARY_COOKIE)?.value === "hidden",
+        filters: jar.get(FILTERS_COOKIE)?.value === "hidden",
+      }}
+      widths={{
+        summary: widthFrom(jar.get(SUMMARY_WIDTH_COOKIE)?.value, COLUMN_NORMAL),
+        filters: widthFrom(jar.get(FILTERS_WIDTH_COOKIE)?.value, COLUMN_NORMAL),
+      }}
+    >
       <Page
         title="Events"
         width="full"
         actions={
           (column || canCreate) && (
             <>
+              {column && <FiltersToggle />}
               {column && <SummaryToggle reading={reading} />}
               {canCreate && (
                 <Link
@@ -126,7 +144,7 @@ export default async function EventsPage({ searchParams }: Props) {
           <EventsBody searchParams={searchParams} />
         </Suspense>
       </Page>
-    </SummaryProvider>
+    </ColumnsProvider>
   );
 }
 

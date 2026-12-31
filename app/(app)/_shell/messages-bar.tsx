@@ -68,6 +68,9 @@ const Context = createContext<Shared | null>(null);
 export const useOnMessages = () =>
   /^\/messages(\/|$)/.test(usePathname() ?? "");
 
+/** The Events page, where the calendar fills the window to its bottom. */
+const useOnEvents = () => /^\/events\/?$/.test(usePathname() ?? "");
+
 function storage(): Storage | null {
   try {
     return window.sessionStorage;
@@ -103,6 +106,8 @@ export function MessagesBarProvider({
 type Bar = Omit<Shared, "kept"> & {
   /** This page has the bar or the window. */
   isHere: boolean;
+  /** The closed bar is a button in the sidebar here, not at the bottom. */
+  isOnEvents: boolean;
   isWide: boolean;
   state: WindowState;
   change: (change: Partial<WindowState>) => void;
@@ -116,6 +121,7 @@ function useBar(): Bar | null {
   const shared = use(Context);
   const isWide = useMedia(DESKTOP);
   const onMessages = useOnMessages();
+  const isOnEvents = useOnEvents();
   const state = useSyncExternalStore(
     shared?.kept.subscribe ?? never,
     shared?.kept.get ?? closedWindow,
@@ -123,7 +129,14 @@ function useBar(): Bar | null {
   );
   if (!shared) return null;
   const { kept, ...rest } = shared;
-  return { ...rest, isHere: !onMessages, isWide, state, change: kept.change };
+  return {
+    ...rest,
+    isHere: !onMessages,
+    isOnEvents,
+    isWide,
+    state,
+    change: kept.change,
+  };
 }
 
 /** Whether the window is open on this page. */
@@ -142,9 +155,13 @@ export function useOpenChatWith(): ((memberId: string) => void) | null {
   };
 }
 
-/** With the page's own padding, 64px under its last row, so the bar never hides it. */
+/**
+ * With the page's own padding, 64px under its last row, so the bar never hides
+ * it. Events keeps none: its closed bar is a button in the sidebar.
+ */
 export function MessagesBarRoom() {
-  return useBar()?.isHere ? (
+  const bar = useBar();
+  return bar?.isHere && !bar.isOnEvents ? (
     <div
       aria-hidden
       data-messages-bar-room=""
@@ -157,6 +174,20 @@ export function MessagesBarRoom() {
 // scrolling.
 const corner =
   "width-before-scroll-bar fixed right-6 bottom-0 z-30 hidden rounded-t-lg border border-b-0 border-border-default text-sm leading-5 shadow-overlay lg:flex noscript:hidden! print:hidden!";
+
+/**
+ * What the sidebar's Messages button needs on Events, where the closed bar
+ * would cover the calendar; null on every other page and where there's no bar.
+ */
+export function useMessagesButton(): {
+  open: () => void;
+  count: number | null;
+} | null {
+  const bar = useBar();
+  const count = useMessagesCount();
+  if (!bar?.isHere || !bar.isOnEvents || !bar.isWide) return null;
+  return { open: () => bar.change({ open: true }), count };
+}
 
 export function MessagesBar() {
   const bar = useBar();
@@ -174,6 +205,7 @@ export function MessagesBar() {
   }, [isShown]);
 
   if (!bar?.isHere) return null;
+  if (!isShown && bar.isOnEvents) return null;
   if (isShown) {
     return (
       <Frame
