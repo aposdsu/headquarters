@@ -420,7 +420,7 @@ test("Confirm toasts and every page's last row clear the bar, and turning the ba
   await expect(
     page
       .getByRole("main")
-      .getByRole("region", { name: "People you blocked", exact: true }),
+      .getByRole("region", { name: "Blocked members", exact: true }),
   ).toBeVisible();
 
   await page.evaluate(() =>

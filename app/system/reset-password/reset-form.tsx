@@ -104,8 +104,7 @@ export function ResetForm() {
         </Flash>
       )}
       <NeedsJavaScriptNote>
-        Setting a new password needs JavaScript. Turn it on in your browser to
-        choose one.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <Field

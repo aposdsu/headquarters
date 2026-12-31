@@ -117,8 +117,8 @@ it("asks someone who can change settings to review a term that's nearly here, la
   const due = { ...term({ missing: [money] }), unreviewed: true };
   expect(readyRows(due, EVERYTHING).at(-1)).toEqual({
     href: "/settings/chapter/terms/spring/start",
-    title: "Nobody has reviewed what carries over",
-    detail: "It starts by itself, with last term's officers",
+    title: "Carry-over not reviewed",
+    detail: "Last term's officers carry over automatically",
   });
   expect(readyRows(due, { ...EVERYTHING, settings: false })).toHaveLength(1);
 });
@@ -148,8 +148,8 @@ it("asks only someone who can change term dates for the day requirements start",
   expect(readyRows(undecided, EVERYTHING)).toEqual([
     {
       href: "/settings/chapter/terms/spring#term-requirementsStartOn",
-      title: "Nobody has chosen when requirements start",
-      detail: "Until someone does, nobody is behind or reminded",
+      title: "Requirements start date not set",
+      detail: "Until it's set, no one is behind or reminded",
     },
   ]);
   expect(readyRows(undecided, { ...EVERYTHING, dates: false })).toEqual([]);

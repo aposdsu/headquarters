@@ -15,7 +15,7 @@ import { asSystemAdmin, atPhoneWidth } from "./system-page-helpers";
 // from all of them.
 //
 // Assumptions the build must meet:
-// - /system/settings/messages: a radio group "Most people in a group" with
+// - /system/settings/messages: a radio group "Group size limit" with
 //   "Everyone in the chapter" (to start) and "A set number". The second shows a
 //   field "Number of people" with a hint and the suffix "people". "Save
 //   changes" saves through a Server Action and shows "Saved.".
@@ -37,7 +37,7 @@ test.use({ actionTimeout: 10_000 });
 test.beforeEach(() => test.setTimeout(120_000));
 
 const choices = (page: Page) =>
-  page.getByRole("radiogroup", { name: "Most people in a group" });
+  page.getByRole("radiogroup", { name: "Group size limit" });
 const everyone = (page: Page) =>
   choices(page).getByRole("radio", { name: "Everyone in the chapter" });
 const setNumber = (page: Page) =>

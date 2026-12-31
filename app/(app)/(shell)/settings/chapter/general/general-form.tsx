@@ -363,7 +363,7 @@ function OpenGeneralForm({
         <Field
           id="appName"
           label="App name"
-          hint="What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab. The system admin can change it too."
+          hint="Shown in the menu, sign-in page, emails and browser tab."
           error={errors.appName}
         >
           {(props) => (
@@ -472,10 +472,6 @@ function OpenGeneralForm({
               Preview
             </span>
           </div>
-          <p className="mt-1 text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5">
-            The app puts white or dark letters on the color, whichever is easier
-            to read.
-          </p>
         </div>
 
         <Field
@@ -504,7 +500,7 @@ function OpenGeneralForm({
         <section className="mt-8">
           <h2 className={cn("mb-2", TYPE.sectionTitle)}>Requirements</h2>
           <RadioGroup
-            label="How percentage requirements show"
+            label="Percentage display"
             value={fields.progressSoFar ? "so-far" : "term"}
             onChange={(v) =>
               setFields({ ...fields, progressSoFar: v === "so-far" })
@@ -559,7 +555,7 @@ function OpenGeneralForm({
           }
           detail="On profiles and the position's page, with dates. Includes earlier ones."
         >
-          Show positions members were taken off during a term
+          Show positions that ended mid-term
         </CheckboxRow>
       </section>
 
