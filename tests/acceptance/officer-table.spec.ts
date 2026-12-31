@@ -1271,7 +1271,9 @@ test("Confirm the bulk bar says how many selected rows a search hides, and Clear
   await click(control(page, "Clear"));
   await expect(page.getByText(/\d+ selected/)).toHaveCount(0);
   await searchField(page).fill(t);
-  await expect(row(page, full(b.lastName)).getByRole("checkbox")).not.toBeChecked();
+  await expect(
+    row(page, full(b.lastName)).getByRole("checkbox"),
+  ).not.toBeChecked();
 });
 
 test("Confirm Edit… lists the first 10 members who change, Show more reveals the rest, and an empty value reads Empty, then the new one", async ({
@@ -1283,7 +1285,10 @@ test("Confirm Edit… lists the first 10 members who change, Show more reveals t
   const officer = await officerWith(...ALL);
   const people = await Promise.all(
     Array.from({ length: 12 }, (_, i) =>
-      makeMember({ lastName: `P${String(i).padStart(2, "0")}${t}`, typeId: type.id }),
+      makeMember({
+        lastName: `P${String(i).padStart(2, "0")}${t}`,
+        typeId: type.id,
+      }),
     ),
   );
   await signInAndOpen(page, officer, t);
@@ -1298,7 +1303,9 @@ test("Confirm Edit… lists the first 10 members who change, Show more reveals t
   await dialog.getByRole("textbox", { name: "Phone" }).fill("6195550123");
   const affected = dialog.getByRole("group", { name: "Affected members" });
   await expect(affected.getByRole("listitem")).toHaveCount(10);
-  await expect(affected.getByText("Empty, then 6195550123").first()).toBeVisible();
+  await expect(
+    affected.getByText("Empty, then 6195550123").first(),
+  ).toBeVisible();
   await expect(dialog.getByText(/doesn't change|don't change/)).toHaveCount(0);
   await click(affected.getByRole("button", { name: "Show more" }));
   await expect(affected.getByRole("listitem")).toHaveCount(people.length);
