@@ -444,13 +444,13 @@ window.SCR = (function () {
     return U.box({ title: o.title, counter: o.counter, aside: o.aside, cls: 'ev-lbox' + (o.cls ? ' ' + o.cls : ''), body: o.body });
   }
   // Details panel (DESIGN.md › Components › Details panel): tablet and desktop, 480px from the right over the dimmed list, with its
-  // own address. Its header: Open full page, Up and Down (step through the rows), where it is in the list, and the x.
+  // own address. Its header: Open full page (Copy link for a row with no page, o.full left out), Up and Down (step through the rows), where it is in the list, and the x.
   // o: { title, body, foot, full (route), pos 'n of m', first, last }
   function detailsPanel(ctx, o) {
     var sz = isD(ctx) ? 'md' : 'lg';
     // o.beside: the list stays usable next to the panel, so there's no backdrop (the audit log: reading one entry against the others).
     return (o.beside ? '' : '<div class="backdrop" data-act="close-overlay"></div>') + '<aside class="dpanel' + (o.beside ? ' beside' : '') + '" role="dialog"' + (o.beside ? '' : ' aria-modal="true"') + ' aria-label="' + esc(o.title) + '"><div class="dp-h">' +
-      (o.full ? U.btn('Open full page', { v: 'invisible', icon: 'maximize-2', size: sz, go: o.full, cls: 'dp-full' }) : U.btn('Copy link', { v: 'invisible', icon: 'link', size: sz, act: 'toast:Copied.', cls: 'dp-full' })) + '<span style="flex:1"></span>' +
+      (o.full ? U.btn('Open full page', { v: 'invisible', icon: 'maximize-2', size: sz, go: o.full, cls: 'dp-full' }) : U.btn('Copy link', { v: 'invisible', icon: 'link', size: sz, act: 'toast:Link copied.', cls: 'dp-full' })) + '<span style="flex:1"></span>' +
       (o.pos ? '<span class="dp-pos">' + esc(o.pos) + '</span>' : '') +
       U.btn('', { v: 'icon', icon: 'chevron-up', aria: 'Previous', size: sz, disabled: !!o.first, act: o.prevAct || 'toast:Previous' }) + U.btn('', { v: 'icon', icon: 'chevron-down', aria: 'Next', size: sz, disabled: !!o.last, act: o.nextAct || 'toast:Next' }) +
       U.btn('', { v: 'icon', icon: 'x', aria: 'Close', size: sz, act: 'close-overlay' }) + '</div><div class="dp-b">' + o.body + '</div>' + (o.foot ? '<div class="dp-f">' + o.foot + '</div>' : '') + '</aside>';
