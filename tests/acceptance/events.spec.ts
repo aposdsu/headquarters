@@ -5598,3 +5598,31 @@ test(
     });
   },
 );
+
+test(
+  "Confirm after Delete table, with the cursor out of any table, the Table button adds a new table instead of opening the menu",
+  // Same at any width; the phone's reach to the button is covered by the test
+  // of adding a table.
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeSignUpEvent({ description: TABLE_HTML });
+    await page.goto(`/events/${ev.id}/edit`);
+    const description = page.getByRole("textbox", { name: "Description" });
+    const table = page.getByRole("button", { name: "Table", exact: true });
+    await click(description.locator("td").first());
+    await click(table);
+    await click(
+      page.getByRole("menu").getByRole("menuitem", {
+        name: "Delete table",
+        exact: true,
+      }),
+    );
+    await expect(description.locator("table")).toHaveCount(0);
+
+    await click(table);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(description.locator("table")).toHaveCount(1);
+    await saveDescription(page, ev.id, (p) => p.tables === 1);
+  },
+);

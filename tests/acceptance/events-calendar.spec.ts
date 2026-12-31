@@ -5136,17 +5136,23 @@ test.describe("Calendars only some members can see, in the Filter panel", () => 
       try {
         await open(page, "list");
         const panel = await openFilter(page);
-        // The everyone row first: the lock's tooltip would cover the row below.
+        // Hover the lock first: its tooltip showing proves the delay has run
+        // out, so what follows is not just early.
+        await iconAfter(panel, some.name).hover();
+        await expectShown(page, `Only some members can see ${some.name}`);
+        // Moving to the calendar for everyone takes that tooltip away and
+        // brings no such tooltip of its own.
         await panel.getByText(everyone.name, { exact: true }).hover();
-        // Past the tooltip's 400ms delay, so a missing tooltip is not just early.
-        await page.waitForTimeout(800);
+        await expectShown(
+          page,
+          `Only some members can see ${some.name}`,
+          false,
+        );
         await expectShown(
           page,
           `Only some members can see ${everyone.name}`,
           false,
         );
-        await iconAfter(panel, some.name).hover();
-        await expectShown(page, `Only some members can see ${some.name}`);
       } finally {
         await closeContext(context);
         await removeCalendar(some.id);

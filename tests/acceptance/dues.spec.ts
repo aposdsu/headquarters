@@ -3349,3 +3349,39 @@ test(
     await expectWholeWords(page, [["Due dates", due]]);
   },
 );
+
+test(
+  "Confirm with JavaScript off, History shows the earlier term's charge and has no Show earlier button",
+  // Same at any width; the page is what the server sends.
+  { tag: "@desktop" },
+  async ({ browser, baseURL }) => {
+    const t = tag();
+    const type = await makeAccountType(`No script type ${t}`);
+    const treasurer = await makeTreasurer(`Treasurer${t}`);
+    const member = await makeMember({
+      lastName: `NoScript${t}`,
+      signIn: true,
+      typeId: type.id,
+    });
+    await arrangeDues(treasurer, type.id, "85.00");
+    const feeName = `Old retreat ${t}`;
+    const remove = await arrangeFeeFromLongAgo(treasurer, member.id, feeName);
+    const context = await browser.newContext({
+      baseURL,
+      javaScriptEnabled: false,
+    });
+    try {
+      await signIn(context, member.email);
+      const page = await context.newPage();
+      await page.goto("/owe");
+      const history = boxHeaded(page, "History");
+      await expect(history.getByText(feeName).first()).toBeVisible();
+      await expect(
+        history.getByRole("button", { name: "Show earlier" }),
+      ).toHaveCount(0);
+    } finally {
+      await context.close();
+      await remove();
+    }
+  },
+);
