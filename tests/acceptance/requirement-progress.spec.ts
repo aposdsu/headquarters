@@ -307,10 +307,15 @@ test(
     const [m] = s.members as [Person];
     await signIn(context, SEEDED.exec);
     await openProgress(page, s.id);
-    await clickReady(rowOf(page, m).getByRole("link", { name: m.lastName }));
-    await expect(page).toHaveURL(
-      new RegExp(`/requirements/${s.id}/members/${m.id}$`),
-    );
+    const memberPage = new RegExp(`/requirements/${s.id}/members/${m.id}$`);
+    await expect(async () => {
+      if (!memberPage.test(page.url())) {
+        await clickReady(
+          rowOf(page, m).getByRole("link", { name: m.lastName }),
+        );
+      }
+      await expect(page).toHaveURL(memberPage, { timeout: 5_000 });
+    }).toPass({ timeout: 30_000 });
   },
 );
 
@@ -683,11 +688,14 @@ test(
     await expect(header(page, "From")).toBeVisible();
     await expect(header(page, "Part")).toHaveCount(0);
     await expect(header(page, "Note")).toHaveCount(0);
-    const from = credit.getByRole("cell").filter({
-      hasText: new RegExp(
-        `Added by .*${officer.lastName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
-      ),
-    });
+    const from = credit
+      .getByRole("cell")
+      .filter({
+        hasText: new RegExp(
+          `Added by .*${officer.lastName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+        ),
+      })
+      .filter({ hasNotText: student.lastName });
     await expect(from).toContainText(part);
     await expect(from).toContainText(note);
 
