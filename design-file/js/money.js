@@ -543,7 +543,7 @@
     var facts = [['Date', e[0] + ', 2027'], ['Category', e[2]], ['Budget', e[3] || '<span class="muted">None</span>'], [e[4] ? 'In' : 'Out', '<span class="tnum strong">' + money(e[4] || e[5]) + '</span>'], ['Recorded by', esc(nm('mc'))]];
     var body = '<h2 class="t-page" style="margin-bottom:16px">' + esc(e[1]) + '</h2>' + U.box({ body: facts.map(function (f) { return '<div class="sum-row"><span class="k">' + f[0] + '</span><span>' + f[1] + '</span></div>'; }).join('') }) +
       '';
-    return SCR.detailsPanel(ctx, { title: e[1], body: body, full: 'money', pos: (i + 1) + ' of ' + LEDGER.length, first: i === 0, last: i === LEDGER.length - 1,
+    return SCR.detailsPanel(ctx, { title: e[1], body: body, pos: (i + 1) + ' of ' + LEDGER.length, first: i === 0, last: i === LEDGER.length - 1,
       prevAct: 'panel:money:' + Math.max(0, i - 1), nextAct: 'panel:money:' + Math.min(LEDGER.length - 1, i + 1),
       foot: U.btn('Edit', { size: sz, act: 'rs:money:overlay:editentry' }) + U.btn('Delete…', { v: 'danger-outline', size: sz, act: 'rs:money:overlay:delentry' }) });
   }
