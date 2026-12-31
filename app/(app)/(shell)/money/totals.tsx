@@ -136,7 +136,7 @@ export function TotalsBox({
             <dt
               className={cn(
                 "min-w-0 break-words text-fg-muted",
-                !r.words && "basis-min grow",
+                !r.words && "grow basis-[min-content]",
               )}
             >
               {r.name}
@@ -144,7 +144,7 @@ export function TotalsBox({
             <dd
               className={cn(
                 "ml-auto max-w-full min-w-0 text-right break-words tabular-nums",
-                r.words && "basis-min grow",
+                r.words && "grow basis-[min-content]",
                 (r.strong || r.danger) && "font-semibold",
                 r.danger && "text-danger-fg",
               )}
@@ -190,7 +190,7 @@ export function TotalsGrid({
         className={cn(
           // Two across only while each box would be 15rem wide, so larger text
           // stacks them.
-          "grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-[repeat(auto-fill,minmax(min(100%,max(15rem,calc(50%-0.5rem))),1fr))] lg:col-start-2 lg:row-start-1 lg:grid-cols-1",
+          "grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(min(100%,max(15rem,calc(50%-0.5rem))),1fr))] lg:col-start-2 lg:row-start-1 lg:grid-cols-1",
           // Phones have no button to bring them back.
           hidden && "md:hidden",
         )}
