@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { expect } from "../support/test";
 import { baseURL } from "../support/ports";
+import { sidewaysScroll } from "./layout-helpers";
 
 // Text enlarged to twice its size, in the two ways people do it:
 // - "browser": the browser's own text size. Breakpoints are in rem, so they
@@ -181,3 +182,89 @@ export const boxOf = async (target: Locator): Promise<Rect> => {
     bottom: box.y + box.height,
   };
 };
+
+/**
+ * The words of an element that are split over two or more lines although a
+ * line of their block has room for them whole. A word longer than its whole
+ * line has to break, so it isn't counted.
+ */
+export const splitWords = (target: Locator) =>
+  target.evaluate((root) => {
+    const split: string[] = [];
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+      const parent = node.parentElement!;
+      if (
+        getComputedStyle(parent).position === "absolute" &&
+        parent.clientWidth <= 1
+      )
+        continue;
+      // The line is as wide as the row around the words: the box itself can be
+      // squeezed to a letter wide.
+      const line = parent.closest("dl > div, h2, a, button") ?? parent;
+      const style = getComputedStyle(line);
+      const room =
+        line.clientWidth -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight);
+      for (const word of node.textContent!.matchAll(/[^\s-]+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        const lines = new Set(rects.map((r) => Math.round(r.top / 8)));
+        const length = rects.reduce((sum, r) => sum + r.width, 0);
+        if (lines.size > 1 && length <= room) split.push(word[0]);
+      }
+    }
+    return split;
+  });
+
+/**
+ * No word in any of these boxes is split or cut, and the page doesn't scroll
+ * sideways. Soft, so one run reports every box that is wrong.
+ */
+export async function expectWholeWords(
+  page: Page,
+  boxes: [name: string, box: Locator][],
+) {
+  for (const [name, box] of boxes) {
+    expect
+      .soft(await splitWords(box), `${name}: words split between lines`)
+      .toEqual([]);
+    expect.soft(await cutShort(box), `${name}: words cut off`).toEqual([]);
+  }
+  expect
+    .soft(await sidewaysScroll(page), "the page scrolls sideways by")
+    .toBeLessThanOrEqual(0);
+}
+
+/**
+ * Summary boxes on a tablet with larger text: one under another, each the
+ * whole width of its column, no word split or cut, and nothing to scroll to
+ * sideways. Soft, so one run reports every box that is wrong.
+ */
+export async function expectStackedBoxes(
+  page: Page,
+  column: Locator,
+  boxes: [name: string, box: Locator][],
+) {
+  const width = (await boxOf(column)).right - (await boxOf(column)).left;
+  let above: Rect | null = null;
+  for (const [name, box] of boxes) {
+    const at = await boxOf(box);
+    expect
+      .soft(
+        Math.abs(at.right - at.left - width),
+        `${name}: short of the whole width by`,
+      )
+      .toBeLessThanOrEqual(1);
+    if (above) {
+      expect
+        .soft(at.top, `${name}: starts under the box before it`)
+        .toBeGreaterThanOrEqual(above.bottom - 1);
+    }
+    above = at;
+  }
+  await expectWholeWords(page, boxes);
+}
