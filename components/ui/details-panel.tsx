@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   createContext,
   useContext,
+  useEffect,
+  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -126,6 +128,13 @@ export function DetailsPanel({
 }) {
   const router = useRouter();
   const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // Phones open the row's page, a shared link included.
+  useEffect(() => {
+    if (fullPage && !window.matchMedia(PANEL_WIDTH).matches) {
+      router.replace(fullPage);
+    }
+  }, [fullPage, router]);
   const shut = () => {
     if (openedHere) {
       openedHere = false;
@@ -147,7 +156,16 @@ export function DetailsPanel({
   const icon = cn(buttonClass("invisible"), "size-10 p-0 lg:size-8");
   return (
     <Sheet open onOpenChange={(open) => !open && shut()}>
-      <SheetContent side="right" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <SheetContent
+        ref={panel}
+        side="right"
+        // Focus goes to the panel itself, so a screen reader reads its
+        // heading first and Tab reaches the header's buttons next.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          panel.current?.focus();
+        }}
+      >
         <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border-default px-2">
           {fullPage ? (
             <Link

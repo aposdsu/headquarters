@@ -34,8 +34,27 @@ export default async function RequirementsPage({
     // Only Tasks failed: Progress still shows.
     ownTaskRows().catch(() => "failed" as const),
     // The task open in the details panel; one that's gone opens nothing.
-    open ? taskPage(open, { narrow: true }).catch(() => null) : null,
+    open
+      ? taskPage(open, { narrow: true }).catch(() => "failed" as const)
+      : null,
   ]);
+  const panel =
+    !open || !opened || !tasks || tasks === "failed"
+      ? null
+      : opened === "failed"
+        ? {
+            id: open,
+            title:
+              Object.values(tasks)
+                .flat()
+                .find((t) => t.id === open)?.title ?? "Task",
+            body: (
+              <Flash variant="danger" action={<TryAgain />}>
+                Couldn&rsquo;t load this task.
+              </Flash>
+            ),
+          }
+        : { id: open, ...opened };
   if (!progress && !tasks) notFound();
   return (
     <Page title="Requirements" width="list">
@@ -80,10 +99,7 @@ export default async function RequirementsPage({
                 </Flash>
               </div>
             ) : (
-              <TaskTabs
-                tasks={tasks}
-                panel={opened && open ? { id: open, ...opened } : null}
-              />
+              <TaskTabs tasks={tasks} panel={panel} />
             )}
           </section>
         )}
