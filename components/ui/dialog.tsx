@@ -20,7 +20,7 @@ import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
-import { ButtonRow, plainCancel, type ButtonWeight } from "./button-row";
+import { ButtonGroup, plainCancel, type ButtonWeight } from "./button-group";
 import { DialogError, KEEPS_ERROR } from "./dialog-error";
 import { useReturnFocus } from "./return-focus";
 
@@ -64,7 +64,7 @@ export function DialogContent({
   description?: ReactNode;
   /** The buttons; null for a sheet the x closes. */
   footer: ReactNode;
-  /** How the footer's buttons share the row on phones (see ButtonRow). */
+  /** How the footer's buttons share the width on phones (see ButtonGroup). */
   footerWeight?: ButtonWeight;
   /**
    * Something in it isn't saved, so Escape, the x and the backdrop ask before
@@ -331,9 +331,9 @@ function useBack(
 function DialogFooter({
   className,
   ...props
-}: ComponentProps<typeof ButtonRow>) {
+}: ComponentProps<typeof ButtonGroup>) {
   return (
-    <ButtonRow
+    <ButtonGroup
       {...props}
       className={cn("border-t border-border-default p-4", className)}
     />
