@@ -100,6 +100,11 @@ async function world() {
   const writer = await makePublisher();
   const postId = await seedPost(writer, `Spring recap ${t}`, "published");
 
+  // Publishing the post and placing the order made the app notify the
+  // recipient itself. Only the rows made below are the test's own, so the
+  // count of rows that open in the panel is theirs alone.
+  await sql("delete from notifications where member_id = $1", [recipient.id]);
+
   const text = {
     task: `Task row ${t}.`,
     list: `List row ${t}.`,
