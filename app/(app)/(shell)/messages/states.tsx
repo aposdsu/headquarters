@@ -80,7 +80,7 @@ export function ConnectionBand({ over }: { over: "list" | "chat" }) {
     // A chat says it in the box's place.
     return over === "list" ? (
       <Band icon={Clock}>
-        {`Messages are paused until ${clockTime(connection.until, timeZone)}. HQ reached today's limit. Nothing you sent is lost.`}
+        {`Messages are paused until ${clockTime(connection.until, timeZone)}. The app reached today's limit. Nothing you sent is lost.`}
       </Band>
     ) : null;
   }

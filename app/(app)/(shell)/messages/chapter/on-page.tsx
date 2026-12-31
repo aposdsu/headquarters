@@ -92,7 +92,7 @@ export function WhatItIsFor({ chat }: { chat: ChatView }) {
     <p className={cn("px-4 pt-4 text-fg-muted", TYPE.small)}>
       {what && `${what}. `}
       {
-        "People are added and taken out as HQ's groups, positions and account types change."
+        "People are added and taken out as groups, positions and account types change."
       }
     </p>
   );

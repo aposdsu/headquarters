@@ -25,9 +25,9 @@ export function TryNow({
         const { emails, calendarChanges } = tried;
         toast.success(
           emails > 0
-            ? `Working again. HQ is sending ${plural(emails, "waiting email")} now.`
+            ? `Working again. The app is sending ${plural(emails, "waiting email")} now.`
             : calendarChanges > 0
-              ? `Working again. HQ is making ${plural(calendarChanges, "waiting calendar change")} now.`
+              ? `Working again. The app is making ${plural(calendarChanges, "waiting calendar change")} now.`
               : "Working again.",
         );
       } else if (tried.why === "refused") {

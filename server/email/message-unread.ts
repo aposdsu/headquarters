@@ -115,7 +115,7 @@ export const createEmailJob =
       (limit && isHolding(limit)) ||
       (await sendingState(db, google?.env)) === "stopped"
     )
-      throw new Waiting("HQ can't send email now.");
+      throw new Waiting("The app can't send email now.");
     const service = serviceNow();
     // Turned off, or lost Messages, since it was queued.
     const may = await whoMayUse(db, { memberIds });

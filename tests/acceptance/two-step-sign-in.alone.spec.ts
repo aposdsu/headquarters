@@ -448,7 +448,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       ).toBeVisible();
       await expect(
         dialog.getByText(
-          /^\d+ members? set it up\. HQ stops asking them for a code\. What they set up is kept, in case you turn it back on\.$/,
+          /^\d+ members? set it up\. The app stops asking them for a code\. What they set up is kept, in case you turn it back on\.$/,
         ),
       ).toBeVisible();
       await shot(page, testInfo, "turn-off-confirmation");
@@ -476,7 +476,7 @@ test("Confirm turning a setting Off asks first, nobody is asked for a code after
       ).toBeVisible();
       await expect(
         dialog.getByText(
-          /^(\d+ members|1 member) set it up before, so HQ asks them for a code again when they sign in\. Anyone without their app can use a backup code or have it reset\.$/,
+          /^(\d+ members|1 member) set it up before, so the app asks them for a code again when they sign in\. Anyone without their app can use a backup code or have it reset\.$/,
         ),
       ).toBeVisible();
       await click(dialog.getByRole("button", { name: "Turn it on" }));
@@ -589,7 +589,7 @@ test("Confirm requiring two-step sign-in for everyone warns who has to set it up
       ).toBeVisible();
       await expect(
         dialog.getByText(
-          /^(\d+ members haven't|1 member hasn't) set it up\. They have to before they can use HQ again\.$/,
+          /^(\d+ members haven't|1 member hasn't) set it up\. They have to before they can use the app again\.$/,
         ),
       ).toBeVisible();
       await shot(page, testInfo, "require-confirmation");

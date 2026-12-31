@@ -37,7 +37,8 @@ import { loadChatState, loadMemberState, raiseChatVersion } from "./state.ts";
 export function serviceNow() {
   const service = messagesService();
   // Kept for when it's back, without counting as a failure.
-  if (!service) throw new Waiting("This copy of HQ has no messages service.");
+  if (!service)
+    throw new Waiting("This copy of the app has no messages service.");
   return service;
 }
 

@@ -113,7 +113,7 @@ export function accountProblem(
 ): string | null {
   if (googleAccount(account, env)) return null;
   const { setting } = GOOGLE_ACCOUNTS[account];
-  return `${setting} ${env[setting] ? "isn't a value the command gave" : "is missing"}. Run \`${commandFor(account)}\` on a computer with HQ's code, save what it gives as ${setting} in HQ's settings on Vercel, then redeploy.`;
+  return `${setting} ${env[setting] ? "isn't a value the command gave" : "is missing"}. Run \`${commandFor(account)}\` on a computer with the app's code, save what it gives as ${setting} in the app's settings on Vercel, then redeploy.`;
 }
 
 export const accountProblems = (env: Env = process.env): string[] =>

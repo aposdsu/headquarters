@@ -341,7 +341,7 @@ const NOT_AN_ADDRESS = "Enter an email address, like name@example.com.";
 const replyField = (page: Page) =>
   page.getByRole("textbox", { name: /^Address for replies/ });
 const NOBODY_READS =
-  "Replies go to the account HQ sends from, where nobody may read them.";
+  "Replies go to the account the app sends from, where nobody may read them.";
 const saveGeneral = (page: Page) =>
   press(page.getByRole("button", { name: "Save changes" }));
 
@@ -421,7 +421,7 @@ test("Confirm an admin saves an address for replies after the name, the toast na
     );
     await expect(
       page.getByText(
-        "When someone replies to an email from HQ, it goes here. Use one that several officers read, like a Google Group, so it doesn't change with each term.",
+        "Replies to the app's emails go here. Use an address several officers read, like a Google Group.",
       ),
     ).toBeVisible();
     const top = async (field: Locator) => (await field.boundingBox())!.y;

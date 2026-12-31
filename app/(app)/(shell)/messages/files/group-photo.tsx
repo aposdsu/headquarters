@@ -68,7 +68,7 @@ export function useGroupPhoto(chatId: string) {
           : { until: undefined, ...answer };
         const words =
           why === "space-full"
-            ? "Photos and files are off for now because HQ's space for them is full."
+            ? "Photos and files are off for now because the app's space for them is full."
             : why === "files-day-limit" && until
               ? `You've reached today's limit for photos and files. You can send more after ${clockTime(until, timeZone)}.`
               : null;

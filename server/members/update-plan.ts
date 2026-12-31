@@ -12,6 +12,7 @@ import { listProfileFields, profileViewer } from "../profile-fields.ts";
 import {
   cleanCell,
   ID_HEADING,
+  OLD_ID_HEADING,
   readBirthday,
   readDate,
 } from "./member-file.ts";
@@ -22,12 +23,12 @@ import { shownValue, type Column, type TableMember } from "./table-view.ts";
 
 // What importing HQ's member list back would change, worked out from what's
 // stored now. The preview shows it and the update applies it, so the two can't
-// disagree. Rows find their member by HQ ID alone, never by name. An empty
+// disagree. Rows find their member by App ID alone, never by name. An empty
 // cell leaves what HQ has: a file can add and correct, not erase.
 
 export type SkipLabel =
-  | "Unknown HQ ID"
-  | "No HQ ID"
+  | "Unknown App ID"
+  | "No App ID"
   | "Duplicate"
   | "Bad email"
   | "Bad status"
@@ -152,7 +153,10 @@ export async function planMemberUpdate(
   headings: readonly string[],
   rows: readonly string[][],
 ): Promise<Plan> {
-  const idAt = headings.findIndex((h) => squash(h) === squash(ID_HEADING));
+  const headed = (name: string) =>
+    headings.findIndex((h) => squash(h) === squash(name));
+  const idAt =
+    headed(ID_HEADING) < 0 ? headed(OLD_ID_HEADING) : headed(ID_HEADING);
   if (idAt < 0) throw new NoIdColumn();
 
   const access = await loadAccess(db, actorId);
@@ -343,15 +347,15 @@ export async function planMemberUpdate(
     const skip = (label: SkipLabel, reason: string) => {
       plan.skipped.push({ row: index + 1, name, label, reason });
     };
-    if (!id) return skip("No HQ ID", "This row's HQ ID is empty.");
+    if (!id) return skip("No App ID", "This row's App ID is empty.");
     if (counts.get(id)! > 1) {
       return skip(
         "Duplicate",
-        `This HQ ID is on ${counts.get(id)} rows. Neither is used.`,
+        `This App ID is on ${counts.get(id)} rows. Neither is used.`,
       );
     }
     if (!member) {
-      return skip("Unknown HQ ID", `No member has HQ ID ${id.slice(0, 8)}.`);
+      return skip("Unknown App ID", `No member has App ID ${id.slice(0, 8)}.`);
     }
     if (member.deletedAt) {
       return skip(

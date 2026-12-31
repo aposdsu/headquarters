@@ -569,17 +569,17 @@ async function openingCalendar(t: string) {
 const AT_FIRST =
   "Google is opening it to people outside the chapter. That usually takes a few minutes.";
 const COULD_NOT_CHECK =
-  "HQ couldn't check all its events in Google, so it stays private there.";
+  "The app couldn't check all its events in Google, so it stays private there.";
 const REFUSED =
-  "Google didn't open it when HQ asked, so it stays private there.";
+  "Google didn't open it when the app asked, so it stays private there.";
 const NOT_MADE =
-  "HQ hasn't made this calendar in Google yet, so nobody sees it there.";
+  "The app hasn't made this calendar in Google yet, so nobody sees it there.";
 const NOT_TRIED =
-  "HQ hasn't opened it in Google yet, so it stays private there.";
-const SEEN_INSIDE = "Everyone in the chapter sees it in HQ already.";
-const TRIES_AGAIN = "HQ tries again at least once a day.";
+  "The app hasn't opened it in Google yet, so it stays private there.";
+const SEEN_INSIDE = "Everyone in the chapter sees it in the app already.";
+const TRIES_AGAIN = "The app tries again at least once a day.";
 const STILL_TRYING =
-  "HQ is still trying. Ask the system admin to look into it.";
+  "The app is still trying. Ask the system admin to look into it.";
 const NOT_OPEN = "Not open yet";
 
 test("Confirm a calendar Google is still opening says so on its page, then warns there and in the list, until it's open", async ({

@@ -14,9 +14,11 @@ import { section } from "./uploads-form";
 
 /** Where uploaded shared files go: the folder is picked signed in as HQ's files account. */
 export function SharedFileUploads({
+  appName,
   setup,
   picker,
 }: {
+  appName: string;
   setup: UploadSetup;
   picker: PickerSetup | null;
 }) {
@@ -52,7 +54,7 @@ export function SharedFileUploads({
     <div className="flex items-start gap-3">
       <Folder aria-hidden className="mt-0.5 size-4 shrink-0 text-fg-muted" />
       <div className="min-w-0 flex-1">
-        <p className={TYPE.itemTitle}>HQ shared files</p>
+        <p className={TYPE.itemTitle}>{appName} shared files</p>
         <SetupLine setup={setup} />
         {connected && picker && (
           <Button
@@ -79,7 +81,7 @@ function SetupLine({ setup }: { setup: UploadSetup }) {
     case "ready":
       return (
         <p className={cn("break-words text-fg-muted", TYPE.small)}>
-          In the HQ shared drive
+          In the chapter&apos;s shared drive
         </p>
       );
     case "no-folder":
@@ -92,8 +94,8 @@ function SetupLine({ setup }: { setup: UploadSetup }) {
     case "not-connected":
       return (
         <p className={cn("font-semibold text-danger-fg", TYPE.small)}>
-          HQ&apos;s files account isn&apos;t working, so uploads to shared files
-          are off. The System page tells you how to fix it.
+          The app&apos;s files account isn&apos;t working, so uploads to shared
+          files are off. The System page tells you how to fix it.
         </p>
       );
   }

@@ -66,8 +66,8 @@ function DeleteQuestion() {
         its place. Someone may already have read it.
       </p>
       <p>
-        HQ keeps it out of sight for 14 days in case someone reports it, then
-        erases it.
+        The app keeps it out of sight for 14 days in case someone reports it,
+        then erases it.
       </p>
     </div>
   );

@@ -61,8 +61,8 @@ export const setGoogleCalendarShown = defineAction({
   },
   audit: (input, { memberId }) => ({
     summary: input.shown
-      ? "Showed a Google calendar in HQ"
-      : "Hid a Google calendar in HQ",
+      ? "Showed a Google calendar in the app"
+      : "Hid a Google calendar in the app",
     recordType: "member",
     recordId: memberId,
     recordName: "Google Calendar",

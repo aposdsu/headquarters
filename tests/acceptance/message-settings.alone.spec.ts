@@ -162,7 +162,7 @@ test("Confirm the system admin sets the space for photos and files, from 1 to 10
       const main = page.getByRole("main");
       await expect(main.getByText("GB", { exact: true })).toBeVisible();
       await expect(main).toContainText(
-        "They share HQ's file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text.",
+        "They share the app's file storage: 10 GB is free, and more costs about 2 cents per GB a month. When the space runs out, members can still send text.",
       );
       await space.fill("101");
       await click(saveButton(page));

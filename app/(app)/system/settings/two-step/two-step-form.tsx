@@ -76,9 +76,9 @@ const nameOnly = ({ value, label }: { value: string; label: string }) => ({
 const effect = ({ who, kind, count }: TwoStepChange) => {
   const people = plural(count, who === "admins" ? "admin" : "member");
   return {
-    require: `${people} ${count === 1 ? "hasn't" : "haven't"} set it up. They have to before they can use HQ again.`,
-    "turn-off": `${people} set it up. HQ stops asking them for a code. What they set up is kept, in case you turn it back on.`,
-    "turn-on": `${people} set it up before, so HQ asks them for a code again when they sign in. Anyone without their app can use a backup code or have it reset.`,
+    require: `${people} ${count === 1 ? "hasn't" : "haven't"} set it up. They have to before they can use the app again.`,
+    "turn-off": `${people} set it up. The app stops asking them for a code. What they set up is kept, in case you turn it back on.`,
+    "turn-on": `${people} set it up before, so the app asks them for a code again when they sign in. Anyone without their app can use a backup code or have it reset.`,
   }[kind];
 };
 

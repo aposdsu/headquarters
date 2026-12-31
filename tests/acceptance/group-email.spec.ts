@@ -287,7 +287,9 @@ test("Confirm a word in braces other than first name is refused before sending",
   await page.keyboard.type("Dear {name}");
   await click(page.getByRole("button", { name: "Send", exact: true }));
   await expect(
-    page.getByText("HQ only fills in {first name}. Change or remove {name}."),
+    page.getByText(
+      "The app only fills in {first name}. Change or remove {name}.",
+    ),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await shot(page, testInfo, "group-email-bad-word");

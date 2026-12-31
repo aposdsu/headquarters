@@ -62,7 +62,7 @@ test("Confirm leaving a member update with a file chosen asks by a menu link or 
   const fileName = `leaving-${tag()}.csv`;
   const file = csvFile(
     csv([
-      ["HQ ID", "Phone"],
+      ["App ID", "Phone"],
       [member.id, "+1 (619) 555-0144"],
     ]),
     fileName,

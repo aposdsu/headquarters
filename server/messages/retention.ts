@@ -235,7 +235,7 @@ export async function checkChats(
   );
   if (unexplained > 0) {
     const error = new UntilSweep(
-      `Chats the messages service has that HQ neither has nor deleted: ${unexplained}. Nothing was erased. Check that this is the right database and that it wasn't put back to an earlier day.`,
+      `Chats the messages service has that the app neither has nor deleted: ${unexplained}. Nothing was erased. Check that this is the right database and that it wasn't put back to an earlier day.`,
     );
     errors.captureException(error, {
       properties: { source: "daily-sweep", check: "messages-chats" },

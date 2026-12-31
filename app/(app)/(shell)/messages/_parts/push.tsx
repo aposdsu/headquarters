@@ -93,7 +93,7 @@ export default {
       title: "Send without a notification?",
       body: (
         <p className={cn("pb-1", TYPE.body)}>
-          People see it when they next open HQ. It still shows as unread.
+          People see it when they next open the app. It still shows as unread.
         </p>
       ),
       footer: <QuietButtons box={box} />,

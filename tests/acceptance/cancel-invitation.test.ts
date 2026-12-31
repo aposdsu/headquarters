@@ -525,7 +525,7 @@ describe("A record that holds anything else", () => {
       w.clock.pinClock(new Date(PINNED.getTime() + later));
       const updated = await updateMembers(w.db, w.as(w.admin), {
         id: randomUUID(),
-        columns: ["HQ ID", "Email"],
+        columns: ["App ID", "Email"],
         rows: [[memberId, EMAIL]],
       });
       expect(updated).toMatchObject({ ok: true, data: { invitations: 1 } });

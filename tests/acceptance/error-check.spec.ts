@@ -45,7 +45,7 @@ test.use({ serviceWorkers: "block" });
 //   but the system admin with two-step sign-in done gets 404.
 
 const INTRO =
-  "Each button causes one error on purpose, to check that PostHog receives it. Nothing in HQ changes. Errors reach PostHog only from the live site, within a few minutes.";
+  "Each button sends a test error to PostHog. Errors arrive within a few minutes, only from the live site.";
 const NOT_CAUSED =
   /^Couldn['’]t cause the error\. Check your connection and that you['’]re still signed in, then try again\.$/;
 const NEEDS_JAVASCRIPT =

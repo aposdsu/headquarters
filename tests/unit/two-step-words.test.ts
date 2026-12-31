@@ -21,12 +21,12 @@ it("never says a backup code was used, because HQ can't tell a used one from a m
   );
 });
 
-const HELD = "They have to before they can use HQ again.";
+const HELD = "They have to before they can use the app again.";
 const KEPT =
-  "HQ stops asking them for a code. What they set up is kept, in case you turn it back on.";
+  "The app stops asking them for a code. What they set up is kept, in case you turn it back on.";
 
 const AGAIN =
-  "so HQ asks them for a code again when they sign in. Anyone without their app can use a backup code or have it reset.";
+  "so the app asks them for a code again when they sign in. Anyone without their app can use a backup code or have it reset.";
 
 /** 10 members, 3 of them admins, have it set up. 7, 2 of them admins, haven't. */
 const COUNTS = {

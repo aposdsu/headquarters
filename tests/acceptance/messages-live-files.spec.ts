@@ -302,7 +302,7 @@ test("Confirm two photos, a PDF and a Word file are sent, seen by the other memb
   await click(tile("plan.docx"));
   expect((await download).suggestedFilename()).toBe("plan.docx");
   await expect(
-    b.page.getByText(/HQ doesn.t check files for viruses\./),
+    b.page.getByText(/The app doesn.t check files for viruses\./),
   ).toBeVisible();
   await expect(box(b.page, alice.name)).toBeVisible();
 });
@@ -418,7 +418,7 @@ test("Confirm a file over 10 MB, a kind that can't be sent and more than 10 are 
   ]);
   await expect(
     a.page.getByText(
-      /HQ can.t send clip\.mov\. You can send photos, PDFs, and Word, Excel and PowerPoint files\./,
+      /The app can.t send clip\.mov\. You can send photos, PDFs, and Word, Excel and PowerPoint files\./,
     ),
   ).toBeVisible();
   await expect(removes(a.page)).toHaveCount(0);
@@ -507,7 +507,7 @@ test("Confirm when the space is full or the day's limit is reached the line says
   await add(a.page, "Photos", [one]);
   await expect(
     a.page.getByText(
-      /Photos and files are off for now because HQ.s space for them is full\. You can still send text\./,
+      /Photos and files are off for now because the app.s space for them is full\. You can still send text\./,
     ),
   ).toBeVisible();
   why = "files-day-limit";

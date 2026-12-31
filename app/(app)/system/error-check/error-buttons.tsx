@@ -73,9 +73,8 @@ export function ErrorButtons() {
   return (
     <div className="flex flex-col items-start gap-4">
       <p>
-        Each button causes one error on purpose, to check that PostHog receives
-        it. Nothing in HQ changes. Errors reach PostHog only from the live site,
-        within a few minutes.
+        Each button sends a test error to PostHog. Errors arrive within a few
+        minutes, only from the live site.
       </p>
       <noscript>
         <p className="rounded-md border border-border-default bg-canvas-subtle px-3 py-2">

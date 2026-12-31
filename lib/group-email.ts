@@ -23,7 +23,7 @@ export function messageProblem(html: string): string | null {
   if (!messageWords(html)) return "Write a message.";
   const unknown = unknownBraces(html);
   return unknown
-    ? `HQ only fills in {first name}. Change or remove ${unknown}.`
+    ? `The app only fills in {first name}. Change or remove ${unknown}.`
     : null;
 }
 

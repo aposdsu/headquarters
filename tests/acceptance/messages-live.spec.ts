@@ -579,7 +579,7 @@ test("Confirm while messages are paused a tab waits until they're back, keeping 
   line.refuse();
   await line.drop(4005);
   const paused =
-    /Messages are paused until \d{1,2}:\d{2} [AP]M\. HQ reached today.s limit for messages\. What you typed is kept\./;
+    /Messages are paused until \d{1,2}:\d{2} [AP]M\. The app reached today.s limit for messages\. What you typed is kept\./;
   await expect(shown(a.page, paused)).toBeVisible();
   await expect(anyBox(a.page)).toHaveCount(0);
   const [attempts, asked] = [line.attempts.length, tokens.length];
@@ -1854,7 +1854,7 @@ test("Confirm someone with Manage chapter chats makes a chat from New message, s
   await click(row(b.page, name));
   const about = await aboutChat(b.page);
   await expect(about).toContainText(
-    "People are added and taken out as HQ's groups, positions and account types change.",
+    "People are added and taken out as groups, positions and account types change.",
   );
   await expect(about).toContainText(group);
   const settings = about.getByRole("tab", { name: "Settings", exact: true });
