@@ -137,7 +137,7 @@ function OpenCheckInForm({ saved }: { saved: CheckInSettings }) {
         </fieldset>
         <Field
           id="check-in-near"
-          label="How near counts"
+          label="Check-in distance"
           hint="Phones indoors can be up to 1,000 feet off."
         >
           {(props) => (

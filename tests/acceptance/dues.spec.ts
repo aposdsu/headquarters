@@ -68,8 +68,8 @@ import {
 // the member filled in) and the dues form, reached from the Dues and fees tab
 // by "Set dues" (or "Edit" once dues are set). Fields are found by their labels:
 // "Due date" and one money field per account type, named by the type;
-// "What it's for" (a select, shown when two or more charges have something left), "Amount" and
-// "Date paid" in Record payment; "What it's for" and "Amount" in Add fee.
+// "Purpose" (a select, shown when two or more charges have something left), "Amount" and
+// "Date paid" in Record payment; "Description" and "Amount" in Add fee.
 // A type that builds on another inherits its dues amount: the form shows it as
 // the empty field's placeholder, with the reading under the field.
 
@@ -189,7 +189,7 @@ test("Confirm adding a one-off fee to a member's account adds it to what they ow
   await page.goto(`/money/members/${member.id}`);
   await click(page.getByRole("button", { name: "Add fee" }).first());
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("What it's for").fill(feeName);
+  await dialog.getByLabel("Description").fill(feeName);
   await dialog.getByRole("textbox", { name: "Amount" }).fill("40");
   await click(dialog.getByRole("button", { name: "Add fee" }));
   await expect(dialog).toBeHidden();
@@ -219,7 +219,7 @@ test("Confirm Add fee's Members results keep focus in the field when pressed any
   await page.goto("/money?tab=dues-and-fees");
   await click(page.getByRole("button", { name: "Add fee" }).first());
   const dialog = page.getByRole("dialog", { name: "Add fee" });
-  const name = dialog.getByLabel("What it's for");
+  const name = dialog.getByLabel("Description");
   await name.fill(feeName);
   const field = dialog.getByRole("combobox", { name: "Members" });
   const options = dialog.getByRole("option", { name: new RegExp(`Many${t}`) });
@@ -350,7 +350,7 @@ test("Confirm the browser's Back asks like Escape before discarding what's typed
 
   const add = page.getByRole("button", { name: "Add fee" }).first();
   const dialog = page.getByRole("dialog", { name: "Add fee" });
-  const name = dialog.getByLabel("What it's for");
+  const name = dialog.getByLabel("Description");
   const members = dialog.getByRole("combobox", { name: "Members" });
   const keep = discardQuestion(page).getByRole("button", {
     name: "Keep editing",
@@ -592,7 +592,7 @@ test("Confirm What I owe shows what is owed in dues and fees and how to pay it i
   const details = main(page).getByRole("complementary", {
     name: "Payment details",
   });
-  const box = details.getByRole("region", { name: "How to pay" });
+  const box = details.getByRole("region", { name: "Payment details" });
   const dates = details.getByRole("region", { name: "Due dates" });
   const toPay = main(page)
     .locator("section")
@@ -604,7 +604,7 @@ test("Confirm What I owe shows what is owed in dues and fees and how to pay it i
   const recorded = "Payments show here once they're recorded.";
   const expectBox = async (amount: string, smallText: string) => {
     await expect(
-      box.getByRole("heading", { name: "How to pay" }),
+      box.getByRole("heading", { name: "Payment details" }),
     ).toBeVisible();
     await expect(box.getByText("Dues and fees", { exact: true })).toBeVisible();
     await expect(box.getByText(amount, { exact: true })).toBeVisible();
@@ -620,7 +620,7 @@ test("Confirm What I owe shows what is owed in dues and fees and how to pay it i
   };
   const place = async (part: typeof box) => (await part.boundingBox())!;
   /**
-   * How to pay is the only box: in the right column on desktop, and across
+   * Payment details is the only box: in the right column on desktop, and across
    * the whole width above To pay on narrower screens.
    */
   const expectPlace = async () => {
@@ -736,7 +736,7 @@ test("Confirm What I owe shows what is owed in dues and fees and how to pay it i
     main(page).getByRole("heading", { name: "To pay", exact: true }),
   ).toBeVisible();
   await expect(
-    main(page).getByRole("region", { name: "How to pay" }),
+    main(page).getByRole("region", { name: "Payment details" }),
   ).toHaveCount(0);
   await expect(
     main(page).getByRole("region", { name: "Due dates" }),
@@ -965,9 +965,9 @@ test("Confirm Record payment with one charge left names it, with no choice to ma
   await expect(
     dialog.getByText(/Fall 2026 dues · \$85\.00 left/),
   ).toBeVisible();
-  await expect(
-    dialog.getByRole("combobox", { name: "What it's for" }),
-  ).toHaveCount(0);
+  await expect(dialog.getByRole("combobox", { name: "Purpose" })).toHaveCount(
+    0,
+  );
   await shot(page, testInfo, "record payment with one charge");
 });
 
@@ -996,7 +996,7 @@ test("Confirm a member with dues and a fee chooses which charge a payment is for
   await page.goto(`/money/members/${member.id}`);
   await click(page.getByRole("button", { name: "Record payment" }).first());
   const dialog = page.getByRole("dialog");
-  const what = dialog.getByRole("combobox", { name: "What it's for" });
+  const what = dialog.getByRole("combobox", { name: "Purpose" });
   await expect(what).toContainText("Choose what it's for");
 
   // Nothing is chosen to start, so a payment never lands on a charge by default.
@@ -1069,11 +1069,11 @@ test("Confirm Record payment from Who owes what asks for a member first, then wh
   await click(page.getByRole("button", { name: "Record payment" }).first());
   const dialog = page.getByRole("dialog");
   await expect(
-    dialog.getByRole("combobox", { name: "What it's for" }),
+    dialog.getByRole("combobox", { name: "Purpose" }),
   ).toBeDisabled();
-  await expect(
-    dialog.getByRole("combobox", { name: "What it's for" }),
-  ).toContainText("Choose a member first");
+  await expect(dialog.getByRole("combobox", { name: "Purpose" })).toContainText(
+    "Choose a member first",
+  );
   await shot(page, testInfo, "record payment before choosing a member");
 });
 
@@ -1105,7 +1105,7 @@ test("Confirm the dues form shows an empty field's inherited amount as its place
   await click(page.getByRole("link", { name: "Edit", exact: true }));
   await expect(
     main(page).getByText(
-      "Leave one empty to use the account type it builds on. A type that builds on nothing and has no amount doesn't pay dues. Enter 0.00 for dues of $0.",
+      "Leave empty to use the amount of the type it builds on. Enter 0.00 for no dues.",
     ),
   ).toBeVisible();
   const field = (name: string) =>
@@ -1217,9 +1217,13 @@ test("Confirm saving dues of 0.00 keeps the type's dues at $0, with its members 
   await context.clearCookies();
   await signIn(context, free.email);
   await page.goto("/owe");
+  // Exact, so the home page box's "Nothing to pay." can't stand in for it.
   await expect(
-    main(page).getByText("You don't owe anything").first(),
+    main(page).getByText("Nothing to pay", { exact: true }).first(),
   ).toBeVisible();
+  await expect(main(page)).not.toContainText(
+    "Dues, fees and store orders show",
+  );
   await expect(main(page)).not.toContainText("$0.00");
   await expect(main(page)).not.toContainText("Fall 2026 dues");
   await shot(page, testInfo, "what I owe with dues of zero");
@@ -1704,7 +1708,7 @@ async function recordInDialog(page: Page, amount: string, chargeName?: string) {
   await click(page.getByRole("button", { name: "Record payment" }).first());
   const dialog = page.getByRole("dialog");
   if (chargeName) {
-    await click(dialog.getByRole("combobox", { name: "What it's for" }));
+    await click(dialog.getByRole("combobox", { name: "Purpose" }));
     await click(
       page.getByRole("option", { name: new RegExp(chargeName) }).first(),
     );
@@ -2274,7 +2278,7 @@ test("Confirm Who owes what for an earlier term lists only what is still owed fr
     .getByRole("combobox", { name: "Member", exact: true })
     .fill(one.lastName);
   await click(page.getByRole("option", { name: new RegExp(one.lastName) }));
-  await click(dialog.getByRole("combobox", { name: "What it's for" }));
+  await click(dialog.getByRole("combobox", { name: "Purpose" }));
   for (const name of [`Old formal ${t}`, `Now formal ${t}`]) {
     await expect(
       page.getByRole("option", { name: new RegExp(name) }),
@@ -2734,8 +2738,7 @@ test("Confirm editing for everyone a fee added before today says an empty due da
     "update fees set created_at = '2026-11-09T20:00:00Z' where id = $1",
     [id],
   );
-  const addHint =
-    "Without one, it's due now, and shows as overdue from tomorrow.";
+  const addHint = "Without one, it's due today.";
 
   await signIn(context, treasurer.email);
   await openMoneyByLinks(page, "Dues and fees");
@@ -2749,9 +2752,7 @@ test("Confirm editing for everyone a fee added before today says an empty due da
   await click(page.getByRole("button", { name: `More for ${name}` }));
   await click(page.getByRole("menuitem", { name: "Edit fee" }));
   await expect(
-    dialog.getByText(
-      "Without one, it was due the day it was added, so it shows as overdue at once.",
-    ),
+    dialog.getByText("Without one, it's overdue now."),
   ).toBeVisible();
   await expect(dialog.getByText(addHint)).toHaveCount(0);
   await shot(page, testInfo, "edit fee due date hint");
@@ -3036,7 +3037,7 @@ test("Confirm Dues and fees for a later term whose dues are set before anyone ha
   await shot(page, testInfo, "later term with nobody in it yet");
 });
 
-test("Confirm Who owes what says no one still owes anything from the term when nobody owes from an earlier term, and not that no one owes anything", async ({
+test("Confirm Who owes what says No balances due from the term when nobody owes from an earlier term, and not No balances due at all", async ({
   context,
   page,
 }, testInfo) => {
@@ -3061,14 +3062,14 @@ test("Confirm Who owes what says no one still owes anything from the term when n
     await expect(searchBox(page)).toHaveValue("");
 
     await expect(
-      main(page).getByText(`No one still owes anything from ${name}.`, {
+      main(page).getByText(`No balances due from ${name}.`, {
         exact: true,
       }),
     ).toBeVisible();
     await expect(
-      main(page).getByText("No one owes anything.", { exact: true }),
+      main(page).getByText("No balances due.", { exact: true }),
     ).toHaveCount(0);
-    await shot(page, testInfo, "no one still owes from an earlier term");
+    await shot(page, testInfo, "no balances due from an earlier term");
   } finally {
     await query("delete from terms where id = $1", [termId]);
   }
@@ -3118,6 +3119,141 @@ test("Confirm a member's account has no Owes fact, and says what is owed in dues
       await expect(fact("Dues and fees"), who.lastName).toHaveCount(0);
     }
   }
+});
+
+/** A fee in a term long before last term, with one payment toward it. Returns what a test needs to find and remove them. */
+async function arrangeFeeFromLongAgo(
+  by: { id: string },
+  memberId: string,
+  feeName: string,
+) {
+  const [{ id: termId }] = await query<{ id: string }>(
+    // A day of its own far in the past: terms can't overlap, and the desktop
+    // and phone runs of a test arrange theirs at the same time.
+    "insert into terms (name, starts_on, ends_on) select $1, d, d + 1 from (select date '1900-01-01' + floor(random() * 17900)::int as d) x returning id",
+    [`Earlier term ${feeName}`],
+  );
+  const feeId = await arrangeFee(by, {
+    name: feeName,
+    amount: "20.00",
+    dueOn: "2099-04-01",
+    memberIds: [memberId],
+  });
+  await query("update fees set term_id = $2 where id = $1", [feeId, termId]);
+  const paid = await recordPayment(
+    getDb(),
+    { memberId: by.id },
+    {
+      memberId,
+      charge: { kind: "fee", feeId },
+      amount: "10.00",
+      paidOn: "2025-09-02",
+    },
+  );
+  expect(paid.ok, JSON.stringify(paid)).toBe(true);
+  return async () => {
+    await query("delete from dues_payments where fee_id = $1", [feeId]);
+    await query("delete from fees where id = $1", [feeId]);
+    await query("delete from terms where id = $1", [termId]);
+  };
+}
+
+test("Confirm History's last row is a Show earlier button that adds the terms before last term in place, with no chevron and the address unchanged, a date in another year carries its year, and the button goes once none are left", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Earlier type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    lastName: `Earlier${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  const feeName = `Old retreat ${t}`;
+  const remove = await arrangeFeeFromLongAgo(treasurer, member.id, feeName);
+  try {
+    await signIn(context, member.email);
+    await page.goto("/owe");
+    const history = boxHeaded(page, "History");
+    await expect(history).toBeVisible();
+    const showEarlier = history.getByRole("button", {
+      name: "Show earlier",
+      exact: true,
+    });
+    await expect(showEarlier).toBeVisible();
+    // Not yet: the fee belongs to a term before last term.
+    // (Its rows are in the page for visitors without scripts, but hidden.)
+    await expect(history.getByText(feeName).first()).toBeHidden();
+    // The box's last row, spanning the box, with no icon on it.
+    const buttonBox = (await showEarlier.boundingBox())!;
+    const boxBox = (await history.boundingBox())!;
+    const charge = (await history
+      .getByText("Fall 2026 dues")
+      .first()
+      .boundingBox())!;
+    expect(buttonBox.y).toBeGreaterThan(charge.y);
+    expect(buttonBox.width).toBeGreaterThanOrEqual(boxBox.width - 34);
+    await expect(showEarlier.locator("svg")).toHaveCount(0);
+    await shot(page, testInfo, "history-show-earlier");
+
+    const address = page.url();
+    // One click adds a term's worth, so keep going while the button is there
+    // and the older entry isn't.
+    while (
+      (await showEarlier.count()) > 0 &&
+      !(await history.getByText(feeName).first().isVisible())
+    ) {
+      await click(showEarlier);
+      await expect(history).toBeVisible();
+    }
+    await expect(history.getByText(feeName).first()).toBeVisible();
+    expect(page.url()).toBe(address);
+    // Its payment, in another year than today's, carries the year.
+    await expect(
+      history.getByRole("listitem", {
+        name: `Payment toward ${feeName}, Tue, Sep 2, 2025, −$10.00`,
+      }),
+    ).toBeVisible();
+    await shot(page, testInfo, "history-earlier-shown");
+
+    // Once none are left, the button is gone.
+    while ((await showEarlier.count()) > 0) {
+      await click(showEarlier);
+      await expect(history).toBeVisible();
+    }
+    await expect(showEarlier).toHaveCount(0);
+    await expect(history.getByText(feeName).first()).toBeVisible();
+    expect(page.url()).toBe(address);
+  } finally {
+    await remove();
+  }
+});
+
+test("Confirm History has no Show earlier button when nothing is older than last term", async ({
+  context,
+  page,
+}) => {
+  const t = tag();
+  const type = await makeAccountType(`Nothing earlier type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    lastName: `Recent${t}`,
+    signIn: true,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await arrangeEarlierFee(treasurer, member.id, `Last term fee ${t}`, "20.00");
+
+  await signIn(context, member.email);
+  await page.goto("/owe");
+  const history = boxHeaded(page, "History");
+  await expect(history.getByText(`Last term fee ${t}`)).toBeVisible();
+  await expect(history.getByText(`Fall 2026 dues`).first()).toBeVisible();
+  await expect(
+    history.getByRole("button", { name: "Show earlier" }),
+  ).toHaveCount(0);
 });
 
 test("Confirm Who owes what with its totals hidden never scrolls sideways on a tablet with text at twice its size", async ({
@@ -3245,3 +3381,46 @@ test("Confirm a long fee name in Due dates wraps between words with its date sti
   expect(await splitWords(name), "words split between lines").toEqual([]);
   await shot(page, testInfo, "long-fee-name-due-dates");
 });
+
+test(
+  "Confirm with JavaScript off, History shows the earlier term's charge and has no Show earlier button",
+  // The page is what the server sends, so it reads the same at both widths.
+  { tag: "@both" },
+  async ({ browser, baseURL }) => {
+    const t = tag();
+    const type = await makeAccountType(`No script type ${t}`);
+    const treasurer = await makeTreasurer(`Treasurer${t}`);
+    const member = await makeMember({
+      lastName: `NoScript${t}`,
+      signIn: true,
+      typeId: type.id,
+    });
+    await arrangeDues(treasurer, type.id, "85.00");
+    const feeName = `Old retreat ${t}`;
+    const remove = await arrangeFeeFromLongAgo(treasurer, member.id, feeName);
+    const context = await browser.newContext({
+      baseURL,
+      javaScriptEnabled: false,
+    });
+    try {
+      await signIn(context, member.email);
+      const page = await context.newPage();
+      await page.goto("/owe");
+      // Without scripts the streamed content sits outside <main> in the
+      // DOM, so find the box by its heading alone.
+      const history = page
+        .locator("section")
+        .filter({
+          has: page.getByRole("heading", { name: "History", exact: true }),
+        })
+        .last();
+      await expect(history.getByText(feeName).first()).toBeVisible();
+      await expect(
+        history.getByRole("button", { name: "Show earlier" }),
+      ).toHaveCount(0);
+    } finally {
+      await context.close();
+      await remove();
+    }
+  },
+);

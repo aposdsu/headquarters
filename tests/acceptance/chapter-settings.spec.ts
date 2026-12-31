@@ -145,9 +145,7 @@ test("Confirm General shows the app name, time zone, logo and chapter color fiel
   ).toBeVisible();
   await expect(page.getByText("Preview", { exact: true })).toBeVisible();
   await expect(
-    page.getByText(
-      "What members call the app. It shows in the menu, on the sign-in page, in every email and in the browser tab. The system admin can change it too.",
-    ),
+    page.getByText("Shown in the menu, sign-in page, emails and browser tab."),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Save changes" }),
@@ -283,7 +281,7 @@ test("Confirm Menu has a box per group with Home always first, the phone tabs af
   ).toBeVisible();
   await expect(
     page.getByText(
-      `Pages move and hide within their group. Home is always first; on phones it and the next ${switchOn("messages") ? "four" : "three"} of its group are the tabs at the bottom, and every page is in the menu.`,
+      `Reorder or hide pages within a group. On phones, Home and the next ${switchOn("messages") ? "four" : "three"} are the bottom tabs.`,
     ),
   ).toBeVisible();
 
@@ -347,9 +345,7 @@ test("Confirm Menu has a box per group with Home always first, the phone tabs af
 
   // Links start empty.
   await expect(
-    m.getByText(
-      "No links yet. Links show in every member's menu, under Links.",
-    ),
+    m.getByText("No links. Links show in every member's menu."),
   ).toBeVisible();
   await shot(page, testInfo, "settings-menu");
 });
@@ -380,7 +376,7 @@ test("Confirm the link form refuses a name over 30 characters and an address tha
 
   await click(dialog.getByRole("button", { name: "Cancel" }));
   await expect(dialog).toBeHidden();
-  await expect(main(page).getByText(/^No links yet\./)).toBeVisible();
+  await expect(main(page).getByText(/^No links\./)).toBeVisible();
   // The final axe scan counts a row half under the sticky app bar (or the
   // fixed tab bar) as too small, so leave the page scrolled to the top.
   await page.evaluate(() => window.scrollTo(0, 0));

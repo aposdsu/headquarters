@@ -59,7 +59,7 @@ export function ServiceView({
       sub={<span aria-live="polite">{`${service.does} ${checked}`}</span>}
       actions={<RefreshButton busy={busy} onClick={refresh} />}
     >
-      <NeedsJavaScript editing />
+      <NeedsJavaScript />
       <div className="flex flex-col gap-4">
         {reading &&
           reading.kind !== "no-answer" &&

@@ -108,7 +108,7 @@ export async function RecentChanges({
               TYPE.small,
             )}
           >
-            See all changes
+            See all
           </Link>
         </>
       )}

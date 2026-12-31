@@ -302,7 +302,7 @@ export function FamilyTreeScreen({
       <p className={TYPE.sectionTitle}>No family tree yet</p>
       <p className="text-fg-muted">
         {canEdit
-          ? "Find a member above, then add their big. Bigs can also be added from a member's profile."
+          ? "Find a member above to add their big."
           : "Officers haven't added any bigs yet."}
       </p>
     </div>

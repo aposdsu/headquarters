@@ -27,6 +27,6 @@ test("Confirm Privacy settings has no list of blocked people while the switch is
   await page.goto("/settings/privacy");
 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByText("People you blocked")).toHaveCount(0);
+  await expect(page.getByText("Blocked members")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Unblock/ })).toHaveCount(0);
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { startsAfresh } from "@/components/starts-afresh";
@@ -52,7 +53,8 @@ function OpenGrantForm({
   choices,
   reach,
 }: {
-  roles: { id: string; name: string }[];
+  /** Each role's permissions by name, as the roles page lists them. */
+  roles: { id: string; name: string; allows: string[] }[];
   terms: { id: string; name: string }[];
   defaults: { roleId: string; termId: string };
   choices: Choice[];
@@ -88,6 +90,7 @@ function OpenGrantForm({
           ? `${c.groupName} · ${plural(covers(c), "holder")}`
           : plural(covers(c), "member"),
   }));
+  const chosenRole = roles.find((r) => r.id === roleId);
   const chosen = choices.find((c) => `${c.kind}:${c.id}` === holder);
 
   const { withCheck, question } = useAddressCheck();
@@ -153,7 +156,16 @@ function OpenGrantForm({
         it.
       </NeedsJavaScript>
       <div className="flex flex-col gap-4">
-        <Field id="roleId" label="Role" error={errors.roleId}>
+        <Field
+          id="roleId"
+          label="Role"
+          error={errors.roleId}
+          below={
+            chosenRole?.allows.length ? (
+              <RoleAllows role={chosenRole} />
+            ) : undefined
+          }
+        >
           {(props) => (
             <select
               {...props}
@@ -234,5 +246,25 @@ function OpenGrantForm({
         onCancel={() => leaving.go("/permissions?tab=grants")}
       />
     </form>
+  );
+}
+
+// Past this many, the line stops at the first five and links to the role.
+const SHOWN = 5;
+
+/** What a role allows: "Edit all calendars, Close events". */
+function RoleAllows({ role }: { role: { id: string; allows: string[] } }) {
+  if (role.allows.length === 0) return null;
+  if (role.allows.length <= SHOWN + 1) return <>{role.allows.join(", ")}</>;
+  return (
+    <>
+      {role.allows.slice(0, SHOWN).join(", ")},{" "}
+      <Link
+        href={`/permissions/roles/${role.id}`}
+        className="text-link underline"
+      >
+        and {role.allows.length - SHOWN} more
+      </Link>
+    </>
   );
 }

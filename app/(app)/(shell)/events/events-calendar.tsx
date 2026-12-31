@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleCheck,
   ExternalLink,
+  Lock,
   Palette,
   SlidersHorizontal,
   X,
@@ -32,6 +33,7 @@ import { toast } from "sonner";
 import { InfoButton } from "@/components/ui/info-button";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
+import { Tooltip } from "@/components/ui/tooltip";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import { fillHeight } from "@/lib/calendar-height";
 import {
@@ -116,6 +118,8 @@ export type CalendarRow = {
   sharing: { canShare: boolean } | null;
   /** A calendar from outside HQ, which HQ only reads. */
   subscribed: boolean;
+  /** Only some members can see it. */
+  forSome: boolean;
 };
 
 type Props = {
@@ -1142,6 +1146,11 @@ function FilterBody({
                     <input
                       type="checkbox"
                       checked={!c.hidden}
+                      aria-label={
+                        c.forSome
+                          ? `${c.name}, only some members can see it`
+                          : undefined
+                      }
                       onChange={(e) => onHide(c.id, !e.target.checked)}
                       className="size-4 accent-accent-emphasis"
                     />
@@ -1150,7 +1159,8 @@ function FilterBody({
                       className="size-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: `var(--cal-${c.color})` }}
                     />
-                    {c.name}
+                    <span>{c.name}</span>
+                    {c.forSome && <ForSomeLock name={c.name} />}
                   </label>
                   {c.sharing && (
                     <ShareCalendar
@@ -1227,6 +1237,17 @@ function FilterBody({
         )}
       </div>
     </div>
+  );
+}
+
+/** The lock after the name of a calendar only some members can see. */
+function ForSomeLock({ name }: { name: string }) {
+  return (
+    <Tooltip label={`Only some members can see ${name}`}>
+      <span className="-ml-1 inline-flex text-fg-muted">
+        <Lock aria-hidden className="size-4" />
+      </span>
+    </Tooltip>
   );
 }
 

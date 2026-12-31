@@ -948,12 +948,10 @@
 .app-ui.sz-tablet .set-cols { gap: 24px; }
 .app-ui.sz-tablet .set-sub { width: 200px; } /* Page patterns › Settings › Tablet: a 200px sub-navigation with 44px items */
 .app-ui.sz-tablet .set-sub .nav-item { height: 44px; }
-.app-ui .set-sub .set-prof { margin-top: 16px; padding: 0 8px; }
 .app-ui .set-main { flex: 1; min-width: 0; max-width: 640px; }
 .app-ui .set-main.wide { max-width: none; } /* a list or a table, not a form: up to the page's 1280px */
 .app-ui .set-main.wide > :is(.set-lead, p) { max-width: 720px; }
 .app-ui .set-h2 { margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--border-muted); } /* the group heading gets the reading-page h2 rule, so it reads over the box headers */
-.app-ui .set-prof { margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }
 .app-ui .set-ic { display: flex; align-items: center; height: var(--lh-item); color: var(--fg-muted); flex: none; }
 .app-ui .set-gap { height: 16px; }
 .app-ui .set-note { margin-top: 8px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-muted); }

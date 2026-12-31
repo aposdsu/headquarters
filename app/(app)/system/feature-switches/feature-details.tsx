@@ -25,8 +25,7 @@ export const STATES = [
   {
     value: "off",
     label: "Off",
-    detail:
-      "Nobody has it. Its pages say “Page not found”. Nothing in it is deleted.",
+    detail: "Its pages say “Page not found”. Nothing in it is deleted.",
   },
   {
     value: "some",
@@ -267,16 +266,17 @@ export function History({ changes }: { changes: Change[] }) {
           ))}
         </ul>
       </Section>
-      {total > FIRST && (
+      {total > FIRST && left > 0 && (
         <div className="mt-3 flex flex-col items-start gap-2">
           <span className={cn("text-fg-muted", TYPE.small)}>
-            {left ? `${shown} of ${total}` : `That's all ${total}.`}
+            {`${shown} of ${total}`}
           </span>
-          {left > 0 && (
-            <Button onClick={() => setShown(shown + MORE)}>
-              {left > MORE ? `Show ${MORE} more` : `Show the last ${left}`}
-            </Button>
-          )}
+          <Button
+            aria-label={`Show more changes, ${shown} of ${total} shown`}
+            onClick={() => setShown(shown + MORE)}
+          >
+            Show more
+          </Button>
         </div>
       )}
     </div>

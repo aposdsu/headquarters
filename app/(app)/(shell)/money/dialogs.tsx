@@ -373,17 +373,16 @@ export function PaymentDialog({
           {payment ? (
             payment.charge && (
               <div>
-                <p className="font-semibold">What it&apos;s for</p>
+                <p className="font-semibold">Purpose</p>
                 <p className="mt-1">{payment.charge.name}</p>
                 <p className={cn("text-fg-muted", TYPE.small)}>
-                  A payment stays with its charge. To change the charge, remove
-                  the payment and record it again.
+                  To change the charge, remove the payment and record it again.
                 </p>
               </div>
             )
           ) : who && who.charges.length === 1 && chosen ? (
             <div>
-              <p className="font-semibold">What it&apos;s for</p>
+              <p className="font-semibold">Purpose</p>
               <p className="mt-1 tabular-nums">
                 {chosen.name} · {leftLine(chosen, today)}
               </p>
@@ -391,7 +390,7 @@ export function PaymentDialog({
           ) : (
             <Field
               id="payment-charge"
-              label="What it's for"
+              label="Purpose"
               error={errors.charge}
               below={chosen && leftLine(chosen, today)}
             >
@@ -635,7 +634,7 @@ export function FeeDialog({
           >
             {errors[""] && <Flash variant="danger">{errors[""]}</Flash>}
             {(!fee || forEveryone) && (
-              <Field id="fee-name" label="What it's for" error={errors.name}>
+              <Field id="fee-name" label="Description" error={errors.name}>
                 {(props) => (
                   <input
                     {...props}
@@ -664,8 +663,8 @@ export function FeeDialog({
                 optional
                 hint={
                   fee?.addedEarlier
-                    ? "Without one, it was due the day it was added, so it shows as overdue at once."
-                    : "Without one, it's due now, and shows as overdue from tomorrow."
+                    ? "Without one, it's overdue now."
+                    : "Without one, it's due today."
                 }
                 error={errors.dueOn}
               >

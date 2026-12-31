@@ -2710,6 +2710,84 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect(await w.audits("events.delete")).toHaveLength(0);
   });
 
+  it("Confirm before deleting a closed event that gave credit, HQ says how many members lose the credit and what each loses, and says nothing of credit for an event not closed or one closed giving none", async () => {
+    const w = await lifeWorld();
+    const [a, b, c] = [await w.person(), await w.person(), await w.person()];
+    const { eq } = await load("drizzle-orm");
+    const credited = async (id: string, people: { id: string }[]) => {
+      const [{ id: termId }] = await w.db.select().from(w.s.terms);
+      await w.db
+        .insert(w.s.requirementTerms)
+        .values([
+          { requirementId: w.service, termId },
+          { requirementId: w.meetings, termId },
+        ])
+        .onConflictDoNothing();
+      await w.db.insert(w.s.credits).values(
+        people.flatMap((p) => [
+          {
+            requirementId: w.service,
+            termId,
+            memberId: p.id,
+            amount: 180,
+            source: "event",
+            eventId: id,
+          },
+          {
+            requirementId: w.meetings,
+            termId,
+            memberId: p.id,
+            amount: 1,
+            source: "event",
+            eventId: id,
+          },
+        ]),
+      );
+    };
+    const close = (id: string) =>
+      w.db
+        .update(w.s.events)
+        .set({ closedAt: w.at("2027-03-03T13:00") })
+        .where(eq(w.s.events.id, id));
+    const credit = async (id: string) => {
+      const { events, members, files, googleCalendars, ...rest } = (
+        await w.describe_(w.creator, { id })
+      ).data;
+      expect({ events, members, files, googleCalendars }).toEqual({
+        events: 1,
+        members: 0,
+        files: 0,
+        googleCalendars: [],
+      });
+      return rest;
+    };
+    const attend = [
+      { requirementId: w.service, credit: "3h" },
+      { requirementId: w.meetings, credit: "1" },
+    ];
+
+    const many = (await w.create({ attendCredit: attend })).data.id as string;
+    await credited(many, [a, b, c]);
+    await close(many);
+    const lost = JSON.stringify(await credit(many));
+    expect(lost).toContain("3");
+    expect(lost).toContain("Service 3h, Meetings 1");
+
+    const one = (await w.create({ attendCredit: attend })).data.id as string;
+    await credited(one, [a]);
+    await close(one);
+    const single = JSON.stringify(await credit(one));
+    expect(single).toContain("1");
+    expect(single).toContain("Service 3h, Meetings 1");
+
+    const open = (await w.create({ attendCredit: attend })).data.id as string;
+    expect(await credit(open)).toEqual({});
+
+    const none = (await w.create({ attendCredit: attend })).data.id as string;
+    await close(none);
+    expect(await credit(none)).toEqual({});
+  });
+
   it("Confirm describing a series says how many dates, members and files each scope reaches", async () => {
     const w = await lifeWorld();
     const [a, b, c] = [await w.person(), await w.person(), await w.person()];
