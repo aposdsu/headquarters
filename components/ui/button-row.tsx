@@ -18,9 +18,9 @@ import { Button } from "./button";
  * than `WIDE`, width follows how likely a button is to be pressed. `main`: the
  * main button (the last child) fills the width and sits first, left; the other
  * follows at its natural width. `equal`: both share the row in equal widths, in
- * the order given. At `WIDE` and over, every button keeps its natural width,
+ * the order given. At 460px and over, every button keeps its natural width,
  * right-aligned, the main action last. Three or more buttons stack when narrow,
- * the main one on top.
+ * the main one on top, and so does a pair whose labels don't fit on one line.
  */
 export type ButtonWeight = "main" | "equal";
 
@@ -28,11 +28,11 @@ export type ButtonWeight = "main" | "equal";
 // "@min-[460px]" is the row's own width from which buttons keep their natural
 // width; the same number is in every class below.
 const ROW =
-  "flex gap-2 @min-[460px]:flex-row @min-[460px]:justify-end has-[>:nth-child(3)]:flex-col-reverse has-[>:nth-child(3)]:[&>*]:w-full has-[>:nth-child(3)]:[&>*]:flex-none @min-[460px]:has-[>:nth-child(3)]:flex-row @min-[460px]:has-[>:nth-child(3)]:[&>*]:w-auto";
+  "flex flex-wrap gap-2 @min-[460px]:flex-row @min-[460px]:flex-nowrap @min-[460px]:justify-end has-[>:nth-child(3)]:flex-col-reverse has-[>:nth-child(3)]:flex-nowrap has-[>:nth-child(3)]:[&>*]:w-full has-[>:nth-child(3)]:[&>*]:flex-none @min-[460px]:has-[>:nth-child(3)]:flex-row @min-[460px]:has-[>:nth-child(3)]:[&>*]:w-auto";
 
 const WEIGHT = {
-  equal: "[&>*]:flex-1 @min-[460px]:[&>*]:flex-none",
-  main: "flex-row-reverse [&>:last-child]:flex-1 @min-[460px]:[&>:last-child]:flex-none",
+  equal: "[&>*]:min-w-fit [&>*]:flex-1 @min-[460px]:[&>*]:flex-none",
+  main: "flex-row-reverse [&>:last-child]:min-w-fit [&>:last-child]:flex-1 @min-[460px]:[&>:last-child]:flex-none",
 };
 
 export function buttonRowClass(weight: ButtonWeight = "main") {
