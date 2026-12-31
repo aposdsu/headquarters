@@ -2,21 +2,19 @@ import type { Page } from "@playwright/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
+  eventAttendanceDecisions,
+  eventCredits,
+  events,
+  eventSignUps,
   requirements,
   requirementTerms,
 } from "../../server/db/schema.ts";
+import { createRequirement } from "../../server/actions/requirements.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
-import { SEEDED, needsDatabase, click, shot } from "./shell-helpers";
+import { needsDatabase, click, shot } from "./shell-helpers";
 import { makeAccountType, makeMember, tag, THIS_TERM } from "./roster-helpers";
-import {
-  box,
-  details,
-  hold,
-  newGroup,
-  newPosition,
-  sweep,
-} from "./groups-page-helpers";
+import { execId, officer } from "./closing-helpers";
 import {
   expectInitialsOnly,
   expectPhoto,
@@ -26,8 +24,8 @@ import {
 // Member photos on avatars: wherever HQ draws a member's avatar it shows their
 // photo when they have one and their initials when they don't. The account
 // button (the avatar in the app bar on phones, the name at the bottom of the
-// sidebar on desktop) and two lists that show other members: the holders of a
-// position and a requirement's leaderboard.
+// sidebar on desktop) and two lists that show other members: the attendance
+// report and a requirement's leaderboard.
 //
 // A photo is added the way a member adds it, on Edit profile, so what the page
 // shows is what was saved. Members are made with a tag in their last name and
@@ -79,47 +77,71 @@ test(
   },
 );
 
-test("Confirm a position's holders show their photos, and initials for a holder with none", async ({
+test("Confirm the attendance report shows a member's photo when they have one, and initials when not", async ({
   browser,
   context,
   page,
 }, testInfo) => {
   const t = tag();
-  const group = await newGroup(`Photo group ${t}`);
-  const position = await newPosition(group, `Photo position ${t}`);
-  try {
-    const withPhoto = await makeMember({
-      firstName: "Alexandra",
-      lastName: `Quill${t}`,
-      signIn: true,
-    });
-    const without = await makeMember({
-      firstName: "Blair",
-      lastName: `Reed${t}`,
-      signIn: true,
-    });
-    await hold(position, withPhoto.id, THIS_TERM);
-    await hold(position, without.id, THIS_TERM);
-    await givePhoto(browser, withPhoto);
-
-    // The seeded admin can open the Groups and positions page.
-    await signIn(context, SEEDED.admin);
-    await page.goto(`/groups?position=${position}`);
-    const pane = details(page, `Photo position ${t}`);
-    await expect(pane).toBeVisible();
-    const holders = box(pane, "Holders");
-    const photoRow = holders
-      .getByRole("listitem")
-      .filter({ hasText: `Alexandra Quill${t}` });
-    const plainRow = holders
-      .getByRole("listitem")
-      .filter({ hasText: `Blair Reed${t}` });
-    await expectPhoto(photoRow);
-    await expectInitialsOnly(plainRow, "BR");
-    await shot(page, testInfo, "holders-photos");
-  } finally {
-    await sweep(t);
+  const db = getDb();
+  const req = await createRequirement(
+    db,
+    { memberId: await execId() },
+    { name: `Photo att ${t}`, kind: "hours" },
+  );
+  if (!req.ok) throw new Error(JSON.stringify(req));
+  const withPhoto = await makeMember({
+    firstName: "Alexandra",
+    lastName: `Quill${t}`,
+    signIn: true,
+  });
+  const without = await makeMember({
+    firstName: "Blair",
+    lastName: `Reed${t}`,
+  });
+  const startsAt = new Date("2019-03-15T19:00:00Z");
+  const [event] = await db
+    .insert(events)
+    .values({
+      title: `Photo cleanup ${t}`,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 60 * 60_000),
+      closedAt: startsAt,
+      closeApprovedAt: startsAt,
+    })
+    .returning({ id: events.id });
+  await db.insert(eventCredits).values({
+    eventId: event!.id,
+    kind: "attending",
+    position: 0,
+    requirementId: req.data.id as string,
+    amount: 60,
+  });
+  for (const m of [withPhoto, without]) {
+    await db.insert(eventSignUps).values({ eventId: event!.id, memberId: m.id });
+    await db
+      .insert(eventAttendanceDecisions)
+      .values({ eventId: event!.id, memberId: m.id, decision: "approved" });
   }
+  await givePhoto(browser, withPhoto);
+
+  const viewer = await officer(`Photo${t}`, "view-reports", "download-csvs");
+  await signIn(context, viewer.email);
+  await page.goto("/reports/attendance?from=2019-01-01&to=2019-12-31");
+  const rows = page
+    .getByRole("main")
+    .getByRole("table", { name: /^Attendance across events/ })
+    .getByRole("row");
+  const photoRow = rows.filter({
+    has: page.getByRole("rowheader", { name: new RegExp(`Quill${t}`) }),
+  });
+  const plainRow = rows.filter({
+    has: page.getByRole("rowheader", { name: new RegExp(`Reed${t}`) }),
+  });
+  await expect(photoRow).toBeVisible();
+  await expectPhoto(photoRow);
+  await expectInitialsOnly(plainRow, "BR");
+  await shot(page, testInfo, "attendance-photos");
 });
 
 test("Confirm a leaderboard shows members' photos, and initials for a member with none", async ({
