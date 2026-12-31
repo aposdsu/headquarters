@@ -588,6 +588,7 @@ async function fillEverything() {
   await add(s.memberCalendarViews, { memberId, screen: "phone", view: "day" });
   await add(s.hiddenChapterCalendars, { memberId, calendarId: ids.calendar });
   await add(s.hiddenGoogleCalendars, { memberId, calendarId: secret("cal") });
+  await add(s.notBusyGoogleCalendars, { memberId, calendarId: secret("cal") });
   await add(s.memberCalendarAdding, {
     memberId,
     googleCalendarId: GOOGLE_ADDRESS,

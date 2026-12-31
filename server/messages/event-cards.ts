@@ -146,7 +146,7 @@ export async function overlapsOf(
   if (own.status !== "ok") return {};
   return Object.fromEntries(
     events.flatMap((event) => {
-      const clash = firstClash(own.events, event, access.memberId);
+      const clash = firstClash(own.busyEvents, event, access.memberId);
       return clash ? [[event.id, clash.title]] : [];
     }),
   );

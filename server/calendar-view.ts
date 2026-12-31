@@ -833,7 +833,7 @@ export async function loadCalendarView(
     const last = Math.max(...candidates.map((e) => e.endsAt.getTime()), 0);
     const busy: OwnEvents =
       candidates.length === 0
-        ? { ...own, events: [] }
+        ? { ...own, events: [], busyEvents: [] }
         : await loadOwnEvents(
             db,
             memberId,
@@ -844,7 +844,7 @@ export async function loadCalendarView(
       ({ fits, leadsWith: fitsFirst } = await byNeed(
         db,
         memberId,
-        fitting(couldFit, access, memberId, mine.has, busy.events, at),
+        fitting(couldFit, access, memberId, mine.has, busy.busyEvents, at),
       ));
     } else {
       // Without every busy time nothing can be said to fit, so Google counts
@@ -854,11 +854,11 @@ export async function loadCalendarView(
   }
   const googleEvents = own.status === "ok" ? own.events : [];
   // A calendar hidden in the Filter still makes clashes, but isn't listed.
-  const shownGoogleEvents = googleEvents.filter((g) => g.shown);
+  const busyGoogleEvents = own.status === "ok" ? own.busyEvents : [];
 
   const copies = new Set<GoogleEvent>();
   const toEntry = (e: EventRow): ChapterEntry => {
-    const own = shownGoogleEvents.filter((g) => isCopyOf(g, e.id, memberId));
+    const own = googleEvents.filter((g) => isCopyOf(g, e.id, memberId));
     for (const g of own) copies.add(g);
     const signedUp = mine.signedUp.has(e.id);
     const waiting = mine.waiting.get(e.id) ?? null;
@@ -875,7 +875,7 @@ export async function loadCalendarView(
     const clashing =
       e.cancelledAt || e.suggestionState
         ? undefined
-        : firstClash(googleEvents, span(e), memberId);
+        : firstClash(busyGoogleEvents, span(e), memberId);
     return {
       kind: "chapter",
       eventId: e.id,
@@ -932,7 +932,7 @@ export async function loadCalendarView(
     };
   };
   const chapter = inPeriod.map(toEntry);
-  const google = shownGoogleEvents
+  const google = googleEvents
     .filter((g) => !copies.has(g))
     .map((g): GoogleEntry => ({
       kind: "google",

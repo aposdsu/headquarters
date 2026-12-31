@@ -69,8 +69,6 @@ export type GoogleEvent = {
    * "free" (a birthday, say) and one the member declined.
    */
   busy: boolean;
-  /** Whether its calendar is shown on Events; busy events of a hidden one are still read. */
-  shown: boolean;
   /** What tells a copy of a chapter event: its id, iCalendar UID and description. */
   id?: string;
   iCalUID?: string;
@@ -79,7 +77,17 @@ export type GoogleEvent = {
 
 export type OwnEvents =
   | { status: "not-connected" }
-  | { status: "ok"; calendars: GoogleCalendar[]; events: GoogleEvent[] }
+  | {
+      status: "ok";
+      calendars: GoogleCalendar[];
+      /** The events of the calendars the member shows, for listing on Events. */
+      events: GoogleEvent[];
+      /**
+       * The events of the calendars that count as busy, shown or not: what
+       * clashes, Fits your free time and the free-time map go by.
+       */
+      busyEvents: GoogleEvent[];
+    }
   /** Google was slow, down or answered something unexpected. */
   | { status: "failed" }
   /** Google revoked HQ's access, or the member didn't grant all of it. */
@@ -233,7 +241,7 @@ export async function loadOwnEvents(
       shown: !hidden.has(c.id),
       countsAsBusy: !notBusy.has(c.id),
     }));
-    if (!range) return { status: "ok", calendars, events: [] };
+    if (!range) return { status: "ok", calendars, events: [], busyEvents: [] };
     const query = new URLSearchParams({
       singleEvents: "true",
       orderBy: "startTime",
@@ -258,13 +266,23 @@ export async function loadOwnEvents(
             if (error instanceof Unreadable && c.id !== own) return [];
             throw error;
           });
-          return found.flatMap((e) => toEvent(e, c));
+          return found
+            .flatMap((e) => toEvent(e, c))
+            .map((event) => ({ c, event }));
         }),
     );
-    const events = perCalendar
-      .flat()
-      .sort((a, b) => a.start.getTime() - b.start.getTime());
-    return { status: "ok", calendars, events };
+    const byStart = (a: GoogleEvent, b: GoogleEvent) =>
+      a.start.getTime() - b.start.getTime();
+    const all = perCalendar.flat();
+    const events = all
+      .filter(({ c }) => c.shown)
+      .map(({ event }) => event)
+      .sort(byStart);
+    const busyEvents = all
+      .filter(({ c }) => c.countsAsBusy)
+      .map(({ event }) => event)
+      .sort(byStart);
+    return { status: "ok", calendars, events, busyEvents };
   } catch (error) {
     if (error instanceof AccessEnded) return { status: "access-ended" };
     // Slow, down or an unexpected answer. Not reported: Google's being down
@@ -388,7 +406,6 @@ function toEvent(
       start,
       end,
       allDay,
-      shown: calendar.shown,
       busy:
         calendar.countsAsBusy &&
         e.transparency !== "transparent" &&

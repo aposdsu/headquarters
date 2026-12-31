@@ -338,7 +338,7 @@ export async function clashWith(
     deps,
   );
   const clash =
-    own.status === "ok" ? firstClash(own.events, event, memberId) : undefined;
+    own.status === "ok" ? firstClash(own.busyEvents, event, memberId) : undefined;
   return clash
     ? {
         title: clash.title,

@@ -55,7 +55,7 @@ export async function refreshBusyTimes(
     return { status: own.status };
   }
   const { timeZone } = await getChapterSettings(db);
-  const rows = own.events
+  const rows = own.busyEvents
     .filter((e) => e.busy)
     .map((e) => {
       const { start, end } = busyRange(e, timeZone);
