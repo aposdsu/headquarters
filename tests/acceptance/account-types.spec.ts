@@ -289,7 +289,7 @@ test("Confirm the form has Name, Name for more than one and Builds on starting w
   await expect(builds.locator("option").first()).toHaveText("Nothing");
   await expect(
     page.getByText(
-      "Gets everything the type it builds on has. You can change an amount for this type, but nothing can be taken away.",
+      "Includes everything from the type it builds on. Amounts can be changed, but nothing can be removed.",
     ),
   ).toBeVisible();
   await expect(

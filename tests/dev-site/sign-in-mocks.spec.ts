@@ -9,8 +9,7 @@ import { allow, menu, signIn } from "./google";
 const MEMBER = "casey.patel@example.test";
 /** Connecting a calendar is still only for the made-up chapter's Testers. */
 const TESTER = "sam.okafor@example.test";
-const STOPPED =
-  "Google Calendar stopped working. Reconnect it to see your own events.";
+const STOPPED = "Reconnect Google Calendar to see your own events.";
 
 async function endAccess(page: Page, email: string) {
   await page.goto("/test/mocks");

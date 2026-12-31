@@ -117,9 +117,7 @@ export function SetUpForm({
         </Flash>
       )}
       <NeedsJavaScriptNote>
-        {/* Placeholder copy, still to be worded by the Designer Agent. */}
-        Setting up your account needs JavaScript. Turn it on in your browser to
-        continue.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
       <EarlyForm onSubmit={submit} noValidate className={panelClass}>
         <input

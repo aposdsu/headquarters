@@ -641,6 +641,57 @@ test("Confirm a deleted message's photo says it's no longer available to someone
   await shot(b.page, testInfo, "messages-photo-gone");
 });
 
+test("Confirm a photo whose file was erased since says it's no longer available in the chat, and can't be opened", async ({
+  browser,
+}, testInfo) => {
+  const [alice, bob] = [await liveMember(), await liveMember()];
+  const chat = await liveChat(alice, bob);
+  const a = await signedIn(browser, testInfo, alice);
+  const b = await signedIn(browser, testInfo, bob);
+  // The service has no way yet to erase a file under a live chat, so Bob's page
+  // is told what it says of a photo that was: no addresses.
+  const service = await gate(b.page);
+  let erased = 0;
+  const erase = (value: unknown): boolean => {
+    if (Array.isArray(value)) return value.map(erase).includes(true);
+    if (value === null || typeof value !== "object") return false;
+    const object = value as Record<string, unknown>;
+    let changed = false;
+    if (object.kind === "photo" && object.addresses) {
+      object.addresses = null;
+      changed = true;
+    }
+    for (const inner of Object.values(object))
+      changed = erase(inner) || changed;
+    return changed;
+  };
+  service.lose = (frame) => {
+    if (!erase(frame)) return false;
+    erased += 1;
+    service.say(frame);
+    return true;
+  };
+  await openChat(a.page, chat.id, bob.name);
+  await openChat(b.page, chat.id, alice.name);
+
+  const words = "Look at this pier";
+  await add(a.page, "Photos", [await picture(a.page, "image/jpeg", "a.jpg")]);
+  await box(a.page, bob.name).fill(words);
+  await sendAttached(a.page);
+
+  await expect(said(b.page, words)).toBeVisible();
+  expect(erased, "the page was told the file is gone").toBeGreaterThan(0);
+  await expect(
+    log(b.page).getByText("This photo is no longer available.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(photo(log(b.page), 1, 1, alice.name)).toHaveCount(0);
+  await expect(log(b.page).locator("img")).toHaveCount(0);
+  await shot(b.page, testInfo, "messages-photo-gone-in-chat");
+  await checkAccessibility(b.page);
+});
+
 for (const kind of ["group", "chapter chat"] as const) {
   test(`Confirm a ${kind}'s photo set in Edit group is shown to the others`, async ({
     browser,

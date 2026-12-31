@@ -34,12 +34,11 @@ const count = (n: number) => n.toLocaleString("en-US");
 // What each number is and what happens at its limit, under the meter's name.
 const SAYS = {
   databaseHours:
-    "How long the database has been awake this month. It wakes whenever someone uses the app. At 100 hours the app stops for everyone until the 1st.",
+    "Database use this month. At 100 hours the app stops for everyone until the 1st.",
   dataTransfer:
     "What the database has sent out this month. At 5 GB the app stops for everyone until the 1st.",
-  emails:
-    "Reminders, announcements and every other email the app sends. Past the limit, emails wait and go out later.",
-  jobs: "What the app does by itself, such as sending reminders. Past the limit, some of it can run late.",
+  emails: "All email the app sends. Past the limit, emails are delayed.",
+  jobs: "Reminders and other timed work. Past the limit, some can run late.",
   storage:
     "Photos and uploads. Backups aren't counted. Past 10 GB, each extra GB costs about 2 cents a month.",
   messages: (until: string) =>
@@ -237,7 +236,7 @@ function emails(reading: SystemPage["emails"], timeZone: string): Limit {
       extra:
         reading.held.kind === "project"
           ? "The daily limit set for the app in Google Cloud is reached. You can raise it there."
-          : "Gmail isn't taking more email from the app for now. That can last several hours.",
+          : "Gmail's sending limit is reached. That can last several hours.",
     });
   }
   if (reading.status === "limit-reached") {

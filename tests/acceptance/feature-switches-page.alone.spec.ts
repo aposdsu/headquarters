@@ -138,7 +138,7 @@ test("Confirm a new copy with every feature off says so, and the flash tells the
 });
 
 const MEANS = {
-  Off: "Nobody has it. Its pages say “Page not found”. Nothing in it is deleted.",
+  Off: "Its pages say “Page not found”. Nothing in it is deleted.",
   "Some people": "Only the people and groups you choose, to try it first.",
   Everyone: "Every member whose permissions allow it.",
 } as const;
