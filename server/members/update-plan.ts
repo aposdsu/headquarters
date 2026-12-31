@@ -460,7 +460,8 @@ export async function planMemberUpdate(
                 ? "new-invitation"
                 : "invitation";
           } else if (!member.email && !anyInvitation.has(id)) {
-            write.invite = { invitationId: null, held: false };
+            write.invite = { invitationId: null, held: true };
+            detail.held = true;
             detail.effect = "invitation";
           }
         }
