@@ -165,6 +165,8 @@
         items.forEach(function (x) { order.push(x.id); });
         // On All, each kind is its own box, with its name and how many; a kind's tab is one box with no header, since the tab says it.
         var inner = items.length ? items.map(function (x) { return apRow(ctx, k[0], x); }).join('') : U.emptyRow(k[2]);
+        // st.sugOff: the chapter turned suggesting off while these waited. They stay, to approve or decline.
+        if (st.sugOff && k[0] === 'suggested' && items.length) inner = '<div class="t-small muted cl-edlead">Suggesting is turned off, so no new ones come in. You can still approve or decline these.</div>' + inner;
         if (tab === 'all' && !one && !items.length) return '';
         return tab === 'all' || one ? U.box({ title: k[1], counter: items.length, body: inner }) : U.box({ label: k[1], body: inner });
       }).filter(Boolean).join('<div style="height:24px"></div>');
@@ -192,6 +194,76 @@
     if (kind === 'blog') { o.title = x.title; return SCR.pagePanel(ctx, 'blog-post:b7', o); }
     o.title = U.name(M(x.who)); return SCR.pagePanel(ctx, 'submission', o);
   }
+
+  /* ================= Who can suggest events (Kingsley, 2026-12-31: per calendar, with a chapter setting) ================= */
+  var isP = function (ctx) { return ctx.size === 'phone'; };
+  var bsz = function (ctx) { return isD(ctx) ? 'md' : 'lg'; };
+  function sheetOr(ctx, title, body, go, cancel) {
+    return isP(ctx) ? SCR.sheet(ctx, { title: title, body: body, foot: go + cancel, stack: true }) : SCR.dialog(ctx, { title: title, body: body, foot: cancel + go });
+  }
+  // Settings › Calendars, with the chapter's switch first. st.sug off|on ; st.overlay off (turning it off while suggestions wait)
+  S.planCalendars = function (ctx, st) {
+    st = st || {};
+    var on = st.sug === 'on', R = 'planCalendars';
+    var r = S['ch-calendars'](ctx, { toast: st.toast });
+    var sw = '<div class="row pnm-row"><div class="row-main"><div class="row-title">Members can suggest events</div><div class="row-meta">Each calendar then chooses who can suggest on it, and its editors approve what’s suggested. Off: only each calendar’s editors add events.</div></div>' +
+      '<span class="sw' + (on ? ' on' : '') + '" role="switch" tabindex="0" aria-checked="' + on + '" aria-label="Members can suggest events" data-act="' + (on ? 'rs:' + R + ':overlay:off' : 'rsm:' + R + ':sug=on|toast=Suggesting is on. Choose who can suggest on each calendar.') + '"></span></div>';
+    var box = U.box({ title: 'Suggesting events', body: sw }) + '<div class="set-gap"></div>';
+    var at = r.body.indexOf('set-lead ad-lead'), end = r.body.indexOf('</p>', at) + 4;
+    r.body = r.body.slice(0, end) + box + r.body.slice(end);
+    r.me = M('df');
+    if (st.overlay === 'off') {
+      var waiting = ITEMS.officer.suggested.map(function (x) { return U.row({ title: esc(x.title), meta: 'Service · ' + esc(x.meta) }); }).join('');
+      var body = '<p>2 suggested events are still waiting. They stay in Approvals for their calendar’s editors to approve or decline. Nobody can suggest new ones, and each calendar keeps who can suggest on it, for when it’s back on.</p><div style="margin-top:16px">' + U.box({ body: waiting }) + '</div>';
+      r.overlay = sheetOr(ctx, 'Turn off suggesting?', body, U.btn('Turn off suggesting', { v: 'primary', size: bsz(ctx), act: 'rsm:' + R + ':sug=off|overlay=|toast=Suggesting is off.' }), U.btn('Cancel', { size: bsz(ctx), act: 'rs:' + R + ':overlay:', attrs: { 'data-autofocus': '' } }));
+    }
+    return r;
+  };
+  // Who can suggest on each calendar: [icon, name, line, second line]. Starts with nobody.
+  var SUGGESTERS = {
+    Service: [['users', 'Active', 'Account type · ' + U.atMembers(U.atCount('act')), 'Includes ' + U.atNames(U.atInclude('act'), 3)], ['users', 'Service committee', 'Group · 8 members']],
+    'Potential New Member program': []
+  };
+  function suggestBox(ctx, R, cal, st) {
+    var list = (SUGGESTERS[cal] || []).filter(function (e, i) { return String(i) !== String(st.removed); });
+    var rows = list.map(function (e) {
+      return U.row({ lead: U.av(null, 32, { icon: e[0] }), title: esc(e[1]), meta: esc(e[2]) + (e[3] ? '<br>' + esc(e[3]) : ''), cls: 'cl-ed',
+        right: U.btn('', { v: 'icon', icon: 'x', aria: 'Remove ' + e[1], size: bsz(ctx), act: 'rsm:' + R + ':removed=0' }) });
+    }).join('') || U.emptyRow('Nobody can suggest events on ' + esc(cal) + '. Only its editors add events.');
+    var lead = !list.length ? '' : '<div class="t-small muted cl-edlead">They can suggest events on ' + esc(cal) + '. One of its editors approves each one before it goes on the calendar.</div>';
+    var add = 'rs:' + R + ':overlay:add';
+    return '<div class="cl-edits">' + U.box({ title: 'Who can suggest', counter: list.length, aside: isP(ctx) ? '' : U.btn('Add who can suggest', { size: 'sm', icon: 'plus', act: add }), body: lead + rows +
+      (isP(ctx) ? '<div class="row cl-addrow">' + U.btn('Add who can suggest', { size: 'lg', icon: 'plus', full: true, act: add }) + '</div>' : '') }) + '</div>';
+  }
+  // The picker: account types, groups and positions (never single members or roles).
+  function suggestAdd(ctx, R, cal, picked) {
+    var close = 'rs:' + R + ':overlay:';
+    var groups = [['Account types', [['users', 'Associate', 'Account type · ' + U.atMembers(U.atCount('asc'))]]], ['Groups', [['users', 'Social committee', 'Group · 6 members']]], ['Positions', [['briefcase', 'Service chair', 'Position · Sam Ortiz'], ['briefcase', 'PNM Educator', 'Position · 2 holders']]]];
+    var results = picked ? '' : '<div class="box cl-pick">' + groups.map(function (g) {
+      return '<div class="cl-pickh t-small muted">' + g[0] + '</div>' + g[1].map(function (x) { return U.row({ lead: U.av(null, 32, { icon: x[0] }), title: esc(x[1]), meta: esc(x[2]), act: 'rs:' + R + ':overlay:add-picked' }); }).join('');
+    }).join('') + '</div>';
+    var chosen = picked ? '<div class="box" style="margin-top:8px">' + [['users', 'Social committee', 'Group · 6 members'], ['briefcase', 'Service chair', 'Position · Sam Ortiz']].map(function (p) {
+      return U.chosen({ lead: U.av(null, isD(ctx) ? 24 : 32, { icon: p[0] }), name: p[1], meta: p[2] });
+    }).join('') + '</div>' : '';
+    var body = '<div class="field"><div class="f-label"><span>Who can suggest</span></div>' + U.input({ icon: 'search', ph: 'Search account types, groups and positions', state: picked ? '' : 'focus' }) +
+      '<div class="f-hint" style="margin-top:8px">Only people who can see ' + esc(cal) + ' can suggest on it. An account type includes the types that build on it.</div>' + results + chosen + '</div>';
+    return sheetOr(ctx, 'Add who can suggest', body, U.btn(picked ? 'Add 2' : 'Add', { v: 'primary', size: bsz(ctx), disabled: !picked, act: 'rsm:' + R + ':overlay=|toast=2 added. They can suggest events on ' + cal + '.' }), U.btn('Cancel', { size: bsz(ctx), act: close }));
+  }
+  // A calendar's page with Who can suggest under Edit access. st.cal Service (a requirement's) | Potential New Member program (the chapter's own) ; st.editor ; st.overlay add|add-picked ; st.removed
+  S.planCal = function (ctx, st) {
+    st = st || {};
+    var cal = st.cal || 'Service', R = 'planCal', req = cal === 'Service';
+    var r = req ? S['ch-reqcal'](ctx, { req: cal, editor: st.editor }) : S['ch-calendar'](ctx, { mode: 'edit', id: 'pnm', who: 'all' });
+    var box = suggestBox(ctx, R, cal, st), del = r.body.indexOf('<div class="ad-del">');
+    if (del >= 0) r.body = r.body.slice(0, del) + box + r.body.slice(del);
+    else if (isP(ctx)) r.body += box;
+    else r.body = r.body.slice(0, -12) + box + r.body.slice(-12); // before the closing set-main and set-cols
+    if (st.overlay === 'add' || st.overlay === 'add-picked') r.overlay = suggestAdd(ctx, R, cal, st.overlay === 'add-picked');
+    if (st.removed != null && st.removed !== '') r.toast = U.toast('Removed.', 'ok', 'Undo');
+    r.me = M(st.editor ? 'pr' : 'df');
+    return r;
+  };
+  S.planSuggestForm = function (ctx, st) { var r = S.eventForm(ctx, mix({ suggest: true, cals: 'suggest' }, st || {})); r.me = M('jl'); return r; };
 
   /* ================= Frames ================= */
   // role: member (a chair with no officer position), officer-only (an officer), officer (an admin, who has every permission).
@@ -296,7 +368,18 @@
       row('Nothing waiting: says what shows here', page('approvals', { who: 'officer', empty: true }), mix(OFFICER, { count: 0, only: ['desktop', 'phone'] })),
       row('A kind with nothing waiting, on its tab', page('approvals', { who: 'officer', tab: 'suggested', emptyKind: 'suggested' }), mix(OFFICER, { count: 8, only: ['desktop', 'phone'] })),
       row('Loading', page('approvals', { who: 'officer', loading: true }), mix(OFFICER, { only: ['desktop', 'phone'] })),
-      row('Couldn’t load', page('approvals', { who: 'officer', failed: true }), mix(OFFICER, { only: ['desktop', 'phone'] }))])
+      row('Couldn’t load', page('approvals', { who: 'officer', failed: true }), mix(OFFICER, { only: ['desktop', 'phone'] }))]),
+    grp('4. Who can suggest events', 'Turned on for the chapter in Settings › Calendars, then chosen on each calendar, next to who sees it and who edits it', [
+      row('To start: suggesting is off, for someone with Manage calendars', page('planCalendars', { sug: 'off' }), ADMIN),
+      row('Turned on: each calendar now has Who can suggest, starting with nobody', page('planCalendars', { sug: 'on', toast: U.toast('Suggesting is on. Choose who can suggest on each calendar.', 'ok') }), mix(ADMIN, { only: ['desktop', 'phone'] })),
+      row('Turning it off while 2 suggestions wait: they stay in Approvals', page('planCalendars', { sug: 'on', overlay: 'off' }), mix(ADMIN, { only: ['desktop', 'phone'], viewport: true })),
+      row('A requirement’s calendar: Who can suggest, under Edit access', page('planCal', { cal: 'Service' }), ADMIN),
+      row('A chapter calendar nobody can suggest on yet', page('planCal', { cal: 'Potential New Member program' }), mix(ADMIN, { only: ['desktop', 'phone'] })),
+      row('Add who can suggest: account types, groups and positions', page('planCal', { cal: 'Service', overlay: 'add' }), mix(ADMIN, { only: ['desktop', 'phone'], viewport: true })),
+      row('Two chosen', page('planCal', { cal: 'Service', overlay: 'add-picked' }), mix(ADMIN, { only: ['desktop'], viewport: true })),
+      row('Service’s editor (VP of Service) changes it too, without Manage calendars', page('planCal', { cal: 'Service', editor: true }), mix(OFFICER, { only: ['desktop', 'phone'] })),
+      row('New event, for a member who can suggest on Service and Socials: only those are offered', page('planSuggestForm', { open: 'cal' }), mix(CHAIR, { only: ['desktop', 'phone'] })),
+      row('Suggesting turned off: what was waiting stays in Approvals', page('approvals', { who: 'officer', tab: 'suggested', sugOff: true }), mix(OFFICER, { only: ['desktop', 'phone'] }))])
   ] };
 
   // After the system admin's plan when it's there, else right after Start here.
