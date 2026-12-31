@@ -15,7 +15,7 @@ import { Button } from "./button";
  * a sheet or dialog footer and a confirmation alike.
  *
  * It goes by the width of the box holding the group, not the screen's. Narrower
- * than `WIDE`, width follows how likely a button is to be pressed. `primary`: the
+ * than 460px, width follows how likely a button is to be pressed. `primary`: the
  * primary button (the last child) fills the width and sits first, left; the other
  * follows at its natural width. `equal`: both share the group in equal widths, in
  * the order given. At 460px and over, every button keeps its natural width,
