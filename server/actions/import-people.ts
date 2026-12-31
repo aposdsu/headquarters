@@ -13,10 +13,7 @@ import {
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import { requestOf, sentSomethingElse } from "../first-try.ts";
-import {
-  heldInvitation,
-  newInvitationToken,
-} from "../invitations.ts";
+import { heldInvitation, newInvitationToken } from "../invitations.ts";
 import {
   exportDate,
   NEVER_IMPORTED,
@@ -612,15 +609,13 @@ export const importPeople = defineAction({
 
     if (people.length > 0) {
       const links = people.map((p) => ({ person: p, ...newInvitationToken() }));
-      await tx
-        .insert(invitations)
-        .values(
-          links.map((l) => ({
-            memberId: l.person.id,
-            tokenHash: l.tokenHash,
-            ...heldInvitation(actor.memberId),
-          })),
-        );
+      await tx.insert(invitations).values(
+        links.map((l) => ({
+          memberId: l.person.id,
+          tokenHash: l.tokenHash,
+          ...heldInvitation(actor.memberId),
+        })),
+      );
     }
     return {
       imported: people.length,

@@ -99,9 +99,11 @@ const sentences = (...all: (string | undefined)[]) =>
 /**
  * The warning for the accounts HQ can't use, or null when it can use them all.
  */
-export function googleWarning(
-  status: { sending: Status; calendar: Status; files: Status },
-): GoogleWarning | null {
+export function googleWarning(status: {
+  sending: Status;
+  calendar: Status;
+  files: Status;
+}): GoogleWarning | null {
   const { sending, calendar, files } = status;
   const bad = [sending, calendar, files].filter(cannotWork);
   const unset = aboutSetUp(sending);

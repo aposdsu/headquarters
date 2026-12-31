@@ -551,7 +551,8 @@ export const changeMemberEmail = defineAction({
       );
     // One an import or an update held stays held, until an officer sends it.
     const held = pending?.notSentReason === "held";
-    const invited = !!pending && !held && (await isOn(tx, "invitations", access));
+    const invited =
+      !!pending && !held && (await isOn(tx, "invitations", access));
     if (pending && !held) {
       const reached =
         changed &&

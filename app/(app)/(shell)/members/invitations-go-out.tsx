@@ -27,19 +27,17 @@ export function importedNotInvited(count: number) {
 const PAUSED = "Gmail's sending limit is reached";
 
 /** What an update did about email: the held invitations, and its links to a new sign-in email. */
-export function updateSent(
-  {
-    held,
-    linked,
-    email,
-  }: {
-    /** How many members now wait to be invited. */
-    held: number;
-    /** The names of the people who get a link. */
-    linked: string[];
-    email: EmailState;
-  },
-): string {
+export function updateSent({
+  held,
+  linked,
+  email,
+}: {
+  /** How many members now wait to be invited. */
+  held: number;
+  /** The names of the people who get a link. */
+  linked: string[];
+  email: EmailState;
+}): string {
   const [name] = linked;
   const first = name?.split(" ")[0];
   const one = linked.length === 1;

@@ -21,7 +21,5 @@ export default async function UpdateMembersPage() {
       </Page>
     );
   }
-  return (
-    <UpdateFlow canDownload={can(access, "download-csvs")} />
-  );
+  return <UpdateFlow canDownload={can(access, "download-csvs")} />;
 }

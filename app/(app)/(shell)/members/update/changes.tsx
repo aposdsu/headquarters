@@ -18,21 +18,11 @@ const EFFECT = {
 } as const;
 
 /** What else a change sets off, and the flag on a new sign-in email. */
-function SetsOff({
-  name,
-  detail,
-}: {
-  name: string;
-  detail: Detail;
-}) {
+function SetsOff({ name, detail }: { name: string; detail: Detail }) {
   const first = name.split(" ")[0];
   return (
     <>
-      {detail.effect && (
-        <p className={note}>
-          {EFFECT[detail.effect]}.
-        </p>
-      )}
+      {detail.effect && <p className={note}>{EFFECT[detail.effect]}.</p>}
       {detail.signsInWith && (
         <>
           <StatusLabel variant="attention" className="mt-1">

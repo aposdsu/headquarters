@@ -221,7 +221,8 @@ export function InvitationsView({
           sentOrWaits(
             result.data,
             result.email,
-            (item.state === "not-sent" && !item.hasLink) || item.state === "held"
+            (item.state === "not-sent" && !item.hasLink) ||
+              item.state === "held"
               ? `Invitation sent to ${item.email}.`
               : "Sent a new invitation. The old link no longer works.",
           ),

@@ -417,9 +417,7 @@ export function ImportFlow({
         if (another) return;
       }
       if (another) {
-        toast.success(
-`${people(imported)} imported from ${name}.`,
-        );
+        toast.success(`${people(imported)} imported from ${name}.`);
         return;
       }
       chosenFile.current++;

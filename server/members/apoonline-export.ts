@@ -76,7 +76,9 @@ export function exportDate(raw: string): string | null {
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(raw);
   const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(raw);
   const written = /^([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/.exec(raw);
-  const month = written ? MONTHS.indexOf(written[1]!.slice(0, 3).toLowerCase()) + 1 : 0;
+  const month = written
+    ? MONTHS.indexOf(written[1]!.slice(0, 3).toLowerCase()) + 1
+    : 0;
   const [y, m, d] = iso
     ? [iso[1], iso[2], iso[3]]
     : us
