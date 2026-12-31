@@ -251,7 +251,7 @@ export function MembersDirectory({
           <noscript>
             <p className="mt-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
               Changing tabs and switching between List and Cards need
-              JavaScript. Turn it on in your browser to use them.
+              JavaScript. Turn it on in your browser.
             </p>
           </noscript>
           <div className="my-4 flex flex-wrap items-center gap-2">
@@ -396,7 +396,7 @@ export function MembersDirectory({
   );
 }
 
-/** How many people on other tabs show before "Show 24 more". */
+/** How many people on other tabs show before "Show more". */
 const OTHERS_SHOWN = 10;
 
 /** A search's matches on the tabs that aren't open, each with their status. */
@@ -425,6 +425,7 @@ function OtherTabs({
     <button
       type="button"
       onClick={() => setAll(true)}
+      aria-label={`Show more members, ${shown.length} of ${members.length} shown`}
       className={cn(
         "flex min-h-11 w-full items-center px-4 py-2 text-left text-link hover:bg-control-hover",
         cards
@@ -432,7 +433,7 @@ function OtherTabs({
           : "rounded-b-md border-t border-border-muted",
       )}
     >
-      Show {members.length - shown.length} more
+      Show more
     </button>
   );
   const heading = (

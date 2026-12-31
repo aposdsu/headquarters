@@ -137,8 +137,7 @@ function OpenAddMemberForm({
           do nothing. */}
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-          Adding a member needs JavaScript. Turn it on in your browser to add
-          them.
+          This page needs JavaScript. Turn it on in your browser.
         </p>
       </noscript>
       <RefusalFlash id="refused" className="mb-4">

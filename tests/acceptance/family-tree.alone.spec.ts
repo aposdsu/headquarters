@@ -28,14 +28,14 @@ const reset = () =>
 test.beforeEach(reset);
 test.afterEach(reset);
 
-/** Opens "What PNMs see" from Membership's header. */
+/** Opens "PNM visibility" from Membership's header. */
 async function openWhatPnmsSee(page: Page) {
   await page.goto("/members/manage");
   if (isPhone(page)) {
     await click(page.getByRole("button", { name: "More for Membership" }));
   }
-  await click(page.getByRole("button", { name: "What PNMs see" }));
-  const dialog = page.getByRole("dialog", { name: "What PNMs see" });
+  await click(page.getByRole("button", { name: "PNM visibility" }));
+  const dialog = page.getByRole("dialog", { name: "PNM visibility" });
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -128,7 +128,7 @@ test("Confirm an officer with Manage families chooses in Membership whether PNMs
   }
 });
 
-test("Confirm What PNMs see isn't offered without Manage families", async ({
+test("Confirm PNM visibility isn't offered without Manage families", async ({
   page,
 }) => {
   const w = await world();
@@ -138,6 +138,6 @@ test("Confirm What PNMs see isn't offered without Manage families", async ({
     page.getByRole("heading", { level: 1, name: "Membership" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /What PNMs see|More for Membership/ }),
+    page.getByRole("button", { name: /PNM visibility|More for Membership/ }),
   ).toHaveCount(0);
 });
