@@ -724,7 +724,7 @@ describe("Choosing the day", () => {
         .filter((x) => x.id === w.term.id)
         .flatMap((x) => readyRows(x, { ...may, dates }))
         .map((r: any) => r.title);
-    const title = "Nobody has chosen when requirements start";
+    const title = "Requirements start date not set";
 
     expect(await termsToReady(w.db)).toContainEqual(
       expect.objectContaining({ id: w.term.id, noStartDay: true }),

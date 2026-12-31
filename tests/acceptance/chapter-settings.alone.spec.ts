@@ -272,7 +272,7 @@ test("Confirm with no Treasurer chosen the page and Settings say so, and saving 
     .filter({ visible: true })
     .first();
   await expect(group).toBeVisible();
-  if (isPhone(page)) await expect(group).toContainText("No Treasurer chosen");
+  if (isPhone(page)) await expect(group).toContainText("Treasurer not set");
 
   await page.goto(ADDRESS);
   await expect(main(page)).toContainText("No position is the Treasurer.");

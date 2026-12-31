@@ -14,7 +14,7 @@ import { THIS_TERM, makeMember } from "./roster-helpers";
 
 needsDatabase();
 
-test("Confirm an editor of a calendar adds a position through Who can edit, and sees it listed with a way to remove it", async ({
+test("Confirm an editor of a calendar adds a position through Edit access, and sees it listed with a way to remove it", async ({
   context,
   page,
 }, testInfo) => {
@@ -63,7 +63,7 @@ test("Confirm an editor of a calendar adds a position through Who can edit, and 
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: calendarName })).toBeVisible();
   await expect(
-    main.getByRole("heading", { name: /^Who can edit/ }),
+    main.getByRole("heading", { name: /^Edit access/ }),
   ).toBeVisible();
   await expect(
     main.getByText("Everyone with Edit all calendars", { exact: true }),
@@ -79,7 +79,7 @@ test("Confirm an editor of a calendar adds a position through Who can edit, and 
   await expect(
     main.getByRole("button", { name: `Remove ${positionName}` }),
   ).toBeVisible();
-  await shot(page, testInfo, "who-can-edit");
+  await shot(page, testInfo, "edit-access");
   const saved = await $client.query(
     "select 1 from calendar_editors e join positions p on p.id = e.position_id where e.calendar_id = $1 and p.name = $2",
     [calendar, positionName],
@@ -87,7 +87,7 @@ test("Confirm an editor of a calendar adds a position through Who can edit, and 
   expect(saved.rows).toHaveLength(1);
 });
 
-test("Confirm adding one member through Who can edit saves them, closes the dialog and lists them, also after a reload", async ({
+test("Confirm adding one member through Edit access saves them, closes the dialog and lists them, also after a reload", async ({
   context,
   page,
 }, testInfo) => {
@@ -105,7 +105,7 @@ test("Confirm adding one member through Who can edit saves them, closes the dial
 
   await signIn(context, SEEDED.admin);
   await page.goto(`/settings/chapter/calendars/${calendar}`);
-  const editors = page.getByRole("region", { name: "Who can edit" });
+  const editors = page.getByRole("region", { name: "Edit access" });
   const listed = editors.getByRole("button", { name: `Remove ${name}` });
 
   await click(
@@ -149,7 +149,7 @@ test("Confirm adding an editor from a page loaded before someone removed another
 
   await signIn(context, SEEDED.admin);
   await page.goto(`/settings/chapter/calendars/${calendar}`);
-  const editors = page.getByRole("region", { name: "Who can edit" });
+  const editors = page.getByRole("region", { name: "Edit access" });
   await expect(
     editors.getByRole("button", { name: `Remove Pat Gone${t}` }),
   ).toBeVisible();

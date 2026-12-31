@@ -376,7 +376,7 @@ test("Confirm Rows per page offers 50, 100, 250 and 500 and no All, 50 shows 50 
   }
 });
 
-test("Confirm on a phone the list shows 50 rows, then Show 50 more and Show the last rows add the rest with the count under the box, ending at That's all", async ({
+test("Confirm on a phone the list shows 50 rows, then Show more adds the rest with the count under the box, and then goes", async ({
   page,
 }, testInfo) => {
   test.skip(!isPhone(page), "Only phones show more instead of paging.");
@@ -402,7 +402,7 @@ test("Confirm on a phone the list shows 50 rows, then Show 50 more and Show the 
       await expect(page.getByText("Rows per page")).toBeHidden();
       await shot(page, testInfo, "stored-files-show-more");
 
-      await click(page.getByRole("button", { name: "Show 50 more" }));
+      await click(page.getByRole("button", { name: "Show more" }));
       await expect(entries(page, t)).toHaveCount(100);
       await expect(
         page.getByText(`Showing 100 of ${total}.`, { exact: true }),
@@ -422,11 +422,12 @@ test("Confirm on a phone the list shows 50 rows, then Show 50 more and Show the 
         )
         .toContain("More050");
 
-      await click(page.getByRole("button", { name: "Show the last 20" }));
+      await click(page.getByRole("button", { name: "Show more" }));
       await expect(entries(page, t)).toHaveCount(total);
       await expect(
-        page.getByText(`That's all ${total}.`, { exact: true }),
+        page.getByText(`${total} of ${total}`, { exact: true }),
       ).toBeVisible();
+      await expect(page.getByText(/That's all/)).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
 
       // A list of 50 rows or fewer has nothing under the box.
@@ -564,7 +565,7 @@ test("Confirm deleting one file from its menu asks where it disappears from, the
   }
 });
 
-test("Confirm selecting several files deletes them together after a What changes box and This can't be undone", async ({
+test("Confirm selecting several files deletes them together after a Changes box and This can't be undone", async ({
   page,
 }, testInfo) => {
   const t = tag();
@@ -581,7 +582,7 @@ test("Confirm selecting several files deletes them together after a What changes
       await click(page.getByRole("button", { name: "Delete 2 files…" }));
       const dialog = page.getByRole("dialog", { name: "Delete 2 files?" });
       await expect(dialog).toBeVisible();
-      await expect(dialog.getByText("What changes")).toBeVisible();
+      await expect(dialog.getByText("Changes", { exact: true })).toBeVisible();
       await expect(dialog.getByText("This can't be undone.")).toBeVisible();
       await shot(page, testInfo, "stored-files-delete-several");
       await click(dialog.getByRole("button", { name: "Delete 2 files" }));

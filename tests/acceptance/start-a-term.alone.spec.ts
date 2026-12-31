@@ -419,7 +419,7 @@ test.describe("Reviewing what carries over", () => {
     await open(page, term.id);
     const m = main(page);
     await expect(
-      page.getByRole("heading", { name: `What carries over to ${term.name}` }),
+      page.getByRole("heading", { name: `Carry-over to ${term.name}` }),
     ).toBeVisible();
     await expect(
       m.getByText(
@@ -639,7 +639,7 @@ test.describe("Reviewing what carries over", () => {
     made.terms.push(page.url().split("/").at(-2)!);
     await expect(page.getByText(`Created ${name}.`)).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: `What carries over to ${name}` }),
+      page.getByRole("heading", { name: `Carry-over to ${name}` }),
     ).toBeVisible();
   });
 
@@ -822,9 +822,11 @@ test.describe("Reviewing what carries over", () => {
     await expect(m.getByRole("checkbox")).toHaveCount(0);
     await expect(m.getByText(/Nothing changes until then/)).toHaveCount(0);
     await click(carried);
+    await expect(started).toHaveCount(0);
     await expect(
-      page.getByRole("heading", { name: `What carried over to ${term.name}` }),
+      page.getByRole("heading", { name: `Carry-over to ${term.name}` }),
     ).toBeVisible();
+    await expect(m.getByRole("checkbox")).toHaveCount(0);
   });
 
   /** Presses Save choices from the far end of the form. */
@@ -919,7 +921,7 @@ test.describe("Reviewing what carries over", () => {
     await expect(m.getByText(`${first.name} starts first`)).toBeVisible();
     await expect(
       m.getByText(
-        `What carries over to ${second.name} shows here once ${first.name} has started, on ${monthDay(first.startsOn)}.`,
+        `Carry-over to ${second.name} shows here once ${first.name} has started, on ${monthDay(first.startsOn)}.`,
       ),
     ).toBeVisible();
     await expect(m.getByRole("checkbox")).toHaveCount(0);
@@ -940,7 +942,7 @@ test.describe("Reviewing what carries over", () => {
     await open(page, term.id);
     const m = main(page);
     await expect(
-      page.getByRole("heading", { name: `What carried over to ${term.name}` }),
+      page.getByRole("heading", { name: `Carry-over to ${term.name}` }),
     ).toBeVisible();
     await expect(
       m.getByText(
@@ -1332,7 +1334,7 @@ async function askToMakeCurrent(
   return dialog(page);
 }
 
-const UNREVIEWED = "Nobody has reviewed what carries over.";
+const UNREVIEWED = "Carry-over not reviewed.";
 
 test.describe("What officers are told about a new term", () => {
   test.skip(
@@ -1429,7 +1431,7 @@ test.describe("What officers are told about a new term", () => {
     page,
   }) => {
     const term = await addTerm();
-    const words = `The ones ticked in What carries over come with it. Everything else follows the dates, so it switches on ${monthDay(term.startsOn)}.`;
+    const words = `The ones ticked in Carry-over come with it. Everything else follows the dates, so it switches on ${monthDay(term.startsOn)}.`;
     let ask = await askToMakeCurrent(page, term);
     await expect(ask.getByText(words, { exact: false })).toBeVisible();
     await expect(ask.getByText(UNREVIEWED)).toBeVisible();
@@ -1449,7 +1451,7 @@ test.describe("What officers are told about a new term", () => {
       [term.id],
     );
     ask = await askToMakeCurrent(page, term);
-    await expect(ask.getByText(/What carries over/)).toHaveCount(0);
+    await expect(ask.getByText(/Carry-over/)).toHaveCount(0);
     await expect(ask.getByText(UNREVIEWED)).toHaveCount(0);
   });
 
@@ -1458,7 +1460,7 @@ test.describe("What officers are told about a new term", () => {
   }) => {
     await endFall();
     const term = await addTerm({ startsOn: addDays(today, 10) });
-    const words = `${FALL_NAME} stops being current. ${term.name} starts now, with what's ticked in What carries over. Officers get their permissions on ${monthDay(term.startsOn)}, its first day.`;
+    const words = `${FALL_NAME} stops being current. ${term.name} starts now, with what's ticked in Carry-over. Officers get their permissions on ${monthDay(term.startsOn)}, its first day.`;
     let ask = await askToMakeCurrent(page, term);
     await expect(ask.getByText(words, { exact: false })).toBeVisible();
     await expect(ask.getByText(UNREVIEWED)).toBeVisible();
@@ -1480,7 +1482,7 @@ test.describe("What officers are told about a new term", () => {
     const term = await addTerm({ startsOn: addDays(today, 10) });
     await sql("update terms set is_current = false where is_current");
     const current = () => sql("select id from terms where is_current");
-    const words = `${term.name} starts now, with what's ticked in What carries over. Officers get their permissions on ${monthDay(term.startsOn)}, its first day.`;
+    const words = `${term.name} starts now, with what's ticked in Carry-over. Officers get their permissions on ${monthDay(term.startsOn)}, its first day.`;
 
     let ask = await askToMakeCurrent(page, term);
     await expect(ask.getByText(words, { exact: false })).toBeVisible();
@@ -1520,8 +1522,9 @@ test.describe("What officers are told about a new term", () => {
     await expect(page).toHaveURL(/\/settings\/chapter\/terms\/[^/]+\/start$/);
     made.terms.push(...(await idsNamed(name)));
     await expect(
-      page.getByRole("heading", { name: `What carried over to ${name}` }),
+      page.getByRole("heading", { name: `Carry-over to ${name}` }),
     ).toBeVisible();
+    await expect(save(page)).toHaveCount(0);
   });
 
   test("Confirm adding a term that's already over asks nothing", async ({
@@ -1548,7 +1551,7 @@ test.describe("What officers are told about a new term", () => {
       await expect(ask.getByText(`Start ${term.name} now?`)).toBeVisible();
       await expect(
         ask.getByText(
-          "With these dates it includes today, so what's ticked in What carries over takes effect as soon as you save.",
+          "With these dates it includes today, so what's ticked in Carry-over takes effect as soon as you save.",
         ),
       ).toBeVisible();
       await expect(ask.getByText(UNREVIEWED)).toHaveCount(hasReview ? 0 : 1);
@@ -1570,9 +1573,10 @@ test.describe("What officers are told about a new term", () => {
       await expect(page).toHaveURL(new RegExp(`${reviewPath(term.id)}$`));
       await expect(
         page.getByRole("heading", {
-          name: `What carried over to ${term.name}`,
+          name: `Carry-over to ${term.name}`,
         }),
       ).toBeVisible();
+      await expect(save(page)).toHaveCount(0);
     });
   }
 
@@ -1622,7 +1626,7 @@ test.describe("What officers are told about a new term", () => {
     await page.goto(grants);
     await expect(
       main(page).getByText(
-        `No grants in ${term.name} yet. What's ticked in What carries over starts with it.`,
+        `No grants in ${term.name} yet. What's ticked in Carry-over starts with it.`,
       ),
     ).toBeVisible();
 
@@ -1634,7 +1638,7 @@ test.describe("What officers are told about a new term", () => {
     await expect(
       main(page).getByText(`No grants in ${term.name}.`),
     ).toBeVisible();
-    await expect(main(page).getByText(/What carries over/)).toHaveCount(0);
+    await expect(main(page).getByText(/Carry-over/)).toHaveCount(0);
   });
 
   test("Confirm a Spring 2027 that's deleted and added again opens its review while it's ahead, and asks before starting once its dates include today", async ({
@@ -1652,7 +1656,7 @@ test.describe("What officers are told about a new term", () => {
       await expect(page).toHaveURL(/\/start$/);
       made.terms.push(...(await idsNamed(NAME)));
       await expect(
-        page.getByRole("heading", { name: `What carries over to ${NAME}` }),
+        page.getByRole("heading", { name: `Carry-over to ${NAME}` }),
       ).toBeVisible();
       await expect(tick(page, c.chair.name, c.stays.name)).toBeChecked();
       await expect(tick(page, c.keeps.name)).toBeChecked();
@@ -1712,7 +1716,7 @@ test("Confirm with Start a new term switched off, no screen says a term will sta
   );
   await signIn(context, SEEDED.admin);
   const claims =
-    /carr(y|ies) (over|on)|If not assigned|starts by itself|nobody has reviewed/i;
+    /carr(y|ies)[ -](over|on)|If not assigned|starts by itself|nobody has reviewed/i;
   for (const path of [
     TERMS,
     "/",

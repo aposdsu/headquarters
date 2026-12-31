@@ -474,7 +474,7 @@ test("Confirm a calendar for an account type deleted since the form opened says 
   await page.goto("/settings/chapter/calendars/new");
   await page.getByLabel("Name", { exact: true }).fill(`Cal ${tag()}`);
   await chooseOption(
-    page.getByLabel("Who can see it", { exact: true }),
+    page.getByLabel("Visibility", { exact: true }),
     "Some account types",
   );
   const mine = page.getByRole("checkbox", { name: new RegExp(type.name) });
