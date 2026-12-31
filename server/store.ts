@@ -15,7 +15,7 @@ import {
   type StoreOrderStatus,
 } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
-import { loadMemberNames } from "./members/name.ts";
+import { loadMemberNames, loadNamesOrFormer } from "./members/name.ts";
 import { type Access, can, loadAccess } from "./permissions/check.ts";
 import { holdersOf } from "./permissions/last-admin.ts";
 import { allIn } from "./in-turn.ts";
@@ -371,7 +371,7 @@ async function storeRunners(db: Database): Promise<string[]> {
       ),
     );
   const ids = current.map((m) => m.id);
-  const names = await loadMemberNames(db, ids);
+  const names = await loadNamesOrFormer(db, ids);
   return ids
     .map((id) => names.get(id)?.name ?? "")
     .filter(Boolean)
