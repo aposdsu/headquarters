@@ -223,12 +223,15 @@ export function TransitionTask({
   memberId,
   canComplete,
   timeZone,
+  narrow,
 }: {
   transition: Transition;
   memberId: string;
   /** Admins and the executive board. */
   canComplete: boolean;
   timeZone: string;
+  /** In the details panel, arranged as on phones. */
+  narrow?: boolean;
 }) {
   const open = h.state !== "done" && h.state !== "closed";
   const side = sideIn(h, memberId);
@@ -250,6 +253,7 @@ export function TransitionTask({
 
   return (
     <DetailGrid
+      narrow={narrow}
       head={
         <>
           <span>
@@ -282,7 +286,11 @@ export function TransitionTask({
             />
           )}
           {open && canComplete && (
-            <CompleteForThem transitionId={h.id} {...completeWords(h)} />
+            <CompleteForThem
+              transitionId={h.id}
+              {...completeWords(h)}
+              invisible={!narrow}
+            />
           )}
           <ul className="rounded-md border border-border-default bg-canvas">
             {facts.map(([who, name]) => (
