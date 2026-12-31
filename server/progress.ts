@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { isBehind } from "../lib/progress-status.ts";
 import { requirementsStarted } from "../lib/requirements-start.ts";
 import type { RequirementColor } from "../lib/requirement-colors.ts";
@@ -17,18 +17,22 @@ import { uncountedCredit } from "./uncounted-credit.ts";
 import type { Database } from "./db/index.ts";
 import {
   credits,
+  eventCredits,
+  events,
   memberAccountTypes,
   members,
   requirementTerms,
   terms,
 } from "./db/schema.ts";
 import { loadAccounts } from "./dues.ts";
+import { countsTowardProgress } from "./events.ts";
 import { memberNameColumns, toMemberName } from "./members/name.ts";
 import { can, type Access } from "./permissions/check.ts";
 import {
   chapterTypes,
   effectiveTarget,
   type EffectiveTarget,
+  getRequirement,
   inChapter,
   type Kind,
   listRequirements,
@@ -608,6 +612,91 @@ export async function requirementProgress(
     as,
   );
   return all.get(where.requirementId) ?? [];
+}
+
+/** The figures in the box beside one requirement's progress table. */
+export type RequirementTotals = {
+  members: number;
+  /** Includes the members who can't meet it. */
+  behind: number;
+  cantMeet: number;
+  onPace: number;
+  met: number;
+  /** Credit added in the last 7 days, in the requirement's unit. */
+  creditThisWeek: number;
+  /** Percentage requirements only: events done of the term's events. */
+  eventsSoFar: { done: number; total: number } | null;
+};
+
+/**
+ * The term's own events for a percentage requirement, and how many are done:
+ * every counted event, whoever it was open to or excused.
+ */
+async function termEvents(
+  db: Database,
+  where: { requirementId: string; termId: string },
+) {
+  const w = await termWindow(db, where.termId);
+  const window = w?.counted.find((c) => c.termId === where.termId);
+  if (!window) return { done: 0, total: 0 };
+  const [row] = await db
+    .select({
+      total: sql<number>`count(*)::int`,
+      done: sql<number>`count(${events.closeApprovedAt})::int`,
+    })
+    .from(events)
+    .innerJoin(
+      eventCredits,
+      and(
+        eq(eventCredits.eventId, events.id),
+        eq(eventCredits.kind, "attending"),
+        eq(eventCredits.position, 0),
+      ),
+    )
+    .where(
+      and(
+        eq(eventCredits.requirementId, where.requirementId),
+        countsTowardProgress,
+        gte(events.startsAt, window.start),
+        lt(events.startsAt, window.end),
+      ),
+    );
+  return { done: row?.done ?? 0, total: row?.total ?? 0 };
+}
+
+/** The totals over the same members requirementProgress lists. */
+export async function requirementTotals(
+  db: Database,
+  where: { requirementId: string; termId: string },
+): Promise<RequirementTotals> {
+  const [rows, [week], requirement] = await allIn(db, [
+    () => requirementProgress(db, where),
+    () =>
+      db
+        .select({ sum: sql<number>`coalesce(sum(${credits.amount}), 0)::int` })
+        .from(credits)
+        .where(
+          and(
+            eq(credits.requirementId, where.requirementId),
+            eq(credits.termId, where.termId),
+            gte(credits.createdAt, new Date(now().getTime() - 7 * 86_400_000)),
+            inChapter(db, credits.memberId),
+          ),
+        ),
+    () => getRequirement(db, where.requirementId, where.termId),
+  ]);
+  return {
+    members: rows.length,
+    behind: rows.filter((r) => isBehind(r.status)).length,
+    cantMeet: rows.filter((r) => r.status === "cant-meet").length,
+    onPace: rows.filter(
+      (r) => r.status === "on-pace" || r.status === "not-started",
+    ).length,
+    met: rows.filter((r) => r.status === "met").length,
+    creditThisWeek: week?.sum ?? 0,
+    eventsSoFar:
+      requirement?.kind === "percentage" ? await termEvents(db, where) : null,
+  };
 }
 
 /** A requirement as a form would save it, to see where members would stand. */

@@ -1,5 +1,5 @@
 import { Pencil } from "lucide-react";
-import { type ComponentProps, Suspense } from "react";
+import { type ComponentProps, type ReactNode, Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/components/ui/button";
@@ -13,7 +13,10 @@ import { handCreditByMember, listCredits } from "@/server/credit";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
+import { loadProgressTable } from "@/server/progress-table";
+import { requirementTotals } from "@/server/progress";
 import { loadRoster } from "@/server/members/roster";
+import { getPreference } from "@/server/preferences";
 import { getRequestAccess, getRequestViewer } from "@/server/request";
 import {
   chapterTypes,
@@ -32,7 +35,16 @@ import { loadAdjustable, loadAdjustments } from "./adjustments";
 import { AddCredit, CreditTab } from "./credit";
 import { StartDayNote } from "../start-day-note";
 import { ProgressTable } from "./progress";
-import { loadProgressTable } from "./progress-data";
+import {
+  HiddenTotalsDownload,
+  RequirementTotalsBox,
+  TotalsBoxLoading,
+} from "./totals-box";
+import {
+  ChosenTotalsGrid,
+  RequirementTotalsToggle,
+  TotalsChoice,
+} from "./totals-choice";
 import { RequirementTabs, type TabValue } from "./tabs";
 
 // One requirement: its header and three tabs: Progress (everyone's progress
@@ -90,7 +102,10 @@ export default async function RequirementPage({ params, searchParams }: Props) {
   const viewer = canAdd ? await getRequestViewer() : null;
   // Everyone's progress loads behind its own skeleton, so the page shows
   // without waiting for it.
-  const progress = loadProgressTable(db, r);
+  const progress = Promise.all([
+    loadProgressTable(db, r),
+    requirementTotals(db, { requirementId: r.id, termId: r.termId }),
+  ]).then(([table, totals]) => ({ ...table, totals }));
   const [credits, { timeZone }, roster] = await Promise.all([
     listCredits(db, {
       requirementId: r.id,
@@ -129,96 +144,122 @@ export default async function RequirementPage({ params, searchParams }: Props) {
     };
   });
 
+  const hidden =
+    (await getPreference(db, access, "requirement-totals")) === "hidden";
   return (
-    <Page
-      title={r.name}
-      width="full"
-      phoneActionsRow
-      actions={
-        term.isCurrent &&
-        (sets || (canAdd && !r.blockHandCredit)) && (
+    <TotalsChoice hidden={hidden}>
+      <Page
+        title={r.name}
+        width="full"
+        phoneActionsRow
+        actions={
           <>
-            {sets && (
-              <Link
-                href={`/requirements/${r.id}/edit`}
-                className={buttonClass("default")}
-              >
-                <Pencil aria-hidden />
-                Edit
-              </Link>
-            )}
-            {canAdd && !r.blockHandCredit && (
-              <AddCredit
-                requirement={requirement}
-                members={members}
-                handSoFar={handCreditByMember(credits)}
-                meId={access.memberId}
-              />
+            {tab !== "required-amounts" && <RequirementTotalsToggle />}
+            {term.isCurrent && (sets || (canAdd && !r.blockHandCredit)) && (
+              <>
+                {sets && (
+                  <Link
+                    href={`/requirements/${r.id}/edit`}
+                    className={buttonClass("default")}
+                  >
+                    <Pencil aria-hidden />
+                    Edit
+                  </Link>
+                )}
+                {canAdd && !r.blockHandCredit && (
+                  <AddCredit
+                    requirement={requirement}
+                    members={members}
+                    handSoFar={handCreditByMember(credits)}
+                    meId={access.memberId}
+                  />
+                )}
+              </>
             )}
           </>
-        )
-      }
-    >
-      <NeedsJavaScript />
-      <div className="flex flex-wrap items-center gap-2">
-        <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
-        <span className={cn("text-fg-muted", TYPE.small)}>
-          {[KIND_WORDS[r.kind], term.name, cap].filter(Boolean).join(" · ")}
-        </span>
-      </div>
-      {r.parts.length > 0 && (
-        <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-          Parts: {r.parts.join(", ")}
-        </p>
-      )}
+        }
+      >
+        <NeedsJavaScript />
+        <div className="flex flex-wrap items-center gap-2">
+          <RequirementLabel color={r.color}>{r.name}</RequirementLabel>
+          <span className={cn("text-fg-muted", TYPE.small)}>
+            {[KIND_WORDS[r.kind], term.name, cap].filter(Boolean).join(" · ")}
+          </span>
+        </div>
+        {r.parts.length > 0 && (
+          <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
+            Parts: {r.parts.join(", ")}
+          </p>
+        )}
 
-      <div className="mt-4">
-        <Suspense
-          fallback={
-            <div aria-busy>
-              <RequirementTabs tabs={tabs} value={tab} />
-            </div>
-          }
-        >
-          <TabsWithCount tabs={tabs} value={tab} progress={progress} />
-        </Suspense>
-      </div>
-      {tab === "progress" ? (
-        <div role="tabpanel" aria-label="Progress">
-          <Suspense>
-            <StartDayNote termId={term.id} className="mt-4" />
-          </Suspense>
-          <Suspense fallback={<ProgressLoading />}>
-            <ProgressPanel
-              requirement={{ id: r.id, name: r.name, kind: r.kind }}
-              progress={progress}
-              linked={sets}
-            />
+        <div className="mt-4">
+          <Suspense
+            fallback={
+              <div aria-busy>
+                <RequirementTabs tabs={tabs} value={tab} />
+              </div>
+            }
+          >
+            <TabsWithCount tabs={tabs} value={tab} progress={progress} />
           </Suspense>
         </div>
-      ) : tab === "credit" ? (
-        <CreditTab
-          requirement={requirement}
-          credits={credits.map(({ createdAt, ...c }) => ({
-            ...c,
-            date: formatChapterTime(createdAt, timeZone, "MMM d"),
-          }))}
-          blocked={r.blockHandCredit}
-          canDelete={canAdd}
-          meId={access.memberId}
-        />
-      ) : (
-        <RequiredAmounts
-          requirement={r}
-          viewer={access}
-          editable={term.isCurrent}
-        />
-      )}
-    </Page>
+        {tab === "progress" ? (
+          <div role="tabpanel" aria-label="Progress">
+            <Suspense>
+              <StartDayNote termId={term.id} className="mt-4" />
+            </Suspense>
+            <Suspense fallback={<ProgressLoading title={term.name} />}>
+              <ProgressPanel
+                requirement={{ id: r.id, name: r.name, kind: r.kind }}
+                progress={progress}
+                linked={sets}
+                term={{ id: term.id, name: term.name }}
+                canDownload={can(access, "download-csvs")}
+              />
+            </Suspense>
+          </div>
+        ) : tab === "credit" ? (
+          <Suspense fallback={<CreditLoading title={term.name} />}>
+            <CreditPanel
+              requirement={{ id: r.id, kind: r.kind }}
+              progress={progress}
+              term={{ id: term.id, name: term.name }}
+              canDownload={can(access, "download-csvs")}
+            >
+              <CreditTab
+                requirement={requirement}
+                credits={credits.map(({ createdAt, ...c }) => ({
+                  ...c,
+                  date: formatChapterTime(createdAt, timeZone, "MMM d"),
+                }))}
+                blocked={r.blockHandCredit}
+                canDelete={canAdd}
+                meId={access.memberId}
+                trailing={
+                  <HiddenTotalsDownload
+                    requirement={{ id: r.id }}
+                    termId={term.id}
+                    canDownload={can(access, "download-csvs")}
+                  />
+                }
+              />
+            </CreditPanel>
+          </Suspense>
+        ) : (
+          <RequiredAmounts
+            requirement={r}
+            viewer={access}
+            editable={term.isCurrent}
+          />
+        )}
+      </Page>
+    </TotalsChoice>
   );
 }
 
-type ProgressTableData = Awaited<ReturnType<typeof loadProgressTable>>;
+type ProgressTableData = Awaited<ReturnType<typeof loadProgressTable>> & {
+  totals: Awaited<ReturnType<typeof requirementTotals>>;
+};
 
 /** The tabs, with the Progress counter once it's counted. */
 async function TabsWithCount({
@@ -245,32 +286,83 @@ async function ProgressPanel({
   requirement,
   progress,
   linked,
+  term,
+  canDownload,
 }: {
   requirement: { id: string; name: string; kind: Requirement["kind"] };
   progress: Promise<ProgressTableData>;
   linked: boolean;
+  term: { id: string; name: string };
+  canDownload: boolean;
 }) {
-  const { members, types } = await progress;
+  const { members, types, totals } = await progress;
   return (
     <ProgressTable
       requirement={requirement}
       members={members}
       types={types}
       linked={linked}
+      termId={term.id}
+      termName={term.name}
+      totals={totals}
+      canDownload={canDownload}
     />
   );
 }
 
-/** The Progress tab while it loads: the table's header row and 5 skeleton rows. */
-function ProgressLoading() {
+/** The Progress tab while it loads: the table's header row and 5 skeleton rows, and the totals box's shape. */
+function ProgressLoading({ title }: { title: string }) {
   return (
-    <div
-      aria-busy
-      className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas"
+    <ChosenTotalsGrid boxes={<TotalsBoxLoading title={title} />}>
+      <div
+        aria-busy
+        className="mt-4 overflow-hidden rounded-md border border-border-default bg-canvas lg:mt-0"
+      >
+        <div className="h-9 border-b border-border-default bg-canvas-subtle" />
+        <SkeletonRows widths={[60, 45, 70, 50, 65]} />
+      </div>
+    </ChosenTotalsGrid>
+  );
+}
+
+/** The Credit tab with the requirement's totals beside it. */
+async function CreditPanel({
+  requirement,
+  progress,
+  term,
+  canDownload,
+  children,
+}: {
+  requirement: { id: string; kind: Requirement["kind"] };
+  progress: Promise<ProgressTableData>;
+  term: { id: string; name: string };
+  canDownload: boolean;
+  children: ReactNode;
+}) {
+  const { totals } = await progress;
+  return (
+    <ChosenTotalsGrid
+      boxes={
+        <RequirementTotalsBox
+          requirement={requirement}
+          termId={term.id}
+          termName={term.name}
+          totals={totals}
+          canDownload={canDownload}
+        />
+      }
     >
-      <div className="h-9 border-b border-border-default bg-canvas-subtle" />
-      <SkeletonRows widths={[60, 45, 70, 50, 65]} />
-    </div>
+      {children}
+    </ChosenTotalsGrid>
+  );
+}
+
+/** The Credit tab while the totals load. */
+function CreditLoading({ title }: { title: string }) {
+  return (
+    <ChosenTotalsGrid boxes={<TotalsBoxLoading title={title} />}>
+      <div aria-busy className="mt-4 lg:mt-0" />
+    </ChosenTotalsGrid>
   );
 }
 

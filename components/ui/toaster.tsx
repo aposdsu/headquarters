@@ -11,17 +11,11 @@ import {
 import { Toaster as Sonner, toast } from "sonner";
 import { appBarHeight } from "@/lib/app-bar";
 import { dismissError, raiseError } from "@/lib/dialog-errors";
+import { FRONT_TOAST, GAP, isBelowDesktop, useToastRoom } from "./toast-room";
 import { notePresses } from "./undo";
 
 /** The focus ring, 2px wide, and 2px to spare. */
 const RING_ROOM = 4;
-
-/** Between a toast and a bar below it, or a control above it. */
-const GAP = 8;
-
-const FRONT_TOAST = "[data-sonner-toast][data-front=true]";
-const isBelowDesktop = () =>
-  window.matchMedia("(max-width: 63.9375rem)").matches;
 
 // How much of the bottom of the screen the fixed bars (tab bar, action bar)
 // take up, and how much of the top the app bar does. Measured, since a bar
@@ -29,9 +23,10 @@ const isBelowDesktop = () =>
 // leaves that much room too, so a control reached with Tab stops clear of the
 // bars, or above the window's edge, with room for its focus ring. While a toast
 // shows below desktop width, the page also gets the toast's height plus 8px, so
-// its last control can scroll clear of it.
+// its last control can scroll clear of it, and an open dialog makes room for it.
 function useBottomBars() {
   const [height, setHeight] = useState(0);
+  const { above, makeRoom, giveBack } = useToastRoom();
   useEffect(() => {
     // A bar changes height without the page's elements changing when the text
     // size does.
@@ -39,7 +34,7 @@ function useBottomBars() {
     const watched = new WeakSet<Element>();
     const measure = () => {
       for (const bar of document.querySelectorAll(
-        "[data-app-bar], [data-bottom-bar]",
+        "[data-app-bar], [data-bottom-bar], [role=dialog]",
       )) {
         if (watched.has(bar)) continue;
         watched.add(bar);
@@ -68,7 +63,8 @@ function useBottomBars() {
       const cornerHeight = corner?.getBoundingClientRect().height ?? 0;
       if (corner?.dataset.messagesCorner === "bar") tops.push(cornerHeight);
       const covered = Math.max(0, ...tops);
-      setHeight(Math.max(covered, cornerHeight));
+      const bars = Math.max(covered, cornerHeight);
+      setHeight(bars);
       // In place of the app bar's height that the styles start with.
       const over = appBarHeight();
       const root = document.documentElement.style;
@@ -78,6 +74,7 @@ function useBottomBars() {
       const toast = document.querySelector<HTMLElement>(FRONT_TOAST);
       document.body.style.paddingBottom =
         toast && isBelowDesktop() ? `${toast.offsetHeight + GAP}px` : "";
+      makeRoom(toast, bars);
     };
     measure();
     const changes = new MutationObserver(measure);
@@ -86,6 +83,8 @@ function useBottomBars() {
       childList: true,
       characterData: true,
       subtree: true,
+      // A dialog that starts closing is out of the way.
+      attributeFilter: ["data-state"],
     });
     window.addEventListener("resize", measure);
     return () => {
@@ -95,9 +94,10 @@ function useBottomBars() {
       document.body.style.paddingBottom = "";
       document.documentElement.style.scrollPaddingBottom = "";
       document.documentElement.style.removeProperty("--app-bar");
+      giveBack();
     };
-  }, []);
-  return height;
+  }, [makeRoom, giveBack]);
+  return { bars: height, above };
 }
 
 const DIALOG = "[role=dialog], [role=alertdialog]";
@@ -335,10 +335,12 @@ function useKeyboard() {
 const NO_HOTKEY: string[] = [];
 
 // Toast (sonner): bottom of the screen on phones, 8px above the tab bar or
-// action bar; bottom right on tablet and desktop. 4 seconds; errors stay until
-// dismissed.
+// action bar, or above an open sheet; bottom right on tablet and desktop. 4
+// seconds; errors stay until dismissed.
 export function Toaster() {
-  const bars = useBottomBars();
+  const { bars, above } = useBottomBars();
+  // Over a sheet from the bottom of the screen, or the bars.
+  const under = above || bars;
   const area = useKeyboard();
   useOpenerAboveToast(area);
   return (
@@ -348,9 +350,11 @@ export function Toaster() {
         hotkey={NO_HOTKEY}
         customAriaLabel="Notifications Alt+T"
         duration={4000}
-        offset={bars ? { bottom: bars + GAP, right: 24 } : 24}
+        offset={under ? { bottom: under + GAP, right: 24 } : 24}
         mobileOffset={{
-          bottom: bars ? bars + GAP : "calc(8px + env(safe-area-inset-bottom))",
+          bottom: under
+            ? under + GAP
+            : "calc(8px + env(safe-area-inset-bottom))",
         }}
         icons={{
           close: <X aria-hidden className="size-4" />,

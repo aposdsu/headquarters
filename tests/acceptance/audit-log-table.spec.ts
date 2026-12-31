@@ -10,6 +10,8 @@ import {
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
+import { openWithoutScripts, topOf } from "./first-drawing-helpers";
+import { withoutJavaScript } from "./forms-without-javascript-helpers";
 import { expectHydrated } from "./people-import-helpers";
 import { makeMember, tag, THIS_TERM } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
@@ -1055,4 +1057,120 @@ test("Confirm on a phone each entry is a row with Sort and Filter, and pressing 
   await expect(
     sheet.getByRole("button", { name: "Filter by person" }),
   ).toBeVisible();
+});
+
+test("Confirm the audit log is drawn with each width's own layout and filter controls before the page's scripts run", async ({
+  context,
+  page,
+}) => {
+  test.skip(isPhone(page), "It sets each screen width itself.");
+  const t = tag();
+  const reader = await makeReader(`Draw${t}`);
+  await seed(
+    [1, 2, 3].map((n) => ({
+      at: `2026-03-1${n}T12:00:00Z`,
+      actorId: reader.id,
+      record: `Drawn ${t} ${n}`,
+    })),
+  );
+  await signIn(context, reader.email);
+
+  // What each screen has: phones get rows with Sort and Filter, tablets a table
+  // with Filter and View, computers a table with the filters out in the open.
+  // From and To come only with custom dates, and Apply only without scripts.
+  const screens = [
+    { width: 390, table: 0, rows: 3, selects: 0, sort: 1, filter: 1, view: 0 },
+    { width: 820, table: 1, rows: 0, selects: 0, sort: 0, filter: 1, view: 1 },
+    { width: 1280, table: 1, rows: 0, selects: 1, sort: 0, filter: 0, view: 1 },
+    { width: 1536, table: 1, rows: 0, selects: 1, sort: 0, filter: 0, view: 1 },
+  ];
+  for (const { width, ...expected } of screens) {
+    const { tab, runScripts } = await openWithoutScripts(
+      context,
+      `${PATH}?q=${t}`,
+      width,
+    );
+    const button = (name: string | RegExp) =>
+      main(tab).getByRole("button", { name, exact: true });
+    const rows = main(tab)
+      .getByRole("listitem")
+      .getByRole("button")
+      .filter({ hasText: `Drawn ${t}` });
+    const first = expected.table
+      ? rowsOf(tab, `Drawn ${t}`).first()
+      : rows.first();
+    const shown = async () => ({
+      table: await main(tab).getByRole("table").count(),
+      columns: await main(tab).getByRole("columnheader").allInnerTexts(),
+      rows: await rows.count(),
+      search: await main(tab)
+        .getByRole("searchbox", { name: "Search changes" })
+        .count(),
+      selects: await Promise.all(
+        ["Person", "Action", "Type", "Dates"].map((name) =>
+          main(tab).getByRole("combobox", { name, exact: true }).count(),
+        ),
+      ),
+      sort: await button("Sort").count(),
+      filter: await button(/^Filter( \d+)?$/).count(),
+      view: await button("View").count(),
+      from: await main(tab)
+        .getByLabel("From", { exact: true })
+        .filter({ visible: true })
+        .count(),
+      to: await main(tab)
+        .getByLabel("To", { exact: true })
+        .filter({ visible: true })
+        .count(),
+      apply: await button("Apply").count(),
+    });
+
+    // The page's content arrives after its frame.
+    await expect(
+      main(tab).getByRole("searchbox", { name: "Search changes" }),
+    ).toBeVisible();
+    const drawn = await shown();
+    expect(drawn, `first drawing at ${width}`).toMatchObject({
+      ...expected,
+      search: 1,
+      selects: Array(4).fill(expected.selects),
+      from: 0,
+      to: 0,
+      apply: 0,
+    });
+    const drawnAt = await topOf(first);
+
+    runScripts();
+    await expectHydrated(
+      main(tab).getByRole("searchbox", { name: "Search changes" }),
+    );
+    await expect
+      .poll(shown, { message: `loaded page at ${width}` })
+      .toEqual(drawn);
+    expect(Math.abs((await topOf(first)) - drawnAt)).toBeLessThanOrEqual(1);
+    await tab.close();
+  }
+});
+
+test("Confirm without JavaScript the audit log on a computer still has From, To and Apply", async ({
+  browser,
+  baseURL,
+  page,
+}) => {
+  test.skip(isPhone(page), "It's about the computer's filters.");
+  const reader = await makeReader(`Plain${tag()}`);
+  const plain = await withoutJavaScript(browser, baseURL, {
+    width: 1280,
+    height: 844,
+  });
+  await signIn(plain.context, reader.email);
+  await plain.page.goto(PATH);
+
+  // Without a script the page's content lands after <main>, not inside it.
+  for (const name of ["From", "To"])
+    await expect(plain.page.getByLabel(name, { exact: true })).toBeVisible();
+  await expect(
+    plain.page.getByRole("button", { name: "Apply", exact: true }),
+  ).toBeVisible();
+  await plain.context.close();
 });

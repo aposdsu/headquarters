@@ -98,7 +98,7 @@ export async function taskToday(db: Database): Promise<string> {
 }
 
 /** Tasks' chosen audiences, read back from their rows in one query. */
-async function loadAudiences(
+export async function loadAudiences(
   db: Database,
   taskIds: string[],
 ): Promise<Map<string, TaskAudience>> {

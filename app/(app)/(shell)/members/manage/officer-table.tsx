@@ -843,12 +843,24 @@ export function OfficerTableView({
       {(!hydrated || !tablet) &&
         found.length > (hydrated ? shown.length : more) && (
           <Button
-            className="mt-4 w-full md:hidden"
+            className="mt-4 w-full md:hidden noscript:hidden"
             onClick={() => setMore(more + SHOW_MORE)}
           >
             Show more
           </Button>
         )}
+      {/* Without scripts a phone has no pages and no "Show more", so say how
+          much of the list this is. */}
+      {!hydrated && found.length > shown.length && (
+        <p
+          className={cn(
+            "mt-4 hidden text-center text-fg-muted tabular-nums max-md:noscript:block",
+            TYPE.small,
+          )}
+        >
+          {shown.length} of {found.length}
+        </p>
+      )}
 
       {editing && unsaved > 0 && !desktop && (
         <div
