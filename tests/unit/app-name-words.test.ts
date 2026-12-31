@@ -4,7 +4,14 @@ import { expect, test } from "vitest";
 
 // The app is never called HQ in words people read: it is "the app", or the
 // name from settings. Code names and stored values aren't words about the app.
-const PARTS = ["app", "components", "lib", "server"];
+const PARTS = [
+  "app",
+  "components",
+  "lib",
+  "server",
+  "scripts",
+  "workers/messages/src",
+];
 // Test pages and stand-ins for outside services, which members never see.
 const SKIPPED = /^(app\/test|server\/mocks|workers\/messages\/load)(\/|$)/;
 
@@ -57,6 +64,6 @@ function namesHq(path: string): string[] {
   return found;
 }
 
-test("the app calls itself by its own name, never HQ", () => {
+test("the app and its commands call the app by its own name, never HQ", () => {
   expect(PARTS.flatMap(files).flatMap(namesHq)).toEqual([]);
 });
