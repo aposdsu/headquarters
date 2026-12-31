@@ -1145,7 +1145,7 @@ test.describe("Reviewing what carries over", () => {
         }),
       ).toBeVisible();
       await expect(
-        m.getByText(reason.words(term.name), { exact: false }),
+        m.getByText(new RegExp(escape(reason.words(term.name)))),
       ).toBeVisible();
       await expect(m.getByText("Set it up", { exact: true })).toBeVisible();
       const rows: [string, string | RegExp, boolean][] = [
