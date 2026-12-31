@@ -84,11 +84,6 @@ async function emailInvitation(
 ) {
   const current = await invitationToSend(db, token);
   if (current?.id !== invitationId || notSent(current)) return;
-  if (current.sentAt > now()) {
-    throw new Waiting(
-      `Invitations wait until ${current.sentAt.toISOString()}.`,
-    );
-  }
   const [row] = await db
     .select({
       ...memberNameColumns,
@@ -220,23 +215,6 @@ export function sendInvitationBatch(send: Send = sendEmails): Handler {
           sql`${outbox.payload}->>'batchId' = ${batchId}`,
         ),
       );
-  };
-}
-
-const OpenPayload = z.object({ due: z.iso.datetime() });
-
-/**
- * The moment held invitations are due. Their own rows send them, after this
- * one in the same delivery. QStash's clock can be a moment ahead, and one that
- * looked too early would leave them until the daily sweep, so it waits.
- */
-export function openInvitations(
-  sleep: (ms: number) => Promise<void> = pause,
-): Handler {
-  return async ({ payload }) => {
-    const { due } = OpenPayload.parse(payload);
-    const early = new Date(due).getTime() - now().getTime();
-    if (early > 0) await sleep(early);
   };
 }
 

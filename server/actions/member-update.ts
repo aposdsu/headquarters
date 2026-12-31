@@ -9,11 +9,10 @@ import {
   tellsOldAddress,
 } from "../email-change.ts";
 import {
-  heldUntil,
-  bookHeldInvitations,
-  importSendTime,
+  heldInvitation,
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
+  newInvitationToken,
   newLink,
 } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
@@ -68,7 +67,6 @@ export const previewMemberUpdate = defineRead({
     const { writes, ...shown } = await plan(db, actor.memberId, input);
     return {
       ...shown,
-      invitationsFrom: await heldUntil(db),
       // What the day's limit on sign-in emails allows of it.
       signInEmails: {
         changes: await signInEmailChanges(db, writes),
@@ -112,12 +110,27 @@ async function invite(
   updateId: string,
   writes: Write[],
 ) {
-  const { sentAt } = await importSendTime(tx);
   const toEmail: { invitationId: string; sendId: string; token: string }[] = [];
   for (const w of writes) {
     if (!w.invite) continue;
-    const { token, columns } = newLink(actorId, sentAt);
     let { invitationId } = w.invite;
+    if (w.invite.held) {
+      // Nobody is invited until an officer chooses to send the invitations.
+      const { tokenHash } = newInvitationToken();
+      const columns = { tokenHash, ...heldInvitation(actorId) };
+      if (invitationId) {
+        await tx
+          .update(invitations)
+          .set(columns)
+          .where(eq(invitations.id, invitationId));
+      } else {
+        await tx
+          .insert(invitations)
+          .values({ memberId: w.memberId, ...columns });
+      }
+      continue;
+    }
+    const { token, columns } = newLink(actorId);
     if (invitationId) {
       const move = await movedFrom(tx, w);
       if (move) {
@@ -153,7 +166,6 @@ async function invite(
       },
     });
   }
-  await bookHeldInvitations(tx);
   return toEmail.length;
 }
 
@@ -238,8 +250,12 @@ export const updateMembers = defineAction({
     }
     await followAccountTypes(tx, moved);
     const sent = await invite(tx, actor.memberId, input.id, writes);
-    const { invitationsOn } = await importSendTime(tx);
-    return { updated: writes.length, invitations: sent, links, invitationsOn };
+    return {
+      updated: writes.length,
+      invitations: sent,
+      held: writes.filter((w) => w.invite?.held).length,
+      links,
+    };
   },
   audit: (input, result) =>
     result.updated === 0

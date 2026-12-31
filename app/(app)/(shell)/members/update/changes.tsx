@@ -2,9 +2,7 @@ import { MemberAvatar } from "@/components/ui/avatar";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
-import type { HeldUntil } from "@/server/invitations";
 import type { Detail, Plan } from "@/server/members/update-plan";
-import { heldDay } from "../invitations-go-out";
 
 // What an update would change: a row per member on phones, a row per changed
 // detail from tablet up, each saying what else the change sets off.
@@ -14,6 +12,7 @@ export type ChangedMember = Plan["members"][number];
 const note = cn("text-fg-muted", TYPE.small);
 
 const EFFECT = {
+  held: "Not invited yet. Send their invitation from Membership › Invitations.",
   invitation: "Their invitation goes out",
   "new-invitation": "A new invitation goes to this address",
 } as const;
@@ -22,19 +21,16 @@ const EFFECT = {
 function SetsOff({
   name,
   detail,
-  held,
 }: {
   name: string;
   detail: Detail;
-  held: HeldUntil;
 }) {
   const first = name.split(" ")[0];
   return (
     <>
       {detail.effect && (
         <p className={note}>
-          {EFFECT[detail.effect]}
-          {held && ` on ${heldDay(held)}`}.
+          {EFFECT[detail.effect]}.
         </p>
       )}
       {detail.signsInWith && (
@@ -52,14 +48,7 @@ function SetsOff({
   );
 }
 
-export function Changes({
-  members,
-  held,
-}: {
-  members: ChangedMember[];
-  /** When the invitations go out, while they wait. */
-  held: HeldUntil;
-}) {
+export function Changes({ members }: { members: ChangedMember[] }) {
   return (
     <>
       <ul
@@ -81,7 +70,7 @@ export function Changes({
                   {d.column}: {d.now}
                 </p>
                 <p className="text-fg-muted">Was {d.was || "none"}</p>
-                <SetsOff name={m.name} detail={d} held={held} />
+                <SetsOff name={m.name} detail={d} />
               </div>
             ))}
           </li>
@@ -133,7 +122,7 @@ export function Changes({
                   <td className="px-4 py-2 text-fg-muted">{d.was || "None"}</td>
                   <td className="min-w-60 px-4 py-2">
                     {d.now}
-                    <SetsOff name={m.name} detail={d} held={held} />
+                    <SetsOff name={m.name} detail={d} />
                   </td>
                 </tr>
               ))}

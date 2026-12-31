@@ -6,6 +6,7 @@ import {
   changeInvitationEmail,
   inviteMember,
   resendInvitation,
+  sendAllHeldInvitations,
 } from "@/server/actions/invitations";
 import type { Action, ActionResult } from "@/server/actions/define";
 import { getDb } from "@/server/db";
@@ -59,4 +60,8 @@ export async function cancel(input: unknown) {
 
 export async function changeEmail(input: unknown) {
   return run(changeInvitationEmail, input);
+}
+
+export async function sendAll() {
+  return run(sendAllHeldInvitations, {});
 }

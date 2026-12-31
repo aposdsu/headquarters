@@ -72,7 +72,6 @@ import { WEEKLY_EVENTS_KIND } from "../email/weekly-events.ts";
 import { dropFromAlerts } from "../meter-alerts.ts";
 import { deleteUploadsBy } from "../task-uploads.ts";
 import { addressesOf, addressesToStopSharing } from "./addresses.ts";
-import { deletedApoonlineId, isDeletedApoonlineId } from "./apoonline-id.ts";
 import { memberName, type NameParts } from "./name.ts";
 
 // What deleting an account takes out of the rest of HQ, inside the caller's
@@ -84,7 +83,6 @@ import { memberName, type NameParts } from "./name.ts";
 type Leaving = NameParts & {
   id: string;
   accountId: string | null;
-  apoonlineId: string | null;
 };
 
 export async function forgetMember(
@@ -334,9 +332,6 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     .set({
       progressSort: null,
       importedPnmClass: null,
-      ...(member.apoonlineId && !isDeletedApoonlineId(member.apoonlineId)
-        ? { apoonlineId: deletedApoonlineId(member.apoonlineId) }
-        : {}),
     })
     .where(eq(members.id, member.id));
 }

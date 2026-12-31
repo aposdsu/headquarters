@@ -304,7 +304,7 @@ export function OfficerTableView({
       for (const address of result.invited) {
         toast.success(
           sentOrWaits(
-            { name: nameOf(address), heldUntil: result.held?.[address] },
+            { name: nameOf(address) },
             result.email,
             `Invitation sent to ${address}.`,
           ),

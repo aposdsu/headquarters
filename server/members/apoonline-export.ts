@@ -11,7 +11,6 @@ const HIDDEN = "Hidden";
  * aren't brought across.
  */
 export const KEPT_COLUMNS = {
-  "APOonline ID": "APOonline ID",
   "First Name": "First name",
   "Preferred First Name": "Preferred first name",
   "Middle Name": "Middle name",
@@ -49,23 +48,42 @@ export const keptColumn = (heading: string): ExportColumn | null =>
 
 /** Whether a file's headings are APOonline's member export. */
 export const isApoonlineExport = (headings: readonly string[]) =>
-  ["APOonline ID", "Login Email", "Account Type"].every((h) =>
+  ["Login Email", "Account Type", "Date Registered"].every((h) =>
     headings.includes(h),
   );
 
 /** APOonline's own account: never a member, whatever it's matched to. */
 export const NEVER_IMPORTED = "System";
 
+const MONTHS = [
+  "jan",
+  "feb",
+  "mar",
+  "apr",
+  "may",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "oct",
+  "nov",
+  "dec",
+];
+
 /** A date as yyyy-mm-dd, or null when it isn't one. */
 export function exportDate(raw: string): string | null {
-  // yyyy-mm-dd or m/d/yyyy, either one maybe followed by a time.
+  // yyyy-mm-dd, m/d/yyyy or "January 4, 2015", each maybe followed by a time.
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(raw);
   const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\b/.exec(raw);
+  const written = /^([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/.exec(raw);
+  const month = written ? MONTHS.indexOf(written[1]!.slice(0, 3).toLowerCase()) + 1 : 0;
   const [y, m, d] = iso
     ? [iso[1], iso[2], iso[3]]
     : us
       ? [us[3], us[1], us[2]]
-      : [];
+      : written && month > 0
+        ? [written[3], String(month), written[2]]
+        : [];
   if (!y) return null;
   const date = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
   return date.getUTCMonth() === Number(m) - 1 && date.getUTCDate() === Number(d)
@@ -75,7 +93,6 @@ export function exportDate(raw: string): string | null {
 
 /** One export row, read: "" for anything empty or hidden. */
 export type ExportPerson = {
-  apoonlineId: string;
   firstName: string;
   lastName: string;
   preferredFirstName: string;
@@ -109,7 +126,6 @@ export function readExportRow(
     .filter(Boolean)
     .join(", ");
   return {
-    apoonlineId: get("APOonline ID"),
     firstName: get("First Name"),
     lastName: get("Last Name"),
     preferredFirstName: get("Preferred First Name"),

@@ -13,6 +13,7 @@ import {
   newLink,
   queueInvitationEmail,
   sendAgain,
+  sendHeldInvitations,
 } from "../invitations.ts";
 import {
   memberName,
@@ -189,11 +190,11 @@ export const resendInvitation = defineAction({
     const person = { id: row.id, name: memberName(row) };
     // Another would only send them the same email later.
     if (await isGoingOut(tx, row.invitation)) {
-      return { ...person, heldUntil: null, goingOut: true };
+      return { ...person, goingOut: true };
     }
     await countResend(tx, input.invitationId);
-    const heldUntil = await sendAgain(tx, input.invitationId, actor.memberId);
-    return { ...person, heldUntil, goingOut: false };
+    await sendAgain(tx, input.invitationId, actor.memberId);
+    return { ...person, goingOut: false };
   },
   audit: (_input, member) =>
     member.goingOut
@@ -267,8 +268,8 @@ export const changeInvitationEmail = defineAction({
         ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
       })
       .where(eq(members.id, row.id));
-    const heldUntil = await sendAgain(tx, row.invitationId, actor.memberId);
-    return { id: row.id, name: memberName(row), heldUntil };
+    await sendAgain(tx, row.invitationId, actor.memberId);
+    return { id: row.id, name: memberName(row) };
   },
   audit: (_input, member) => ({
     summary: "Changed an invited member's email and sent a new invitation",
@@ -351,4 +352,28 @@ export const cancelInvitation = defineAction({
     recordId: member.id,
     recordName: member.name,
   }),
+});
+
+/**
+ * Sends every invitation an import or an update held, to each person with a
+ * good email. The ones without an email stay held until one is added.
+ */
+export const sendAllHeldInvitations = defineAction({
+  name: "invitations.send-held",
+  input: z.object({}),
+  permission: "invite-and-import-members",
+  feature: "invitations",
+  run: async ({ tx, actor }) => {
+    const sent = await sendHeldInvitations(tx, actor.memberId);
+    return { id: randomUUID(), sent };
+  },
+  audit: (_input, result) =>
+    result.sent === 0
+      ? null
+      : {
+          summary: "Sent the held invitations",
+          recordType: "import",
+          recordId: result.id,
+          recordName: `${result.sent} ${result.sent === 1 ? "invitation" : "invitations"}`,
+        },
 });

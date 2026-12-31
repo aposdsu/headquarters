@@ -22,14 +22,15 @@ import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn, within15s } from "@/lib/utils";
 import type { PnmSight } from "@/server/family-sight";
 import type { EmailState } from "@/server/email/state";
-import type { HeldUntil, InvitationState } from "@/server/invitations";
+import type { InvitationState } from "@/server/invitations";
 import { resend } from "./actions";
 import { CancelDialog } from "./cancel-dialog";
 import { ImportMenu } from "../import-menu";
-import { goOutAt, sentOrWaits } from "../invitations-go-out";
+import { sentOrWaits } from "../invitations-go-out";
 import { GoingOutFlash } from "./going-out-flash";
 import { EmailDialog } from "./email-dialog";
 import { InviteDialog } from "./invite-dialog";
+import { SendAllDialog } from "./send-all-dialog";
 
 export type InvitationItem = {
   id: string;
@@ -57,6 +58,7 @@ type Show =
   | "not-sent"
   | "expired"
   | "no-email"
+  | "held"
   | "going-out"
   | "waiting"
   | "accepted"
@@ -70,6 +72,7 @@ const LABEL: Record<
   expired: { text: "Expired", variant: "attention" },
   "not-sent": { text: "Not sent", variant: "attention" },
   "no-email": { text: "No email", variant: "default" },
+  held: { text: "Not invited yet", variant: "default" },
   "going-out": { text: "Going out", variant: "default" },
   waiting: { text: "Waiting", variant: "default" },
   accepted: { text: "Accepted", variant: "success" },
@@ -81,6 +84,8 @@ const NONE: Record<Exclude<Show, "all">, string> = {
   "not-sent": "Every invitation went out.",
   expired: "No invitations have expired.",
   "no-email": "Everyone has an email.",
+  // Placeholder copy for the designer.
+  held: "No one is waiting to be invited.",
   "going-out": "No invitations are going out.",
   waiting: "No invitations are waiting.",
   accepted: "No one has accepted yet.",
@@ -99,7 +104,7 @@ export function InvitationsView({
   profilesOn,
   members,
   removed,
-  held,
+  initialShow,
   pnmsSee,
   canUpdate,
 }: {
@@ -115,15 +120,16 @@ export function InvitationsView({
   members: number | null;
   /** The Removed tab's count, or null for someone who doesn't see it. */
   removed: number | null;
-  /** When the invitations still held go out, or null when none is. */
-  held: HeldUntil;
+  /** What the page opens on. */
+  initialShow: Show;
   /** What PNMs see of the family tree, for someone who may change it. */
   pnmsSee: PnmSight | null;
   /** Whether "Update members from HQ's list" is offered. */
   canUpdate: boolean;
 }) {
   const router = useRouter();
-  const [show, setShow] = useState<Show>("not-accepted");
+  const [show, setShow] = useState<Show>(initialShow);
+  const [sendingAll, setSendingAll] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [editing, setEditing] = useState<InvitationItem | null>(null);
   const [cancelling, setCancelling] = useState<InvitationItem | null>(null);
@@ -146,6 +152,9 @@ export function InvitationsView({
     .sort(
       (a, b) => Number(b.memberId === pinned) - Number(a.memberId === pinned),
     );
+  const heldCount = count("held");
+  const sendable = items.filter((i) => i.state === "held").length;
+  const sendAllLabel = `Send ${sendable} ${sendable === 1 ? "invitation" : "invitations"}`;
   const options = (
     [
       ["not-accepted", "Not accepted"],
@@ -153,6 +162,7 @@ export function InvitationsView({
       ["not-sent", "Not sent"],
       ["expired", "Expired"],
       ["no-email", "No email"],
+      ["held", "Not invited yet"],
       ["going-out", "Going out"],
       ["waiting", "Waiting"],
       ["accepted", "Accepted"],
@@ -211,7 +221,7 @@ export function InvitationsView({
           sentOrWaits(
             result.data,
             result.email,
-            item.state === "not-sent" && !item.hasLink
+            (item.state === "not-sent" && !item.hasLink) || item.state === "held"
               ? `Invitation sent to ${item.email}.`
               : "Sent a new invitation. The old link no longer works.",
           ),
@@ -279,7 +289,7 @@ export function InvitationsView({
               resendOnClose.current = true;
             }}
           >
-            Resend invitation
+            {item.state === "held" ? "Send invitation" : "Resend invitation"}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onSelect={() => setEditing(item)}>
@@ -306,14 +316,18 @@ export function InvitationsView({
         </Button>
       );
     }
-    if (item.state === "expired" || item.state === "not-sent") {
+    if (
+      item.state === "expired" ||
+      item.state === "not-sent" ||
+      item.state === "held"
+    ) {
       return (
         <Button
           size="small"
           busy={busy === item.id}
           onClick={() => void resendTo(item)}
         >
-          Resend
+          {item.state === "held" ? "Send invitation" : "Resend"}
         </Button>
       );
     }
@@ -413,15 +427,40 @@ export function InvitationsView({
               options={options}
               className="w-48"
             />
+            {heldCount > 0 && (
+              <Button
+                variant="primary"
+                disabled={sendable === 0}
+                onClick={() => setSendingAll(true)}
+                className="max-md:hidden"
+              >
+                {sendAllLabel}
+              </Button>
+            )}
           </div>
+          {heldCount > 0 && (
+            <div className="border-b border-border-default px-4 py-3 md:hidden">
+              <Button
+                variant="primary"
+                disabled={sendable === 0}
+                onClick={() => setSendingAll(true)}
+                className="w-full"
+              >
+                {sendAllLabel}
+              </Button>
+            </div>
+          )}
+          {heldCount > 0 && sendable === 0 && (
+            <p className={cn("px-4 pt-3 text-fg-muted", TYPE.small)}>
+              Add emails to send them.
+            </p>
+          )}
 
           {shown.length === 0 ? (
             <p className="px-4 py-4 text-fg-muted">
-              {show === "not-sent" && held
-                ? goOutAt(held).line
-                : show === "not-sent" && count("going-out") > 0
-                  ? "None so far."
-                  : NONE[show === "all" ? "not-accepted" : show]}
+              {show === "not-sent" && count("going-out") > 0
+                ? "None so far."
+                : NONE[show === "all" ? "not-accepted" : show]}
             </p>
           ) : (
             <>
@@ -461,6 +500,7 @@ export function InvitationsView({
                       </p>
                       {(item.state === "bouncing" ||
                         item.state === "expired" ||
+                        item.state === "held" ||
                         item.state === "not-sent" ||
                         item.state === "no-email") && (
                         <div className="mt-2">{action(item)}</div>
@@ -543,6 +583,13 @@ export function InvitationsView({
         </section>
       )}
 
+      {sendingAll && (
+        <SendAllDialog
+          count={sendable}
+          leftOut={items.filter((i) => i.state === "no-email").length}
+          onClose={() => setSendingAll(false)}
+        />
+      )}
       {inviting && (
         <InviteDialog
           statuses={statuses}
@@ -595,13 +642,10 @@ export function InvitationsView({
 
 /** The third line of a phone row: when it was sent and when it ends. */
 function when(item: InvitationItem): string {
-  if (item.goesOut)
-    return item.goesOut.startsWith("Due")
-      ? `${item.goesOut} · goes out by itself`
-      : item.goesOut;
+  if (item.goesOut) return `${item.goesOut} · goes out by itself`;
   if (item.state === "waiting")
     return `Sent ${item.sent} · expires ${item.ends}`;
-  if (item.state === "no-email") return item.sent;
+  if (item.state === "no-email" || item.state === "held") return item.sent;
   return item.ends;
 }
 
