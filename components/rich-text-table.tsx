@@ -17,7 +17,9 @@ import { Tooltip } from "@/components/ui/tooltip";
 // editor saves what's left.
 
 /** The table cell the selection starts in, inside `area`. */
-export function cellAtSelection(area: HTMLElement): HTMLTableCellElement | null {
+export function cellAtSelection(
+  area: HTMLElement,
+): HTMLTableCellElement | null {
   const node = window.getSelection()?.anchorNode;
   if (!node || !area.contains(node)) return null;
   const at = node instanceof Element ? node : node.parentElement;
@@ -51,7 +53,8 @@ export function addRow(cell: HTMLTableCellElement) {
   if (section.tagName === "THEAD") {
     // The header's row is followed by the body's first.
     const table = section.parentElement as HTMLTableElement;
-    const body = table.tBodies[0] ?? table.appendChild(document.createElement("tbody"));
+    const body =
+      table.tBodies[0] ?? table.appendChild(document.createElement("tbody"));
     body.prepend(next);
   } else {
     row.after(next);
@@ -129,7 +132,9 @@ export function TableMenu({
   onChange: () => void;
 }) {
   const cell = useRef<HTMLTableCellElement | null>(null);
-  const apply = (change: (c: HTMLTableCellElement) => Element | null | undefined) => {
+  const apply = (
+    change: (c: HTMLTableCellElement) => Element | null | undefined,
+  ) => {
     const from = cell.current;
     if (!from?.isConnected) return;
     const to = change(from);
@@ -168,7 +173,9 @@ export function TableMenu({
         align="start"
         onCloseAutoFocus={(e) => e.preventDefault()}
       >
-        <DropdownMenuItem onSelect={() => apply(addRow)}>Add row</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => apply(addRow)}>
+          Add row
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => apply(addColumn)}>
           Add column
         </DropdownMenuItem>

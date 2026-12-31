@@ -373,7 +373,9 @@ export function RichTextEditor({
                 const tabIndex = c.label === "Bold" ? 0 : -1;
                 // In a table, the button changes it instead of adding one.
                 if (c.label === "Table" && inTable) {
-                  return <TableMenu key={c.label} area={area} onChange={changed} />;
+                  return (
+                    <TableMenu key={c.label} area={area} onChange={changed} />
+                  );
                 }
                 return (
                   <Tooltip key={c.label} label={c.label}>

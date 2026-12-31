@@ -249,17 +249,16 @@ function OpenGrantForm({
 const SHOWN = 5;
 
 /** What a role allows: "Edit all calendars, Close events". */
-function RoleAllows({
-  role,
-}: {
-  role: { id: string; allows: string[] };
-}) {
+function RoleAllows({ role }: { role: { id: string; allows: string[] } }) {
   if (role.allows.length === 0) return null;
   if (role.allows.length <= SHOWN + 1) return <>{role.allows.join(", ")}</>;
   return (
     <>
       {role.allows.slice(0, SHOWN).join(", ")},{" "}
-      <Link href={`/permissions/roles/${role.id}`} className="text-link underline">
+      <Link
+        href={`/permissions/roles/${role.id}`}
+        className="text-link underline"
+      >
         and {role.allows.length - SHOWN} more
       </Link>
     </>
