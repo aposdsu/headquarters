@@ -4,7 +4,7 @@ import { money } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 // The box beside What I owe on desktop and above it on phones and tablets.
-// Members pay the Treasurer outside HQ, so How to pay is the only place that
+// Members pay the Treasurer outside HQ, so Payment details is the only place that
 // says where the money goes.
 
 /**
@@ -40,7 +40,7 @@ export function HowToPay({
           TYPE.sectionTitle,
         )}
       >
-        How to pay
+        Payment details
       </h2>
       <dl className="px-4 py-2">
         <div className="flex justify-between gap-2 py-1">

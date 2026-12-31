@@ -756,7 +756,9 @@ test("Confirm Reports opens on Overview, titled Reports with the term, with tabs
   const overview = tabs.getByRole("link", { name: "Overview" });
   const progress = tabs.getByRole("link", { name: "Member progress" });
   const custom = tabs.getByRole("link", { name: "Custom reports" });
-  const whosBehind = main(page).getByRole("region", { name: /^Who.s behind/ });
+  const whosBehind = main(page).getByRole("region", {
+    name: /^Members behind/,
+  });
   const readyMade = main(page).getByRole("link", { name: /^Member details/ });
 
   await page.goto("/reports");
@@ -834,7 +836,7 @@ test("Confirm the ready-made Balances and Member details open in the report view
 
   await page.goto(CUSTOM);
   await expect(
-    main(page).getByText("Dues, fees and store orders not paid", {
+    main(page).getByText("Unpaid dues, fees and store orders", {
       exact: true,
     }),
   ).toBeVisible();
@@ -891,7 +893,7 @@ test("Confirm the empty preview of each kind of report says what has none yet, a
     ["events", "No events yet."],
     ["credit", "No credit has been added yet."],
     ["attendance", "No attendance has been recorded yet."],
-    ["money", "Nothing has been charged or paid yet."],
+    ["money", "No charges or payments."],
   ] as const;
   for (const [subject, line] of lines) {
     // No column left to show and no filter: the preview's own line.
