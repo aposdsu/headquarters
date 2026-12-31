@@ -1950,12 +1950,11 @@ async function addPicture(page: Page, browser: Browser) {
   const key = sent.keys[0]!;
   const row = async () =>
     (
-      await getDb()
-        .select()
-        .from(storedFiles)
-        .where(eq(storedFiles.key, key))
+      await getDb().select().from(storedFiles).where(eq(storedFiles.key, key))
     )[0];
-  await expect.poll(async () => (await row())?.confirmedAt ?? null).not.toBeNull();
+  await expect
+    .poll(async () => (await row())?.confirmedAt ?? null)
+    .not.toBeNull();
   return { key, row };
 }
 
