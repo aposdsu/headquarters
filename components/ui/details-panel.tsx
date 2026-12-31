@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import {
   createContext,
   useContext,
+  useEffect,
+  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -15,6 +17,7 @@ import { toast } from "sonner";
 import { buttonClass } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TYPE } from "@/components/ui/type";
+import { TABLET_UP } from "@/lib/use-media";
 import { cn } from "@/lib/utils";
 
 // On tablet and desktop, a row in a list opens its page in this panel from
@@ -24,7 +27,7 @@ import { cn } from "@/lib/utils";
 // Back still closes the panel in one step.
 
 /** Tablets and up open a row in the panel; phones open its page. */
-const PANEL_WIDTH = "(min-width: 768px)";
+const PANEL_WIDTH = TABLET_UP;
 
 /** Opened from the list in this tab, so closing goes back a step. */
 let openedHere = false;
@@ -126,6 +129,13 @@ export function DetailsPanel({
 }) {
   const router = useRouter();
   const [footer, setFooter] = useState<HTMLElement | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // Phones open the row's page, a shared link included.
+  useEffect(() => {
+    if (fullPage && !window.matchMedia(PANEL_WIDTH).matches) {
+      router.replace(fullPage);
+    }
+  }, [fullPage, router]);
   const shut = () => {
     if (openedHere) {
       openedHere = false;
@@ -147,7 +157,16 @@ export function DetailsPanel({
   const icon = cn(buttonClass("invisible"), "size-10 p-0 lg:size-8");
   return (
     <Sheet open onOpenChange={(open) => !open && shut()}>
-      <SheetContent side="right" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <SheetContent
+        ref={panel}
+        side="right"
+        // Focus goes to the panel itself, so a screen reader reads its
+        // heading first and Tab reaches the header's buttons next.
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          panel.current?.focus();
+        }}
+      >
         <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border-default px-2">
           {fullPage ? (
             <Link
