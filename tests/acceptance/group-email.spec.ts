@@ -44,7 +44,7 @@ test.use({ serviceWorkers: "block" });
 // - New email (level 1 heading "New email") has a "To" combobox (a picker that
 //   chooses several and offers account types by their plural names), a
 //   "Subject" text field, a "Message" rich-text box that starts with
-//   "Hi {first name},", an "Insert first name" button, and "Send" and "Preview"
+//   "Hi ", a "First name" tag and ",", an "Insert first name" button, and "Send" and "Preview"
 //   buttons;
 // - Preview and Send open a dialog; the confirmation's green button is "Send
 //   email" and it has a "Cancel";
@@ -109,6 +109,9 @@ const subjectField = (page: Page) =>
   page.getByRole("textbox", { name: "Subject" });
 const messageBox = (page: Page) =>
   page.getByRole("textbox", { name: "Message" });
+/** The First name tags in a box: one piece, read as "First name, filled in for each member". */
+const nameTags = (scope: Page | Locator) =>
+  scope.getByLabel("First name, filled in for each member");
 
 async function startEmail(page: Page, officer: { email: string }) {
   await open(page, officer);
@@ -212,15 +215,19 @@ test("Confirm New email starts with a greeting, shows the From and Replies go to
 }, testInfo) => {
   const sender = await makeSender();
   await startEmail(page, sender);
-  await expect(messageBox(page)).toContainText("Hi {first name},");
+  await expect(messageBox(page)).toContainText("Hi");
+  await expect(nameTags(messageBox(page))).toHaveCount(1);
+  await expect(nameTags(messageBox(page))).toContainText("First name");
+  await expect(messageBox(page)).not.toContainText("{first name}");
   await expect(main(page)).toContainText("notifications@");
   await expect(main(page)).toContainText("Replies go to you");
   await expect(main(page)).toContainText(sender.email);
   await expect(main(page)).toContainText(
     "Saved filters are counted again when you send.",
   );
-  await expect(main(page)).toContainText(
-    "{first name} becomes each member's first name.",
+  // The tag and its tooltip explain themselves, so no hint sits under the label.
+  await expect(main(page)).not.toContainText(
+    "becomes each member's first name",
   );
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Preview" })).toBeVisible();
@@ -228,10 +235,63 @@ test("Confirm New email starts with a greeting, shows the From and Replies go to
   await click(messageBox(page));
   await page.keyboard.press("Control+End");
   await click(page.getByRole("button", { name: "Insert first name" }));
-  await expect(messageBox(page)).toContainText(
-    /\{first name\}[\s\S]*\{first name\}/,
-  );
+  await expect(nameTags(messageBox(page))).toHaveCount(2);
+  await expect(messageBox(page)).not.toContainText("{first name}");
   await shot(page, testInfo, "group-email-new");
+});
+
+test("Confirm the First name tag explains itself with a tooltip when pointed at", async ({
+  page,
+}) => {
+  const sender = await makeSender();
+  await startEmail(page, sender);
+  await nameTags(messageBox(page)).hover();
+  await expect(
+    page.getByRole("tooltip").filter({
+      hasText: "Each member sees their own first name here.",
+    }),
+  ).toBeVisible();
+});
+
+test("Confirm the First name tag is one piece: Delete beside it removes all of it, and the toolbar button puts it back", async ({
+  page,
+}) => {
+  const sender = await makeSender();
+  await startEmail(page, sender);
+  await click(messageBox(page));
+  await page.keyboard.press("Control+Home");
+  // "Hi " is three steps; the tag is next.
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Delete");
+  await expect(nameTags(messageBox(page))).toHaveCount(0);
+  await expect(messageBox(page)).not.toContainText("First name");
+  await expect(messageBox(page)).not.toContainText("{");
+
+  await click(page.getByRole("button", { name: "Insert first name" }));
+  await expect(nameTags(messageBox(page))).toHaveCount(1);
+  await page.keyboard.press("Backspace");
+  await expect(nameTags(messageBox(page))).toHaveCount(0);
+});
+
+test("Confirm typing {first name} in any capitals, or pasting it, makes a First name tag", async ({
+  context,
+  page,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const sender = await makeSender();
+  await startEmail(page, sender);
+  await click(messageBox(page));
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Dear {First Name}");
+  await expect(nameTags(messageBox(page))).toHaveCount(2);
+  await expect(messageBox(page)).not.toContainText("{");
+
+  await page.evaluate(() =>
+    navigator.clipboard.writeText(" and {FIRST NAME} and {first name}"),
+  );
+  await page.keyboard.press("Control+V");
+  await expect(nameTags(messageBox(page))).toHaveCount(4);
+  await expect(messageBox(page)).not.toContainText("{");
 });
 
 test("Confirm choosing an audience shows how many members it covers and how many will be skipped because their email bounces", async ({
@@ -288,7 +348,7 @@ test("Confirm a word in braces other than first name is refused before sending",
   await click(page.getByRole("button", { name: "Send", exact: true }));
   await expect(
     page.getByText(
-      "The app only fills in {first name}. Change or remove {name}.",
+      "The app only fills in first names. Change or remove {name}.",
     ),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -327,6 +387,9 @@ test("Confirm Preview shows the email as a member will get it with the officer a
   await expect(dialog).toContainText(sender.email);
   await expect(dialog).toContainText(`Spring kickoff ${t}`);
   await expect(dialog).not.toContainText("{first name}");
+  // The tag is filled in with a real name, so it never reads "First name".
+  await expect(dialog).toContainText(/Hi \S+,/);
+  await expect(dialog).not.toContainText("Hi First name");
   await expect(dialog).not.toContainText(/unsubscribe/i);
   await shot(page, testInfo, "group-email-preview");
   await click(dialog.getByRole("button", { name: "Close" }));
@@ -398,7 +461,9 @@ test("Confirm confirming Send queues the email once, opens its page as Sending w
   await expect(main(page)).toContainText(/Sending|Sent/);
   await expect(main(page)).toContainText(`Mailed${t}`);
   await expect(main(page)).toContainText(`Replies go to ${sender.email}`);
-  await expect(main(page)).toContainText("Hi {first name},");
+  // The email's page shows the tag, not a name and not braces.
+  await expect(nameTags(main(page))).toHaveCount(1);
+  await expect(main(page)).not.toContainText("{first name}");
   const skipped = main(page).getByRole("heading", { name: "Skipped" });
   await expect(skipped).toBeVisible();
   await expect(main(page)).toContainText(`Noah Williams${t}`);
@@ -576,7 +641,7 @@ test("Confirm New email pressed again in the same visit, right after sending one
 
   await writeAnother(page);
   await expect(subjectField(page)).toHaveValue("");
-  await expect(messageBox(page)).toContainText("Hi {first name},");
+  await expect(nameTags(messageBox(page))).toHaveCount(1);
   // The first email's pages are still in the document, hidden.
   await expect(main(page)).not.toContainText(`Mailed${t}`, {
     useInnerText: true,
