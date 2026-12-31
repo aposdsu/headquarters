@@ -12,7 +12,6 @@ import {
   terms,
 } from "../db/schema.ts";
 import { memberName } from "../members/name.ts";
-import { reachesGiver, selfGrantRefusal } from "../permissions/self-grant.ts";
 import { isPermission, PERMISSIONS } from "../permissions/list.ts";
 import { hiddenPermissions } from "../permissions/offered.ts";
 import { loadPositionNames } from "../position-names.ts";
@@ -26,7 +25,6 @@ import { refuseDeleted } from "./not-deleted.ts";
 // change reaches the people it covers on their next action.
 
 const PERMISSION = "change-permissions";
-const ASSIGN = "assign-roles";
 const FEATURE = "roles-and-grants";
 
 const roleFields = {
@@ -252,9 +250,10 @@ export const grantRole = defineAction({
       error: "Choose who gets it.",
       path: ["holder"],
     }),
-  permission: ASSIGN,
+  permission: PERMISSION,
   feature: FEATURE,
-  run: async ({ tx, actor, input }) => {
+  permissionGiversCheck: true,
+  run: async ({ tx, input }) => {
     const [role] = await tx
       .select({ name: roles.name })
       .from(roles)
@@ -267,25 +266,6 @@ export const grantRole = defineAction({
     if (!term) throw new NotFound("That term");
     if (input.memberId) await refuseDeleted(tx, [input.memberId]);
     const holder = await holderName(tx, input);
-    const target = input.groupId
-      ? { kind: "group" as const, id: input.groupId }
-      : input.positionId
-        ? { kind: "position" as const, id: input.positionId }
-        : input.accountTypeId
-          ? { kind: "account-type" as const, id: input.accountTypeId }
-          : { kind: "member" as const, id: input.memberId! };
-    if (await reachesGiver(tx, actor.memberId, target, input.termId)) {
-      throw new InvalidInput(
-        "",
-        target.kind === "member"
-          ? selfGrantRefusal.role
-          : selfGrantRefusal.through(
-              target.kind === "account-type"
-                ? `Account type: ${holder}`
-                : holder,
-            ),
-      );
-    }
     const [made] = await tx
       .insert(grants)
       .values({
@@ -318,9 +298,10 @@ export const grantRole = defineAction({
 export const removeGrant = defineAction({
   name: "grants.remove",
   input: z.object({ grantId: z.uuid() }).strict(),
-  permission: ASSIGN,
+  permission: PERMISSION,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
   run: async ({ tx, input }) => {
     const [grant] = await tx
       .select({ id: grants.id, name: roles.name })

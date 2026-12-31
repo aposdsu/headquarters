@@ -33,10 +33,7 @@ export default async function MemberPermissionsPage({
   if (!id.success) notFound();
   const access = await getRequestAccess();
   const own = access?.memberId === id.data;
-  if (
-    !access ||
-    (!own && !can(access, "change-permissions") && !can(access, "assign-roles"))
-  ) {
+  if (!access || (!own && !can(access, "change-permissions"))) {
     return (
       <Page title="Permissions" width="list">
         <NoPermission />

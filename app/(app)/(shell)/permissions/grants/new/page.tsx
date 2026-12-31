@@ -19,7 +19,7 @@ export default async function GrantRolePage({
 }: PageProps<"/permissions/grants/new">) {
   await requireFeature("roles-and-grants");
   const access = await getRequestAccess();
-  if (!access || !can(access, "assign-roles")) {
+  if (!access || !can(access, "change-permissions")) {
     return (
       <Page title="Grant a role" width="form">
         <NoPermission />

@@ -44,18 +44,13 @@ export default async function PermissionsPage({
 }: PageProps<"/permissions">) {
   await requireFeature("roles-and-grants");
   const access = await getRequestAccess();
-  if (
-    !access ||
-    !(can(access, "change-permissions") || can(access, "assign-roles"))
-  ) {
+  if (!access || !can(access, "change-permissions")) {
     return (
       <Page title="Permissions" width="list">
         <NoPermission />
       </Page>
     );
   }
-  const mayAssign = can(access, "assign-roles");
-  const mayChange = can(access, "change-permissions");
   const params = await searchParams;
   const tab =
     params.tab === "grants" || params.tab === "admins" ? params.tab : "roles";
@@ -83,22 +78,20 @@ export default async function PermissionsPage({
     viewer && profilesOn ? (await loadRoster(db, viewer)).members : null;
 
   const adminsTab = tab === "admins" ? await adminsTabData(db, admins) : null;
-  // Roles are made with Change permissions; grants and admins are given with Assign roles.
   const primary = (variant: "primary" | "default", className: string) =>
-    adminsTab
-      ? mayAssign && (
-          <AddAdmin
-            variant="chapter"
-            people={adminsTab.people}
-            add={makeAdmin}
-            buttonVariant={variant}
-            className={className}
-          />
-        )
-      : tab !== "admins" &&
-        (tab === "roles" ? mayChange : mayAssign) && (
-          <PrimaryAction tab={tab} variant={variant} className={className} />
-        );
+    adminsTab ? (
+      <AddAdmin
+        variant="chapter"
+        people={adminsTab.people}
+        add={makeAdmin}
+        buttonVariant={variant}
+        className={className}
+      />
+    ) : (
+      tab !== "admins" && (
+        <PrimaryAction tab={tab} variant={variant} className={className} />
+      )
+    );
 
   return (
     <Page
@@ -138,7 +131,7 @@ export default async function PermissionsPage({
             variant="chapter"
             admins={adminsTab.admins}
             last={adminsTab.last}
-            remove={mayAssign ? dropAdmin : undefined}
+            remove={dropAdmin}
             hint="Admins can change everyone's permissions. The role has no term, and hand-overs never change it."
           />
         ) : tab === "roles" ? (

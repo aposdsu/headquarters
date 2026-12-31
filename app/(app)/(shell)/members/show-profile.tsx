@@ -89,9 +89,7 @@ export async function showProfile(memberId: string | null) {
   // Their permissions: your own, or anyone's if you can change them.
   const permissionsHref =
     access &&
-    (access.memberId === profile.id ||
-      can(access, "change-permissions") ||
-      can(access, "assign-roles")) &&
+    (access.memberId === profile.id || can(access, "change-permissions")) &&
     (await isOn(getDb(), "roles-and-grants", access))
       ? `/members/${profile.id}/permissions`
       : undefined;

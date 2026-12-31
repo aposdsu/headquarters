@@ -7,7 +7,7 @@ export default [
     label: "Permissions",
     href: "/permissions",
     icon: "key-round",
-    anyOf: ["change-permissions", "assign-roles"],
+    anyOf: ["change-permissions"],
     feature: "roles-and-grants",
   },
 ] satisfies MenuEntry[];
