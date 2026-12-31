@@ -50,7 +50,7 @@ export function ChapterRequirements({
         <div className="px-4 py-6 text-center">
           <h3 className={TYPE.sectionTitle}>No requirements yet</h3>
           <p className="text-fg-muted">
-            Each requirement shows here with how the chapter is doing.
+            The chapter&apos;s progress on each requirement.
           </p>
           {maySet && (
             <Link
@@ -121,7 +121,7 @@ function Row({ r, maySet }: { r: ChapterRequirement; maySet: boolean }) {
               a 0 here would say nobody came. */}
           {r.kind === "percentage" ? (
             <span className="flex flex-wrap justify-between gap-x-2">
-              Nobody owes it yet
+              No required amount
               {maySet && (
                 <span className="text-link">Set required amounts</span>
               )}

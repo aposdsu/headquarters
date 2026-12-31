@@ -79,7 +79,7 @@ const LABEL: Record<
 };
 
 const NONE: Record<Exclude<Show, "all">, string> = {
-  "not-accepted": "No one is waiting to accept.",
+  "not-accepted": "None waiting.",
   bouncing: "No invitations are bouncing.",
   "not-sent": "Every invitation went out.",
   expired: "No invitations have expired.",
@@ -88,7 +88,7 @@ const NONE: Record<Exclude<Show, "all">, string> = {
   held: "No one is waiting to be invited.",
   "going-out": "No invitations are going out.",
   waiting: "No invitations are waiting.",
-  accepted: "No one has accepted yet.",
+  accepted: "None accepted.",
 };
 
 const matches = (show: Show, state: InvitationState) =>
@@ -215,7 +215,7 @@ export function InvitationsView({
       if (!result.ok && resent.current) resent.current.from = null;
       if (result.ok && result.data.goingOut) {
         // On a page opened before it was going out again.
-        toast.info("It hasn't gone out yet. It goes by itself.");
+        toast.info("Not sent yet. It's sent automatically.");
       } else if (result.ok) {
         toast.success(
           sentOrWaits(
@@ -643,7 +643,10 @@ export function InvitationsView({
 
 /** The third line of a phone row: when it was sent and when it ends. */
 function when(item: InvitationItem): string {
-  if (item.goesOut) return `${item.goesOut} · goes out by itself`;
+  if (item.goesOut)
+    return item.goesOut.startsWith("Due")
+      ? `${item.goesOut} · sent automatically`
+      : item.goesOut;
   if (item.state === "waiting")
     return `Sent ${item.sent} · expires ${item.ends}`;
   if (item.state === "no-email" || item.state === "held") return item.sent;

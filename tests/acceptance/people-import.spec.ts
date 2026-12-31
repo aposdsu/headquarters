@@ -114,9 +114,7 @@ test(
     await signIn(context, officer.email);
     await openImport(page);
     await expect(
-      page.getByText(
-        "A CSV file with a column of names and, if you have them, a column of emails.",
-      ),
+      page.getByText("A CSV file with names and, optionally, emails."),
     ).toBeVisible();
     await shot(page, testInfo, "choose-a-file");
     await chooseFile(page, csvFile(text, fileName));
