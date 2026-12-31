@@ -1282,23 +1282,23 @@ test("Confirm with the page's text at 200% a tablet's Overview boxes take the wh
   ]);
 });
 
-test(
-  "Confirm with the page's text at 200% Overview's Profiles box beside the list on a desktop keeps every word whole",
-  { tag: "@desktop" },
-  async ({ context, page }, testInfo) => {
-    test.skip(overviewOff(), NO_OVERVIEW);
-    test.slow();
-    const officer = await officerWith("view-reports", "edit-member-details");
-    await signIn(context, officer.email);
-    for (const width of [1024, 1280]) {
-      await page.setViewportSize({ width, height: 800 });
-      await page.goto("/reports");
-      const profiles = main(page).getByRole("region", { name: /^Profiles/ });
-      await expect(profiles).toContainText("Missing fields");
+test("Confirm with the page's text at 200% Overview's Profiles box beside the list on a desktop keeps every word whole", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(overviewOff(), NO_OVERVIEW);
+  test.skip(isPhone(page), "Sets its own width");
+  test.slow();
+  const officer = await officerWith("view-reports", "edit-member-details");
+  await signIn(context, officer.email);
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/reports");
+    const profiles = main(page).getByRole("region", { name: /^Profiles/ });
+    await expect(profiles).toContainText("Missing fields");
 
-      await enlarge(page, "page");
-      await shot(page, testInfo, `large-text-profiles-box-${width}`);
-      await expectWholeWords(page, [[`Profiles at ${width}px`, profiles]]);
-    }
-  },
-);
+    await enlarge(page, "page");
+    await shot(page, testInfo, `large-text-profiles-box-${width}`);
+    await expectWholeWords(page, [[`Profiles at ${width}px`, profiles]]);
+  }
+});
