@@ -401,10 +401,9 @@ export function OrdersTable({
                 }))}
                 className="w-40"
               />
-              {/* The Orders tab already counts the ones not paid. */}
-              {show !== "not-paid" && (
-                <Counter>{show === "all" ? all : counts[show]}</Counter>
-              )}
+              {/* The Orders tab already counts the ones not paid. This counts
+                  the rows listed, which one order's own link cuts to one. */}
+              {show !== "not-paid" && <Counter>{orders.length}</Counter>}
             </>
           )}
         </div>

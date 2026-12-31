@@ -500,7 +500,6 @@ function Empty({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Phones and tablets: one box of rows, each opening the profile. */
 /** How many a search or filter found, or null while neither is on. */
 type Found = number | null;
 
@@ -530,6 +529,7 @@ function ListBox({
   );
 }
 
+/** Phones and tablets: one box of rows, each opening the profile. */
 export function Rows({
   total = null,
   members,
