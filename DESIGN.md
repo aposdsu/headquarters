@@ -24,7 +24,7 @@ colors:
   accent-emphasis-dark: "#1F6FEB"
   success-fg: "#1A7F37"
   success-fg-dark: "#3FB950"
-  attention-fg: "#9A6700"
+  attention-fg: "#946300"
   attention-fg-dark: "#D29922"
   danger-fg: "#D1242F"
   danger-fg-dark: "#FF6A69"
@@ -387,7 +387,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 
 ### Secondary (status)
 - **Success Green** (`success-fg`, `success-muted`): "On pace", saved and approved.
-- **Attention Amber** (`attention-fg`, `attention-muted`, `attention-subtle-fg`): waiting for something, due soon, warnings such as a calendar clash. Attention words in the lines of a row that's a link (a settings group's problem summary, "Gamma Omicron can't be read") use `attention-subtle-fg`, which is `attention-fg` in dark: `attention-fg` measures only 4.33:1 on the hovered row's `control-hover`.
+- **Attention Amber** (`attention-fg`, `attention-muted`, `attention-subtle-fg`): waiting for something, due soon, warnings such as a calendar clash. Attention words in the lines of a row that's a link (a settings group's problem summary, "Gamma Omicron can't be read") use `attention-subtle-fg`, which is `attention-fg` in dark: it keeps more room on the hovered row's `control-hover` than `attention-fg` (6.31:1 against 4.62:1).
 - **Danger Red** (`danger-fg`, `danger-muted`, `button-danger`, `progress-fill-danger`): Behind, overdue, errors, and destructive buttons.
 - **Done Purple** (`done-fg`): finished things. A requirement that's met, a task that's done, a closed event.
 
@@ -482,8 +482,9 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Success text | Canvas | 5.08 | 7.45 |
 | Success text | Subtle canvas | 4.77 | 6.82 |
 | Success text | Success muted | 4.56 | 6.25 |
-| Attention text | Canvas | 4.87 | 7.50 |
-| Attention text | Subtle canvas | 4.57 | 6.86 |
+| Attention text | Canvas | 5.19 | 7.50 |
+| Attention text | Subtle canvas | 4.88 | 6.86 |
+| Attention text | Control hover | 4.62 | 5.56 |
 | Attention text (`attention-subtle-fg` light, `attention-fg` dark) | Attention muted | 6.58 | 6.33 |
 | Attention text in a link row's line (`attention-subtle-fg`: a settings group's problem summary), hovered | Control hover | 6.31 | 5.56 |
 | Danger text | Canvas | 5.24 | 6.77 |
@@ -516,8 +517,8 @@ Measured with the formula in `scripts/agency/contrast.py`, run as a line-for-lin
 | Focus ring (UI) | Canvas | 5.19 | 4.08 |
 | Focus ring (UI), inside a hovered or current item, or an unselected segment | Control hover | 4.62 | 3.03 |
 | Focus ring (UI), inside a selected segment or a tinted row, lowest of the tints | Its own muted fill | 4.53 | 3.43 |
-| Backup codes running low (`attention-fg`, small 600) | Canvas | 4.87 | 7.50 |
-| Clash icon (`attention-fg`, UI) on a signed-up calendar block | Accent muted | 4.28 | 6.70 |
+| Backup codes running low (`attention-fg`, small 600) | Canvas | 5.19 | 7.50 |
+| Clash icon (`attention-fg`, UI) on a signed-up calendar block | Accent muted | 4.56 | 6.70 |
 | Signed-up calendar block border (`accent-emphasis`, UI) | Accent muted | 4.56 | 3.65 |
 | Google event border (`border-field`, UI) | Canvas | 3.45 | 3.57 |
 | Calendar color, strong (UI: dots, borders, swatches), lowest of the eight | Canvas | 4.86 | 4.53 |
@@ -550,10 +551,10 @@ Two exceptions are on purpose:
 | Done purple (setup step check, UI) | Canvas | 5.05 | 6.33 |
 | Accent fill (setup progress bar, UI) | Progress track | 4.10 | 3.03 |
 | `on-chapter` white (the letter mark and app icon) | Chapter color `#003087` | 11.85 | 11.85 |
-| Not ready clock (`attention-fg`, UI) on a ticked row | Accent muted | 4.28 | 6.70 |
-| A feature switch's unsaved-change bar (`attention-fg`, UI) | Canvas | 4.87 | 7.50 |
-| The same bar on a ticked row | Accent muted | 4.28 | 6.70 |
-| The same bar on the open or hovered row | Control hover | 4.33 | 5.56 |
+| Not ready clock (`attention-fg`, UI) on a ticked row | Accent muted | 4.56 | 6.70 |
+| A feature switch's unsaved-change bar (`attention-fg`, UI) | Canvas | 5.19 | 7.50 |
+| The same bar on a ticked row | Accent muted | 4.56 | 6.70 |
+| The same bar on the open or hovered row | Control hover | 4.62 | 5.56 |
 | Success label ("Everyone") on a ticked row, with the label's `canvas` fill | Canvas | 5.08 | 7.45 |
 
 - White on `heat-3` measures only 3.22 (light) and 3.10 (dark), which is why that step's count is dark in both modes.
@@ -2841,7 +2842,7 @@ Designed 2026-12-04. Members see what they owe and pay the Treasurer outside HQ,
 - **Columns, tablets:** Date (sticky), Description, Amount, Category, Budget. Description follows Text columns.
 - **Amount,** on both, is one signed column, right-aligned: money in as "$342.50", money out with a true minus, "−$600.00" (Writing money). It's in the first view on every phone and tablet.
 - **Total row:** "Total" with the In and Out sums on desktop; on phones and tablets the Amount column's sum, signed, which is the net.
-- **Rows** open the details panel on tablet and desktop (Components › Details panel): what it was for as the title, a facts box (Date, Category, Budget, In or Out, Recorded by), and "Edit" and "Delete…" in the footer. On phones they open the entry dialog. Newest first; Date, In and Out sort. 50 rows, then pagination on tablet and desktop, with 50 (to start), 100, 250 or 500 a page (no All: the ledger grows every year; Components › Table › Pagination), and "Show 50 more" on phones (rule B of How a list loads more).
+- **Rows** open the details panel on tablet and desktop (Components › Details panel), with "Copy link" in its header, since an entry has no page of its own (Components › Details panel › A row with no page of its own): what it was for as the title, a facts box (Date, Category, Budget, In or Out, Recorded by), and "Edit" and "Delete…" in the footer. On phones they open the entry dialog. Newest first; Date, In and Out sort. 50 rows, then pagination on tablet and desktop, with 50 (to start), 100, 250 or 500 a page (no All: the ledger grows every year; Components › Table › Pagination), and "Show 50 more" on phones (rule B of How a list loads more).
 - **Download CSV:** every entry that matches the filters, not just the page shown, as `ledger-2027-01-26-to-2027-05-14.csv`, with the columns Date, In or out, Amount, Category, Budget, Note, Recorded by. Toast: "Downloaded ledger-2027-01-26-to-2027-05-14.csv."
 - **States:** empty ledger, the box's empty state: `book-open`, "No entries", "Record money in and out, like fundraising or supplies. Dues payments aren't added here automatically."; nothing matches, "No results." with "Clear filters"; loading and failed as tables do. With nothing in the table there's no Download CSV.
 
@@ -6028,7 +6029,7 @@ How the whole chapter stands on one requirement. The progress row's layout, coun
 
 ### Status label (shadcn `Badge`, outline)
 - **Shape:** 22px tall, 8px side padding, full radius, 1px border, transparent background, label type, never wraps.
-- **In a row that's a link** (a subscribed calendar's "Can't read"), an attention or done label has a `canvas` background, so its words keep 4.87:1 and 5.05:1 while the row is hovered. On the hovered row's `control-hover` they would measure 4.33:1 and 4.49:1.
+- **In a row that's a link** (a subscribed calendar's "Can't read"), an attention or done label has a `canvas` background, so its words keep 5.19:1 and 5.05:1 while the row is hovered. On the hovered row's `control-hover` they would measure 4.62:1 and 4.49:1.
 - **Text centring:** the words are centred on their capital height, not their line box, so they look centred in every font: the text sits in its own block with `line-height: 1` and `text-box: trim-both cap alphabetic`. Counters do the same. Browsers without `text-box` show it centred on the line box, which is close.
 - **Variants:** text and border color.
   - **default:** `fg-muted` text on a `border-default` border.
@@ -6603,10 +6604,12 @@ Modelled on Steam's news window at launch. An announcement with "Show a pop-up w
 (Kingsley, 2026-12-07, modelled on Monarch). On tablet and desktop, a row on the ledger, the closing queue, Tasks or Notifications opens the row's page in a panel from the right, so the list stays in place behind it. Phones open the full page, as before. The event page and the profile stay full pages: the panel shows the same content, and "Open full page" goes there. Members doesn't use it (Kingsley, 2026-12-08): a member's row only picks them, with their name and "View profile" in the summary column.
 - **Shape:** 480px wide (the screen's width if narrower), the content area's full height, `canvas`, a 1px `border-default` left edge and the overlay shadow, over the list dimmed by the backdrop. It slides in from the right over 200ms (ease-out); with reduce motion on, it appears at once.
 - **Header:** 56px, a bottom border: "Open full page" (invisible, `maximize-2`) on the left; on the right where the row is in the list ("2 of 52", small `fg-muted`), Up and Down (invisible icon buttons, `chevron-up` and `chevron-down`, `aria-label`s "Previous" and "Next", disabled at the ends) and the x (`aria-label` "Close"). 32px buttons on desktop, 40px on tablets.
+- **A row with no page of its own** (2026-12-31): a ledger entry, like an audit log entry (Layout › Audit log › One entry), has nowhere for "Open full page" to go. "Copy link" (invisible, `link`) takes its place, and the rest of the header stays: the position, Up and Down, and the x. It copies the list's address with this row open (Its own address, below); the toast says "Link copied." (failing: "Couldn't copy. Try again."). A treasurer asking someone about an entry can send it, and the corner works the same on both lists.
 - **Body:** the row's page, arranged as on phones (the panel is phone-narrow), scrolling on its own, 16px padding. The panel has no way back, so a page whose title doesn't name its record ("Close event") names it in the line under the title. The page's primary action, which phones put in the sticky action bar, sits in a footer pinned to the panel's bottom (12px 16px padding, a top border).
 - **The open row** keeps a `control-hover` background while its panel is open, so it's clear what's open. Up and Down move it.
 - **Its own address:** the panel adds the row to the list's address (`/members?member=pr`), so the back button closes it and a shared link opens it.
 - **Beside the list** (the audit log): no backdrop, because the entry is read against the others. The list stays usable and pressing another row changes the panel.
+- **From Notifications** (2026-12-31): the panel opens only for a notification that opens one record's page (the Opens column in Notification wording says where each row goes): the event page, a task (a task HQ adds opens its event page or its Close event page, both in the panel), a post, the Close event page, a form submission, a store order, a member's account or a message report. Every other row goes to its page as now, with no panel: a list (the closing list, Announcements, Requirements, My progress, What I owe), a settings page (Chapter settings › Calendars and a calendar's page there, Settings › Terms), a page for doing a job (the post's editor, Assign positions, Carry-over), and Messages or a chat. Those pages are built wide, with their own lists, menus and sidebars, and the member went there to work, so a 480px panel would only cramp them. A row that isn't a link (Event deleted, Your report) opens nothing, panel or page. Up and Down skip every row that doesn't open in the panel, links to other pages and rows that aren't links alike, and the position counts only the rows that do.
 - **Closing:** Escape, the x, the backdrop or the back button. Focus goes back to the row that opened it. Up and Down keep focus on the button pressed.
 
 ### Dialog and sheet (shadcn `Dialog` and `Sheet`)
