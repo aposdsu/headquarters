@@ -361,7 +361,7 @@ type Written = Omit<
   | "postedAt"
   | "editedAt"
   | "createdAt"
-  | "pinned"
+  | "pinnedAt"
 >;
 
 /** What someone wrote, in one form, to tell whether two versions differ. */
@@ -783,7 +783,7 @@ export const pinAnnouncement = defineAction({
   run: async ({ tx, actor, input }) => {
     const row = await managed(tx, actor, input.id);
     if (!row.postedAt) throw new NotFound("That announcement");
-    if (input.pinned && !row.pinned) {
+    if (input.pinned && !row.pinnedAt) {
       // One at a time, so two officers pinning together can't pass the limit.
       await tx.execute(
         sql`select pg_advisory_xact_lock(hashtext('announcement-pins'))`,
@@ -798,7 +798,7 @@ export const pinAnnouncement = defineAction({
             audience: announcements.audience,
           })
           .from(announcements)
-          .where(eq(announcements.pinned, true))
+          .where(isNotNull(announcements.pinnedAt))
       ).filter((r) => mayManage(access, r));
       if (pinned.length >= MAX_PINNED) {
         throw new InvalidInput(
@@ -809,7 +809,7 @@ export const pinAnnouncement = defineAction({
     }
     await tx
       .update(announcements)
-      .set({ pinned: input.pinned })
+      .set({ pinnedAt: input.pinned ? now() : null })
       .where(eq(announcements.id, row.id));
     return { id: row.id, text: row.text, pinned: input.pinned };
   },

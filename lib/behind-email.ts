@@ -16,7 +16,7 @@ export function behindEmailLine(
   const left = daysBetween(today, term.endsOn);
   const ends = `${term.name} ends in ${left} ${left === 1 ? "day" : "days"}`;
   const wait = daysBetween(today, behindEmailDay(term.endsOn, days));
-  if (wait < 0) return `${ends}, so this term's email won't go out.`;
+  if (wait < 0) return `${ends}, so this term won't get the email.`;
   if (wait === 0) return `${ends}, so this term's email goes out today.`;
   if (wait === 1) return `${ends}, so this term's email goes out tomorrow.`;
   return `${ends}, so this term's email goes out on ${dayDate(behindEmailDay(term.endsOn, days))}.`;

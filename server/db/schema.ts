@@ -3621,8 +3621,9 @@ export const announcements = pgTable(
     // Null while it waits for its time.
     postedAt: timestamp("posted_at", { withTimezone: true }),
     editedAt: timestamp("edited_at", { withTimezone: true }),
-    // Shown first, newest first, while pinned: at most 3 at once.
-    pinned: boolean("pinned").notNull().default(false),
+    // When it was pinned, or null. Pinned ones are shown first, the most
+    // recently pinned first, and no reader sees more than 3 of them.
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     // A banner across the top of every page from bannerFrom until
     // bannerUntil: all four set, or none.
     bannerText: text("banner_text"),
