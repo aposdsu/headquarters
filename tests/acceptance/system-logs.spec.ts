@@ -31,7 +31,7 @@ import {
   statusLabel,
   table,
 } from "./system-logs-helpers";
-import { openWithoutScripts, topOf } from "./first-drawing-helpers";
+import { heightOf, openWithoutScripts, topOf } from "./first-drawing-helpers";
 import { expectHydrated } from "./people-import-helpers";
 import {
   makeSystemAdmin,
@@ -633,4 +633,53 @@ test("Confirm Logs is drawn with each width's own layout, filters and View menu 
     expect(Math.abs((await topOf(first)) - drawnAt)).toBeLessThanOrEqual(1);
     await tab.close();
   }
+});
+
+test("Confirm a long Logs page on a phone draws 30 rows before the scripts run, holds room only for the rest, and then shows them all without the page buttons jumping far", async ({
+  page,
+  context,
+}) => {
+  test.skip(!isPhone(page), "The phone layout.");
+  const t = tag();
+  // More than one page of 50, so the page buttons follow the rows.
+  for (let n = 0; n < 55; n++) {
+    await seedEmail({
+      kind: `Long ${t} ${n}`,
+      status: "sent",
+      detail: `Note ${t}`,
+    });
+  }
+  await signInAsSystemAdmin(context);
+
+  const { tab, runScripts } = await openWithoutScripts(
+    context,
+    `/system/logs?q=${t}`,
+  );
+  const rows = main(tab)
+    .getByRole("listitem")
+    .getByRole("button")
+    .filter({ hasText: `Note ${t}` });
+  const pager = main(tab).getByRole("combobox", { name: "Rows per page" });
+  await expect(pager).toBeVisible();
+  await expect(rows.first()).toBeVisible();
+
+  const drawn = await rows.count();
+  expect.soft(drawn, "rows drawn before the scripts run").toBe(30);
+  const pagerAt = await topOf(pager);
+  const last = rows.last();
+  const gap = pagerAt - (await topOf(last)) - (await heightOf(last));
+  // A phone's row is under 90px; 100px more covers the space around the list.
+  expect
+    .soft(gap, "blank space between the last row and the page buttons")
+    .toBeLessThanOrEqual((50 - drawn) * 90 + 100);
+
+  runScripts();
+  await expectHydrated(searchBox(tab));
+  await expect(rows).toHaveCount(50);
+  // The room held is a guess at the rows' height, so allow some movement.
+  expect(
+    Math.abs((await topOf(pager)) - pagerAt),
+    "how far the page buttons move when the rest of the rows arrive",
+  ).toBeLessThanOrEqual(600);
+  await tab.close();
 });
