@@ -221,7 +221,7 @@
     };
   }
   // The menu frames are tall enough to show every group, the Admin group included.
-  var TALL = { viewport: true, vh: { phone: 1240, tablet: 1100, desktop: 1240 } };
+  var TALL = { viewport: true, vh: { phone: 1240, tablet: 1100, desktop: 1340 } };
   function row(name, fn, o) { return { name: name, frames: frames(fn, o) }; }
   function grp(title, ref, rows) { return { title: title, ref: ref, rows: rows }; }
 
