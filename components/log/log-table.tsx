@@ -25,6 +25,8 @@ export type LogColumn<R> = {
   muted?: boolean;
   /** Tabular figures, for times and numbers. */
   tabular?: boolean;
+  /** For both its header and its cells, such as to leave it out at some widths. */
+  className?: string;
 };
 
 export type LogGroup = { key: string; label: string; count: number };
@@ -92,7 +94,11 @@ export function LogTable<R>({
                         : "descending"
                       : undefined
                   }
-                  className={cn(head, "font-semibold whitespace-nowrap")}
+                  className={cn(
+                    head,
+                    "font-semibold whitespace-nowrap",
+                    c.className,
+                  )}
                 >
                   {c.sorts ? (
                     <button
@@ -177,6 +183,7 @@ export function LogTable<R>({
                           "max-w-80 truncate whitespace-nowrap",
                           c.muted && "text-fg-muted",
                           c.tabular && "tabular-nums",
+                          c.className,
                         )}
                       >
                         {c.render ? c.render(row) : words}

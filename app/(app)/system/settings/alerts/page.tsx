@@ -32,15 +32,9 @@ export default async function AlertsPage() {
   return (
     <div className="flex flex-col gap-4">
       <section
-        aria-labelledby="alerts-box"
+        aria-label="Alerts"
         className="overflow-hidden rounded-md border border-border-default"
       >
-        <h3
-          id="alerts-box"
-          className="border-b border-border-default bg-canvas-subtle px-4 py-3 font-semibold"
-        >
-          Alerts
-        </h3>
         <ul>
           {meters.map((meter) => {
             const alert = alerts[meter];

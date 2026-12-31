@@ -150,9 +150,9 @@ it.each([
   expect(html).toContain("<title>Something went wrong</title>");
   expect(heading(html)).toBe("Something went wrong");
   expect(html).toContain(
-    "Reload HQ to try again. If it keeps happening, tell an officer.",
+    "Reload the page to try again. If it keeps happening, tell an officer.",
   );
-  expect(html).toContain("Reload HQ</button>");
+  expect(html).toContain("Reload the page</button>");
   expect(html).not.toContain("secret detail");
 });
 

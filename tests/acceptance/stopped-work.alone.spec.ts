@@ -136,7 +136,7 @@ async function askWhileStopped(page: Page, email: string) {
   await click(ask);
   await expect(
     page.getByRole("heading", {
-      name: "HQ can't send email right now",
+      name: "The app can't send email right now",
       exact: true,
     }),
   ).toBeVisible();
@@ -167,7 +167,7 @@ async function askAgainWhileStopped(page: Page) {
     ),
   ).toBeVisible();
   await click(page.getByRole("button", { name: "Send the link again" }));
-  await expect(page.getByText("HQ will try to send it.")).toBeVisible();
+  await expect(page.getByText("We'll try to send it.")).toBeVisible();
   await expect(page.getByText("Link sent.")).toHaveCount(0);
 }
 
@@ -175,13 +175,13 @@ const STOPPED_LINE =
   "Google Workspace has Gmail turned off for this account. HQ has been refused since Mar 14 at 9:20 AM.";
 const STOPPED_HELP =
   "Whoever manages the chapter's Google Workspace can turn it on.";
-const CANT_SEND = "HQ can't send email right now.";
+const CANT_SEND = "The app can't send email right now.";
 const NO_LINK_YET =
   "Until it's working again, a link may not come. Try again later, or ask an officer for help.";
 const MAY_STILL_COME =
   /^If \S+ has an APO App account, a link may still come\. It works for 1 hour from when you asked\. If it doesn't come, try again later, or ask an officer for help\.$/;
 const LIMITED =
-  "HQ's email is limited right now. If the link isn't there in a few minutes, try again later.";
+  "The app's email is limited right now. If the link isn't there in a few minutes, try again later.";
 
 test("Confirm the system admin reads that the sending account stopped, since when, what's waiting and what to do, on the System page, an admin reads the warning, and another member sees nothing of it", async ({
   page,
@@ -210,7 +210,7 @@ test("Confirm the system admin reads that the sending account stopped, since whe
 
   await switchTo(context, SEEDED.admin);
   await page.goto("/settings");
-  await expect(said(page, "HQ can't send email.")).toBeVisible();
+  await expect(said(page, "The app can't send email.")).toBeVisible();
   await expect(
     page.getByText(
       "Google Workspace has Gmail turned off for the sending account. 2 emails are waiting. Ask whoever manages the chapter's Google Workspace to turn it on.",
@@ -220,7 +220,7 @@ test("Confirm the system admin reads that the sending account stopped, since whe
   await switchTo(context, SEEDED.exec);
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-  await expect(page.getByText("HQ can't send email.")).toHaveCount(0);
+  await expect(page.getByText("The app can't send email.")).toHaveCount(0);
   await expect(page.getByText(/Gmail turned off/)).toHaveCount(0);
 });
 
@@ -237,7 +237,7 @@ test("Confirm a sending account without the permission to send shows Needs a per
   await signIn(context, SEEDED.admin);
 
   await page.goto("/settings");
-  await expect(said(page, "HQ can't send email.")).toBeVisible();
+  await expect(said(page, "The app can't send email.")).toBeVisible();
   await expect(
     page.getByText(
       "It doesn't have permission to send from the sending account. 2 emails are waiting. Ask the system admin to fix it. The System page tells them how.",
@@ -258,7 +258,7 @@ test("Confirm a sending account without the permission to send shows Needs a per
     onSystem.getByText("Needs a permission", { exact: true }),
   ).toBeVisible();
   await expect(onSystem).toContainText(
-    "HQ doesn't have permission to send email from this account.",
+    "The app doesn't have permission to send email from this account.",
   );
   await expect(onSystem).toContainText("2 emails are waiting to go out.");
   await expect(onSystem).not.toContainText("The system admin can fix it.");
@@ -303,7 +303,7 @@ test("Confirm while Gmail takes no more email admins read when HQ tries again, w
   const limits = box(page, "Limits");
   await expect(limits.getByText("Paused", { exact: true })).toBeVisible();
   await expect(limits).toContainText(`The app tries again at ${at}`);
-  await expect(page.getByText("HQ can't send email.")).toHaveCount(0);
+  await expect(page.getByText("The app can't send email.")).toHaveCount(0);
   await shot(page, testInfo, "paused-system");
 
   await context.clearCookies();
@@ -354,7 +354,7 @@ test("Confirm while Upstash refuses HQ's token an admin is warned that reminders
   await expect(said(page, "Reminders may go out late.")).toBeVisible();
   await expect(
     page.getByText(
-      "Reminders and waiting lists wait until someone saves something in HQ, or until 6:00 AM. Ask the system admin to fix it. The System page tells them how.",
+      "Reminders and waiting lists wait until someone saves something in the app, or until 6:00 AM. Ask the system admin to fix it. The System page tells them how.",
     ),
   ).toBeVisible();
 
@@ -401,10 +401,10 @@ test("Confirm Try now works for the system admin, after which the calendar row i
 
   await switchTo(context, SEEDED.admin);
   await page.goto("/settings");
-  await expect(said(page, "HQ can't update calendars.")).toBeVisible();
+  await expect(said(page, "The app can't update calendars.")).toBeVisible();
   await expect(
     page.getByText(
-      "Google Workspace doesn't let HQ use the calendar account. 2 changes are waiting. Ask whoever manages the chapter's Google Workspace to allow it.",
+      "Google Workspace doesn't let the app use the calendar account. 2 changes are waiting. Ask whoever manages the chapter's Google Workspace to allow it.",
     ),
   ).toBeVisible();
 
@@ -438,7 +438,9 @@ test("Confirm Try now works for the system admin, after which the calendar row i
   await switchTo(context, SEEDED.admin);
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
-  await expect(page.getByText("HQ can't update calendars.")).toHaveCount(0);
+  await expect(page.getByText("The app can't update calendars.")).toHaveCount(
+    0,
+  );
 
   await stopped("calendar", "not-allowed");
   await context.clearCookies();

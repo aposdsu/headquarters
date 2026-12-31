@@ -31,6 +31,8 @@ import {
   statusLabel,
   table,
 } from "./system-logs-helpers";
+import { heightOf, openWithoutScripts, topOf } from "./first-drawing-helpers";
+import { expectHydrated } from "./people-import-helpers";
 import {
   makeSystemAdmin,
   signInMember,
@@ -98,6 +100,9 @@ test("Confirm each tab of Logs has its own columns and entries, and All shows th
         page.getByRole("tab", { name: TAB_NAMES[tab] }),
       ).toHaveAttribute("aria-selected", "true");
       expect(await columnsOf(page), `${tab} columns`).toEqual(COLUMNS[tab]);
+      // The line under the heading names the time zone once.
+      await expect(page.getByText(/\. Pacific time\.$/)).toBeVisible();
+      await expect(page.getByText(/time time/)).toHaveCount(0);
     }
 
     await openLogs(page, "changes");
@@ -430,7 +435,9 @@ test("Confirm a wrong password at the system admin sign-in appears in Sign-ins a
       await p.getByLabel("Email").fill(admin.email);
       await p.getByLabel("Password", { exact: true }).fill(typed);
       await click(p.getByRole("button", { name: "Sign in", exact: true }));
-      await expect(p).toHaveURL(/\/system\/sign-in/);
+      // The address is already this one before the press, so only the refusal
+      // shows the try reached the server: closing sooner cuts it off.
+      await expect(p.getByText("Incorrect email or password.")).toBeVisible();
     } finally {
       await fresh.close();
     }
@@ -562,4 +569,120 @@ test("Confirm on a phone each entry is a row with its status, detail, person and
     ),
   ).toBe(true);
   await shot(page, testInfo, "logs-phone");
+});
+
+test("Confirm Logs is drawn with each width's own layout, filters and View menu before the page's scripts run", async ({
+  page,
+  context,
+}) => {
+  test.skip(isPhone(page), "It sets each screen width itself.");
+  const t = tag();
+  for (const n of [1, 2, 3]) {
+    await seedEmail({
+      kind: `Drawn ${t} ${n}`,
+      status: "sent",
+      detail: `Note ${t}`,
+    });
+  }
+  await signInAsSystemAdmin(context);
+
+  // Phones get rows and no View menu; tablets and computers a table and View.
+  const screens = [
+    { width: 390, table: 0, rows: 3, view: 0 },
+    { width: 820, table: 1, rows: 0, view: 1 },
+    { width: 1280, table: 1, rows: 0, view: 1 },
+  ];
+  for (const { width, ...expected } of screens) {
+    const { tab, runScripts } = await openWithoutScripts(
+      context,
+      `/system/logs?q=${t}`,
+      width,
+    );
+    const rows = main(tab)
+      .getByRole("listitem")
+      .getByRole("button")
+      .filter({ hasText: `Note ${t}` });
+    const first = expected.table ? rowsOf(tab, t).first() : rows.first();
+    const shown = async () => ({
+      table: await main(tab).getByRole("table").count(),
+      columns: await main(tab).getByRole("columnheader").allInnerTexts(),
+      rows: await rows.count(),
+      search: await searchBox(tab).count(),
+      selects: await Promise.all(
+        ["Status", "Person", "Dates"].map((name) =>
+          main(tab).getByRole("combobox", { name, exact: true }).count(),
+        ),
+      ),
+      view: await main(tab)
+        .getByRole("button", { name: "View", exact: true })
+        .count(),
+    });
+
+    // The page's content arrives after its frame.
+    await expect(searchBox(tab)).toBeVisible();
+    const drawn = await shown();
+    expect(drawn, `first drawing at ${width}`).toMatchObject({
+      ...expected,
+      search: 1,
+      selects: [1, 1, 1],
+    });
+    const drawnAt = await topOf(first);
+
+    runScripts();
+    await expectHydrated(searchBox(tab));
+    await expect
+      .poll(shown, { message: `loaded page at ${width}` })
+      .toEqual(drawn);
+    expect(Math.abs((await topOf(first)) - drawnAt)).toBeLessThanOrEqual(1);
+    await tab.close();
+  }
+});
+
+test("Confirm a long Logs page on a phone draws 30 rows before the scripts run, holds room only for the rest, and then shows them all without the page buttons jumping far", async ({
+  page,
+  context,
+}) => {
+  test.skip(!isPhone(page), "The phone layout.");
+  const t = tag();
+  // More than one page of 50, so the page buttons follow the rows.
+  for (let n = 0; n < 55; n++) {
+    await seedEmail({
+      kind: `Long ${t} ${n}`,
+      status: "sent",
+      detail: `Note ${t}`,
+    });
+  }
+  await signInAsSystemAdmin(context);
+
+  const { tab, runScripts } = await openWithoutScripts(
+    context,
+    `/system/logs?q=${t}`,
+  );
+  const rows = main(tab)
+    .getByRole("listitem")
+    .getByRole("button")
+    .filter({ hasText: `Note ${t}` });
+  const pager = main(tab).getByRole("combobox", { name: "Rows per page" });
+  await expect(pager).toBeVisible();
+  await expect(rows.first()).toBeVisible();
+
+  const drawn = await rows.count();
+  expect.soft(drawn, "rows drawn before the scripts run").toBe(30);
+  const pagerAt = await topOf(pager);
+  const last = rows.last();
+  const gap = pagerAt - (await topOf(last)) - (await heightOf(last));
+  // A phone's row is under 90px; 100px more covers the space around the list.
+  expect
+    .soft(gap, "blank space between the last row and the page buttons")
+    .toBeLessThanOrEqual((50 - drawn) * 90 + 100);
+
+  runScripts();
+  await expectHydrated(searchBox(tab));
+  await expect(rows).toHaveCount(50);
+  // The room held is a guess at the rows' height, so allow some movement.
+  expect(
+    Math.abs((await topOf(pager)) - pagerAt),
+    "how far the page buttons move when the rest of the rows arrive",
+  ).toBeLessThanOrEqual(600);
+  await tab.close();
 });

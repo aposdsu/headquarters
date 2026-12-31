@@ -30,9 +30,9 @@ import { expectGone, plantDrafts, storedInBrowser } from "./sign-out-helpers";
 
 needsDatabase();
 
-const BLOCKED = "This browser blocks notifications from HQ.";
+const BLOCKED = "This browser blocks notifications from APO App.";
 const IPHONE =
-  "To get push on an iPhone or iPad, add HQ to your Home Screen and open it from there.";
+  "To get push on an iPhone or iPad, add APO App to your Home Screen and open it from there.";
 const ON = /Push is on for this device\./;
 
 const saved = (member: Member) =>
@@ -168,7 +168,7 @@ test.describe("on an iPhone", () => {
 
     await expect(page.getByText(IPHONE)).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "How to add HQ" }),
+      page.getByRole("link", { name: "How to add APO App" }),
     ).toHaveAttribute("href", "/help#home-screen");
     await expect(turnOn(page)).toHaveCount(0);
     await expect(page.getByText(BLOCKED)).toHaveCount(0);

@@ -4,6 +4,11 @@ export type Usage = {
   started: string;
   rowsRead: number;
   rowsWritten: number;
+  /** Rows read for everyone in a chat that was opened. */
+  names: number;
+  /** Rows read to count what's unread, and what that would be up to 100. */
+  unread: number;
+  unreadTo100: number;
   /** Times the alarm was set, which is a row written each, and times it ran. */
   alarms: number;
   alarmRuns: number;

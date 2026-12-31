@@ -113,8 +113,8 @@ export function ResetTwoStepDialog({
             </Flash>
             {offer.bouncing && (
               <Flash variant="attention">
-                Emails to {offer.bouncing} bounce, so HQ can&apos;t tell them.
-                Tell them yourself.
+                Emails to {offer.bouncing} bounce, so the app can&apos;t tell
+                them. Tell them yourself.
               </Flash>
             )}
           </div>

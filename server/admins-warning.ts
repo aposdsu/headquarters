@@ -23,7 +23,7 @@ type Env = Record<string, string | undefined>;
 /** While QStash refuses HQ's token. */
 const JOBS_WARNING: GoogleWarning = {
   lead: "Reminders may go out late.",
-  text: `Reminders and waiting lists wait until someone saves something in HQ, or until 6:00 AM. ${ASK_THE_SYSTEM_ADMIN}`,
+  text: `Reminders and waiting lists wait until someone saves something in the app, or until 6:00 AM. ${ASK_THE_SYSTEM_ADMIN}`,
 };
 
 /** While a push service refuses HQ's key, the key can't work, or no device has it. */
@@ -42,7 +42,7 @@ export function pushWarning({
       reached > 0
         ? "Some devices don't get push notifications."
         : "Push notifications have stopped.",
-    text: `They still show in HQ. ${ASK_THE_SYSTEM_ADMIN}`,
+    text: `They still show in the app. ${ASK_THE_SYSTEM_ADMIN}`,
   };
 }
 

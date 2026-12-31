@@ -192,7 +192,7 @@ export function sendPasswordChangedEmail(
       : // The system admin's login has no name, and only the recovery command
         // gives it a new password.
         {
-          what: `${happened} If that wasn't you, run the recovery command. It sets a new password and signs out every device. HQ's README says how, under Recovering the system admin login.`,
+          what: `${happened} If that wasn't you, run the recovery command. It sets a new password and signs out every device. ${app}'s README says how, under Recovering the system admin login.`,
         };
     await send({
       db,

@@ -627,7 +627,7 @@ test("Confirm changing the password with the right current password signs the me
       page.getByRole("heading", { name: "Change password" }),
     ).toBeVisible();
     await expect(
-      page.getByText("Changing it signs you out of HQ on your other devices."),
+      page.getByText("Changing it signs you out on your other devices."),
     ).toBeVisible();
 
     // Typed and cancelled, nothing asks, and its link opens it empty again.

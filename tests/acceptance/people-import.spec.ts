@@ -420,7 +420,7 @@ test(
     const field = dialog.getByLabel("Email", { exact: true });
     await expect(field).toHaveValue("");
     await expect(
-      dialog.getByText("HQ sends a new invitation to this address."),
+      dialog.getByText("The app sends a new invitation to this address."),
     ).toBeVisible();
     await shot(page, testInfo, "add-email");
 

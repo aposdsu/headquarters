@@ -124,7 +124,7 @@ export function EmailDialog({
             owner={owner}
             profilesOn={profilesOn}
             onShowInvitation={onShowInvitation}
-            hint="HQ sends a new invitation to this address."
+            hint="The app sends a new invitation to this address."
             autoFocus
           />
         </form>

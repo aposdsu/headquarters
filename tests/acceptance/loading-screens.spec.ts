@@ -497,10 +497,10 @@ for (const view of ["day", "week", "month"]) {
 const LATE = "/test/components/late";
 
 const PAGE_NOTE =
-  "HQ can't show this page without JavaScript. Turn it on in your browser and open the page again, or go to Home.";
+  "This page needs JavaScript. Turn it on in your browser and open the page again, or go to Home.";
 
 const pageNote = (page: Page) =>
-  notes(page).filter({ hasText: "HQ can't show this page" });
+  notes(page).filter({ hasText: "This page needs JavaScript" });
 
 // The note is held back while a page may only be slow.
 const NOTE_WAIT = { timeout: 15_000 };

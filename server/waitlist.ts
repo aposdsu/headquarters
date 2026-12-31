@@ -9,7 +9,7 @@ import {
   type WakingHours,
 } from "../lib/waking-hours.ts";
 import { scheduleAttendanceNotices } from "./attendance-notices.ts";
-import { getChapterSettings } from "./chapter-settings.ts";
+import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { formatChapterTime } from "./chapter-time.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
@@ -108,7 +108,7 @@ export function askFirstHint(settings: WaitlistSettings): string | null {
   if (!settings.askFirst) return null;
   const { start, end } = settings.waking;
   const hours = durationInWords(Math.round(settings.holdHours * 60));
-  return `HQ holds the spot for you for ${hours}, counting only ${clockWords(start)} to ${clockWords(end)}. In the last 3 hours before sign-ups lock, you're moved in at once.`;
+  return `The app holds the spot for you for ${hours}, counting only ${clockWords(start)} to ${clockWords(end)}. In the last 3 hours before sign-ups lock, you're moved in at once.`;
 }
 
 /**
@@ -500,7 +500,9 @@ async function saySpotGone(
     return;
   }
   if (await offerWentOut(tx, made.id)) return;
-  const { timeZone } = await getChapterSettings(tx);
+  const settings = await getChapterSettings(tx);
+  const app = appName(settings);
+  const { timeZone } = settings;
   const until = formatChapterTime(heldUntil, timeZone, "h:mm a EEE, MMM d");
   const canJoin =
     now() < waitlistClosesAt(event) &&
@@ -513,7 +515,7 @@ async function saySpotGone(
     kind: "spot-gone",
     icon: "clock",
     text: [
-      { text: "Sorry, HQ couldn't tell you in time. A spot at " },
+      { text: `Sorry, ${app} couldn't tell you in time. A spot at ` },
       { text: event.title, bold: true },
       {
         text: ` was held for you until ${until}, and it's gone now.${

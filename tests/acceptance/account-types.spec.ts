@@ -26,6 +26,12 @@ import {
   tag,
 } from "./dues-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { enlarge } from "./large-text-helpers";
+import {
+  expectAddOnHeadingLine,
+  expectAddUnderBox,
+  expectBoxTitledOnce,
+} from "./settings-box-helpers";
 import { back } from "./discard-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { makeAccountType } from "./roster-helpers";
@@ -218,6 +224,29 @@ test("Confirm the list shows each account type with what it builds on and its me
   await shot(page, testInfo, "account-types-list");
   // The final axe scan counts a row half under the sticky app bar as too small.
   await page.evaluate(() => window.scrollTo(0, 0));
+});
+
+test("Confirm Account types is titled once and its box keeps the name, with New account type on the group's heading line on tablet and desktop and under the box on a phone or with large text", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto(LIST);
+  const box = await expectBoxTitledOnce(page, "Account types");
+  if (isPhone(page)) {
+    await expectAddUnderBox(page, box, "Account types", "New account type");
+    await shot(page, testInfo, "account-types-titled-once");
+    return;
+  }
+  await expectAddOnHeadingLine(page, box, "Account types", "New account type");
+  await shot(page, testInfo, "account-types-titled-once");
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expectAddOnHeadingLine(page, box, "Account types", "New account type");
+  // Twice the text size leaves no room for the settings menu, and with it
+  // goes the group's heading line.
+  await enlarge(page, "page");
+  await expectAddUnderBox(page, box, "Account types", "New account type");
+  await shot(page, testInfo, "account-types-large-text");
 });
 
 test("Confirm a row's menu offers Edit, Move up, Move down and Delete…, and Edit opens the type's form", async ({
@@ -740,7 +769,7 @@ test("Confirm the confirmation says when a member has paid more dues than they'l
     name: `Change what ${type.name} builds on?`,
   });
   await expect(dialog).toContainText(
-    `Zed Zqover${t} has paid $120.00 toward ${seedTerms.fall2026.name} dues, $35.00 more than they'll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the $35.00 outside HQ and change the payment to match.`,
+    `Zed Zqover${t} has paid $120.00 toward ${seedTerms.fall2026.name} dues, $35.00 more than they'll owe. It still saves, and their dues show as paid in full. The Treasurer can give back the $35.00 outside the app and change the payment to match.`,
     { timeout: 15_000 },
   );
   await shot(page, testInfo, "account-types-builds-on-overpaid");
@@ -768,7 +797,7 @@ test("Confirm the confirmation sums up several members who have paid more dues t
   // The type's name for more than one, in whatever case the sentence gives it.
   await expect(dialog).toContainText(
     new RegExp(
-      `2 ${type.plural} have paid more toward ${seedTerms.fall2026.name} dues than they.ll owe, up to \\$35\\.00 more\\. It still saves, and their dues show as paid in full\\. The Treasurer can give back the difference outside HQ and change those payments to match\\.`,
+      `2 ${type.plural} have paid more toward ${seedTerms.fall2026.name} dues than they.ll owe, up to \\$35\\.00 more\\. It still saves, and their dues show as paid in full\\. The Treasurer can give back the difference outside the app and change those payments to match\\.`,
       "i",
     ),
     { timeout: 15_000 },

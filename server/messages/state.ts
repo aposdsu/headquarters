@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, lt } from "drizzle-orm";
 import { letsFrom } from "../../lib/messages/may.ts";
 import type {
   ChatPerson,
@@ -203,4 +203,22 @@ export async function loadMemberState(
     devices,
     push: pushIsOn && (choice?.enabled ?? true),
   };
+}
+
+/**
+ * Puts a chat's version past one the service holds, which happens after HQ's
+ * database went back to an earlier day. Answers whether it was lower: when it
+ * wasn't, a newer state of HQ's own is already on its way.
+ */
+export async function raiseChatVersion(
+  db: Database,
+  chatId: string,
+  held: number,
+): Promise<boolean> {
+  const raised = await db
+    .update(chats)
+    .set({ version: held + 1 })
+    .where(and(eq(chats.id, chatId), lt(chats.version, held)))
+    .returning({ id: chats.id });
+  return raised.length > 0;
 }

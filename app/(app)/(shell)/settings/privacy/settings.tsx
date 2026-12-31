@@ -57,8 +57,8 @@ export function PrivacySettings({ records }: { records: boolean }) {
         </label>
         <p className={cn("px-4 pb-3 text-fg-muted", TYPE.small)}>
           {on
-            ? "HQ records how members use it, so bugs and confusing screens get fixed. Names, numbers and everything you type show as blank blocks, and HQ never tells the recording service who you are. Recordings are kept for up to 30 days."
-            : "Your visits aren't recorded. When something breaks, HQ still sends an error report, without your name or anything you typed."}{" "}
+            ? "The app records how members use it, so bugs and confusing screens get fixed. Names, numbers and everything you type show as blank blocks, and the app never tells the recording service who you are. Recordings are kept for up to 30 days."
+            : "Your visits aren't recorded. When something breaks, the app still sends an error report, without your name or anything you typed."}{" "}
           <Link href="/privacy" className="text-link underline">
             Privacy notice
           </Link>

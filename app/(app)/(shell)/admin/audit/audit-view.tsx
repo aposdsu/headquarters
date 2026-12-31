@@ -1,5 +1,6 @@
 "use client";
 
+import { timeSentence } from "@/lib/time-zones";
 import {
   ArrowDown,
   ArrowUp,
@@ -24,6 +25,7 @@ import { PersonPicker } from "@/components/log/person-picker";
 import { ViewMenu } from "@/components/log/view-menu";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { Button, buttonClass } from "@/components/ui/button";
+import { ByWidth, FIRST_ROWS } from "@/components/ui/by-width";
 import { DateFilter } from "@/components/ui/date-filter";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { fieldClass } from "@/components/ui/field";
@@ -195,6 +197,9 @@ export function AuditView({
   const path = usePathname();
   const wide = useMedia(TABLET_UP);
   const desktop = useMedia(DESKTOP);
+  // Until the scripts run the width isn't known: what each width has is drawn,
+  // and the styles show what fits.
+  const hydrated = useHydrated();
   const [pending, start] = useTransition();
   const [panel, setPanel] = useState(false);
   const [sorting, setSorting] = useState(false);
@@ -301,7 +306,15 @@ export function AuditView({
   )
     // The column it's grouped by goes: the header row says it.
     .filter((c) => !(view.group === c && (c === "person" || c === "record")))
-    .map((c) => COLUMNS[c]);
+    .map((c) =>
+      hydrated || ALWAYS.includes(c) || ON_TABLETS.includes(c)
+        ? COLUMNS[c]
+        : // Not one of a tablet's columns.
+          {
+            ...COLUMNS[c],
+            className: "max-lg:hidden max-lg:noscript:table-cell",
+          },
+    );
 
   // Phones show 50 at first, then 50 more at a time.
   const phoneRows = rows.slice(0, showing || STEP);
@@ -369,7 +382,7 @@ export function AuditView({
     <Page
       title="Audit log"
       width="full"
-      sub={`Every change in HQ. ${timeZoneLabel} time.`}
+      sub={`Every change in the app. ${timeSentence(timeZoneLabel)}`}
       actions={
         <DownloadCsvButton
           download={() =>
@@ -395,40 +408,52 @@ export function AuditView({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        {desktop ? (
+        {desktop && (
           <>
-            {controls}
-            <span className="flex-1" />
+            {/* Without scripts every screen keeps these: they're a plain form. */}
+            <div className="hidden lg:contents noscript:contents">
+              {controls}
+            </div>
+            <span className="hidden flex-1 lg:block noscript:block" />
           </>
-        ) : !wide ? (
+        )}
+        {(!hydrated || !wide) && (
           <button
             type="button"
             aria-label="Sort"
             onClick={() => setSorting(true)}
-            className={cn(buttonClass("default"), "size-11 p-0")}
+            className={cn(
+              buttonClass("default"),
+              "size-11 p-0 md:hidden noscript:hidden",
+            )}
           >
             <ArrowUpDown aria-hidden />
           </button>
-        ) : null}
-        {wide && (
-          <ViewMenu
-            view={view}
-            groups={GROUPS}
-            columns={(desktop
-              ? AUDIT_COLUMNS.filter((c) => !ALWAYS.includes(c))
-              : ON_TABLETS
-            ).map((c) => ({ value: c, label: COLUMN_LABELS[c] }))}
-            showRowHeight={desktop}
-            onChange={changeView}
-          />
         )}
-        {!desktop && (
+        {wide && (
+          <div className="contents max-md:hidden max-md:noscript:contents">
+            <ViewMenu
+              view={view}
+              groups={GROUPS}
+              columns={(desktop
+                ? AUDIT_COLUMNS.filter((c) => !ALWAYS.includes(c))
+                : ON_TABLETS
+              ).map((c) => ({ value: c, label: COLUMN_LABELS[c] }))}
+              showRowHeight={desktop}
+              onChange={changeView}
+            />
+          </div>
+        )}
+        {(!hydrated || !desktop) && (
           // Not modal: the list behind updates as the filters change.
           <Dialog modal={false} open={panel} onOpenChange={setPanel}>
             <button
               type="button"
               onClick={() => setPanel(true)}
-              className={buttonClass("default")}
+              className={cn(
+                buttonClass("default"),
+                "lg:hidden noscript:hidden",
+              )}
             >
               <SlidersHorizontal aria-hidden />
               Filter
@@ -464,8 +489,8 @@ export function AuditView({
         )}
       </div>
 
-      {!desktop && chips.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-2">
+      {(!hydrated || !desktop) && chips.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-2 lg:hidden noscript:hidden">
           {chips.map((c) => (
             <FilterChip
               key={c.name}
@@ -512,64 +537,86 @@ export function AuditView({
               Nothing has been recorded yet.
             </p>
           )
-        ) : wide ? (
-          <LogTable
-            label="Audit log"
-            columns={orderedColumns}
-            rows={rows}
-            rowKey={(r) => r.id}
-            sort={sort}
-            onSort={onSort}
-            rowHeight={view.rowHeight}
-            groups={view.group === "none" ? undefined : groups}
-            groupOf={(r) => r.group}
-            openKey={open}
-            onOpen={openRow}
-          />
         ) : (
-          <PhoneRows rows={phoneRows} onOpen={openRow} />
+          <ByWidth
+            desktop={wide}
+            at="md"
+            // Always: without scripts every screen then keeps the table, which
+            // has more of each entry than a phone's rows.
+            cut
+            // A phone's row is about 93px tall, more when its words wrap.
+            reserve={Math.max(0, phoneRows.length - FIRST_ROWS) * 115}
+          >
+            {(table, first) =>
+              table ? (
+                <>
+                  <LogTable
+                    label="Audit log"
+                    columns={orderedColumns}
+                    rows={rows}
+                    rowKey={(r) => r.id}
+                    sort={sort}
+                    onSort={onSort}
+                    rowHeight={view.rowHeight}
+                    groups={view.group === "none" ? undefined : groups}
+                    groupOf={(r) => r.group}
+                    openKey={open}
+                    onOpen={openRow}
+                  />
+                  {total > Number(LONG_PAGE_SIZES[0]) && (
+                    <Pagination
+                      sizes={LONG_PAGE_SIZES}
+                      size={size}
+                      onSize={(s) => {
+                        setSize(s);
+                        start(async () => {
+                          await saveAuditRows(Number(s));
+                          router.replace(address({ page: "" }), {
+                            scroll: false,
+                          });
+                          router.refresh();
+                        });
+                      }}
+                      from={offset + 1}
+                      to={offset + rows.length}
+                      total={total}
+                      onPrevious={
+                        page > 1
+                          ? () => go({ page: String(page - 1) })
+                          : undefined
+                      }
+                      onNext={
+                        offset + rows.length < total
+                          ? () => go({ page: String(page + 1) })
+                          : undefined
+                      }
+                    />
+                  )}
+                </>
+              ) : (
+                <>
+                  <PhoneRows
+                    rows={first ? phoneRows.slice(0, FIRST_ROWS) : phoneRows}
+                    onOpen={openRow}
+                  />
+                  {!first && (
+                    <ShowMore
+                      shown={phoneRows.length}
+                      total={total}
+                      onMore={() =>
+                        go({
+                          show: String(
+                            Math.min(phoneRows.length + STEP, MOST_ON_A_PHONE),
+                          ),
+                        })
+                      }
+                    />
+                  )}
+                </>
+              )
+            }
+          </ByWidth>
         )}
-
-        {!empty &&
-          (wide ? (
-            total > Number(LONG_PAGE_SIZES[0]) && (
-              <Pagination
-                sizes={LONG_PAGE_SIZES}
-                size={size}
-                onSize={(s) => {
-                  setSize(s);
-                  start(async () => {
-                    await saveAuditRows(Number(s));
-                    router.replace(address({ page: "" }), { scroll: false });
-                    router.refresh();
-                  });
-                }}
-                from={offset + 1}
-                to={offset + rows.length}
-                total={total}
-                onPrevious={
-                  page > 1 ? () => go({ page: String(page - 1) }) : undefined
-                }
-                onNext={
-                  offset + rows.length < total
-                    ? () => go({ page: String(page + 1) })
-                    : undefined
-                }
-              />
-            )
-          ) : (
-            <ShowMore
-              shown={phoneRows.length}
-              total={total}
-              onMore={() =>
-                go({
-                  show: String(
-                    Math.min(phoneRows.length + STEP, MOST_ON_A_PHONE),
-                  ),
-                })
-              }
-            />
-          ))}
       </div>
 
       {openEntry && (
@@ -949,7 +996,14 @@ function FilterControls({
       )}
       {select("dates", "Dates", null, DATE_CHOICES, "w-[160px]")}
       {(filters.dates === "custom" || !hydrated) && (
-        <div className="flex items-center gap-2">
+        <div
+          className={cn(
+            "items-center gap-2",
+            // Before the scripts run only a custom range has them; without
+            // scripts they're how a range is asked for.
+            filters.dates === "custom" ? "flex" : "hidden noscript:flex",
+          )}
+        >
           <label className={TYPE.small}>
             From
             <DateFilter
@@ -973,7 +1027,10 @@ function FilterControls({
         </div>
       )}
       {!hydrated && (
-        <button type="submit" className={buttonClass("default")}>
+        <button
+          type="submit"
+          className={cn(buttonClass("default"), "hidden noscript:inline-flex")}
+        >
           Apply
         </button>
       )}

@@ -150,7 +150,7 @@ test("Confirm an older entry that starts with A developer keeps its sentence as 
   await shot(page, testInfo, "audit-log-developer-old-entry");
 });
 
-test("Confirm the Person filter offers A developer beside System admin and HQ, and choosing it lists only developers' changes", async ({
+test("Confirm the Person filter offers A developer beside System admin and The app, and choosing it lists only developers' changes", async ({
   context,
   page,
 }, testInfo) => {
@@ -159,13 +159,16 @@ test("Confirm the Person filter offers A developer beside System admin and HQ, a
   await seed("system-admin", `Turned Admin ${t} off`, `Admin ${t}`);
   await signIn(context, SEEDED.admin);
   await page.goto("/admin/audit");
+  await expect(
+    page.getByText("Every change in the app. Pacific time.", { exact: true }),
+  ).toBeVisible();
 
   if (isPhone(page)) {
     await click(page.getByRole("button", { name: /^Filter/ }));
   }
   await click(page.getByRole("combobox", { name: "Person" }));
   const people = page.getByRole("listbox", { name: "People" });
-  for (const name of ["System admin", "HQ", "A developer"]) {
+  for (const name of ["System admin", "The app", "A developer"]) {
     await expect(
       people.getByRole("option", { name, exact: true }),
     ).toBeVisible();
