@@ -6,6 +6,7 @@ import { now, pinClock, unpinClock } from "@/server/clock.ts";
 import {
   announcements,
   auditLog,
+  blogPostVersions,
   blogPosts,
   chapterSettings,
   eventFiles,
@@ -382,4 +383,41 @@ it("never lets a member discard another member's upload", async () => {
     error: "not-found",
   });
   await w.kept(theirs);
+});
+
+it("keeps an image only an earlier saved version of a post holds, so restoring it brings it back", async () => {
+  const w = await world();
+  const author = await w.member();
+  const oldCover = await w.file("blog-image");
+  const newCover = await w.file("blog-image");
+  const unused = await w.file("blog-image");
+  const [post] = await w.db
+    .insert(blogPosts)
+    .values({
+      authorMemberId: author.memberId,
+      state: "draft",
+      coverFileId: newCover.id,
+    })
+    .returning();
+  await w.db.insert(blogPostVersions).values({
+    postId: post!.id,
+    savedByMemberId: author.memberId,
+    fields: {
+      title: "Earlier",
+      coverFileId: oldCover.id,
+      coverDescription: "",
+      categoryIds: [],
+      tags: [],
+      body: "",
+      excerpt: "",
+      readers: "members",
+      slug: null,
+      metaDescription: null,
+      sharingImageFileId: null,
+    },
+  });
+  expect(await sweepUnusedUploads(w.db)).toEqual({ deleted: 1 });
+  await w.kept(oldCover);
+  await w.kept(newCover);
+  await w.gone(unused);
 });

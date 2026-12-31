@@ -31,7 +31,7 @@ export const canBeUnused = (kind: string) => KINDS_THAT_CAN_BE_UNUSED.has(kind);
 export const TABLES_THAT_USE_FILES: Record<string, string[]> = {
   "description-image": ["events"],
   "event-file": ["event_files"],
-  "blog-image": ["blog_posts"],
+  "blog-image": ["blog_posts", "blog_post_versions"],
   "task-upload": ["task_submissions"],
 };
 
