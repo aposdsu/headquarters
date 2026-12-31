@@ -575,6 +575,12 @@ test("Confirm Grant a role lists up to six permissions, and over six the first f
     await expect(more).toBeVisible();
     await expect(more).toHaveAttribute("href", `/permissions/roles/${sevenId}`);
     await click(more);
+    const leaveDialog = page
+      .getByRole("dialog")
+      .or(page.getByRole("alertdialog"))
+      .filter({ hasText: "Leave without saving?" });
+    await expect(leaveDialog).toBeVisible();
+    await click(leaveDialog.getByRole("button", { name: "Leave" }));
     await expect(page).toHaveURL(new RegExp(`/permissions/roles/${sevenId}$`));
     await expect(
       page.getByRole("heading", { name: seven }).first(),
