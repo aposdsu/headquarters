@@ -24,6 +24,10 @@ import {
   updateEvent,
   volunteerToChair,
 } from "@/server/actions/events";
+import {
+  describeEventDraft,
+  discardEventDraft,
+} from "@/server/actions/event-drafts";
 import { confirmUpload, requestUpload } from "@/server/actions/files";
 import {
   addEventToGoogleCalendar,
@@ -251,4 +255,14 @@ export async function setColor(input: unknown) {
 /** Adds one event the member is signed up for to their Google Calendar. */
 export async function addToGoogleCalendar(input: unknown) {
   return addEventToGoogleCalendar(getDb(), await getRequestActor(), input);
+}
+
+/** How many pictures and files are on a draft, for the question about discarding it. */
+export async function describeDraft(input: unknown) {
+  return describeEventDraft(getDb(), await getRequestActor(), input);
+}
+
+/** Throws a draft away with its pictures and files. */
+export async function discardDraft(input: unknown) {
+  return discardEventDraft(getDb(), await getRequestActor(), input);
 }
