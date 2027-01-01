@@ -36,6 +36,7 @@ import {
 } from "./db/schema.ts";
 import { loadWhoOwes } from "./who-owes.ts";
 import { deletedAmong, loadMemberNames } from "./members/name.ts";
+import { loadPhotoUrls } from "./members/photos.ts";
 import { type Access, can } from "./permissions/check.ts";
 import {
   canSee,
@@ -135,8 +136,11 @@ export async function attendanceReport(
     if (d.decision === "excused") mark(d.memberId, d.eventId, "excused");
   }
 
-  const names = await loadMemberNames(db, [...marks.keys()]);
-  const deleted = await deletedAmong(db, [...marks.keys()]);
+  const [names, deleted, photos] = await allIn(db, [
+    async () => loadMemberNames(db, [...marks.keys()]),
+    async () => deletedAmong(db, [...marks.keys()]),
+    async () => loadPhotoUrls(db, [...marks.keys()], "small"),
+  ]);
   report.rows = [...marks]
     .flatMap(([memberId, own]): AttendanceRow[] => {
       const who = names.get(memberId);
@@ -148,6 +152,7 @@ export async function attendanceReport(
           memberId,
           name: who.name,
           initials: who.initials,
+          photoUrl: photos.get(memberId) ?? null,
           hasProfile: !deleted.has(memberId),
           marks: own,
           attended,

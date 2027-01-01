@@ -30,6 +30,7 @@ import {
   requirementTerms,
 } from "../db/schema.ts";
 import { loadMemberNames, memberName } from "../members/name.ts";
+import { loadPhotoUrls } from "../members/photos.ts";
 import {
   chapterTypes,
   currentTerm,
@@ -573,7 +574,12 @@ export const setRequirementTargets = defineAction({
   audit: audit("Changed required amounts"),
 });
 
-type Named = { id: string; name: string; initials: string };
+type Named = {
+  id: string;
+  name: string;
+  initials: string;
+  photoUrl: string | null;
+};
 
 export type TargetChange = {
   /** How many members would owe a different amount. */
@@ -731,9 +737,13 @@ export const describeTargetChange = defineRead({
           inChapter(db, memberAccountTypes.memberId),
         ),
       );
-    const names = await loadMemberNames(db, [
+    const listed = [
       ...held.map((h) => h.memberId),
       ...adjusted.map((a) => a.memberId),
+    ];
+    const [names, photos] = await allIn(db, [
+      async () => loadMemberNames(db, listed),
+      async () => loadPhotoUrls(db, listed, "small"),
     ]);
     const rows = new Map(
       changed.map((t) => {
@@ -768,7 +778,12 @@ export const describeTargetChange = defineRead({
       const row = rows.get(rowOf(h.accountTypeId) ?? "");
       const name = names.get(h.memberId);
       if (!row || !name) continue;
-      const m = { id: name.id, name: name.name, initials: name.initials };
+      const m = {
+        id: name.id,
+        name: name.name,
+        initials: name.initials,
+        photoUrl: photos.get(name.id) ?? null,
+      };
       if (row.accountTypeId === h.accountTypeId) row.members.push(m);
       else row.following.push(m);
     }
@@ -776,7 +791,16 @@ export const describeTargetChange = defineRead({
     const unadjusted = adjusted
       .flatMap((a) => {
         const m = names.get(a.memberId);
-        return m ? [{ id: m.id, name: m.name, initials: m.initials }] : [];
+        return m
+          ? [
+              {
+                id: m.id,
+                name: m.name,
+                initials: m.initials,
+                photoUrl: photos.get(m.id) ?? null,
+              },
+            ]
+          : [];
       })
       .sort(byName);
     const changes = [...rows.values()].map((r) => ({

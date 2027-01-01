@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { MemberAvatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { useShell } from "./nav";
 import { signOut } from "./sign-out";
@@ -18,19 +19,15 @@ export function useSignInPage() {
   return useShell().systemAdmin ? "/system/sign-in" : "/";
 }
 
-/** The member's initials on the avatar background, until members have photos. */
+/** The signed-in member's avatar. */
 export function Avatar({ size }: { size: 24 | 32 }) {
   const { member } = useShell();
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-full bg-avatar-bg font-semibold text-fg-muted shadow-[inset_0_0_0_1px_var(--logo-outline)]",
-        size === 24 ? "size-6 text-xs" : "size-8 text-[0.8125rem]",
-      )}
-    >
-      {member.initials}
-    </span>
+    <MemberAvatar
+      initials={member.initials}
+      photoUrl={member.photoUrl}
+      size={size}
+    />
   );
 }
 
