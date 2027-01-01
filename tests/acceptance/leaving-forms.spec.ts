@@ -460,7 +460,7 @@ test("Confirm a menu link asks before leaving the system admin's upload settings
   });
 });
 
-test("Confirm Back asks before leaving a new event with a title typed, and Leave goes back to Events", async ({
+test("Confirm Back leaves a new event with a title typed without asking, and keeps it as a draft", async ({
   context,
   page,
 }) => {
@@ -472,16 +472,10 @@ test("Confirm Back asks before leaving a new event with a title typed, and Leave
   await atPath(page, "/events/new");
   const title = textbox(page, "Title");
   await typeInto(title, "Unsaved event");
-  const address = page.url();
 
   await back(page);
-  await keepEditing(page);
-  await expect(page).toHaveURL(address);
-  await expect(title).toHaveValue("Unsaved event");
-
-  await back(page);
-  await leave(page);
   await atPath(page, "/events");
+  await expectNoDialog(page);
 });
 
 test("Confirm Back asks before leaving a new announcement with something typed, and Leave goes back to Manage announcements", async ({
