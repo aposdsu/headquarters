@@ -358,9 +358,8 @@ export function PeopleList({
   if (found.length === 0) {
     if (!search)
       return (
-        // Placeholder copy, for the designer.
-        <p role="status" className="py-6 text-center text-fg-muted">
-          No other members yet.
+        <p role="status" className="py-2 text-fg-muted">
+          No other members.
         </p>
       );
     return (
