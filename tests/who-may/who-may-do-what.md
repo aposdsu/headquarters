@@ -128,10 +128,10 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | account-types.editAccountType | Change chapter settings |
 | account-types.moveAccountType | Change chapter settings |
 | account-types.readBuildsOnChange | Change chapter settings |
-| admins.addAdmin | Assign roles |
+| admins.addAdmin | Change permissions |
 | admins.addAdminAsSystemAdmin | System admin |
 | admins.inviteAdminAsSystemAdmin | System admin |
-| admins.removeAdmin | Assign roles |
+| admins.removeAdmin | Change permissions |
 | admins.removeAdminAsSystemAdmin | System admin |
 | alert-settings.saveAdvisorEmail | System admin |
 | alert-settings.saveAlertSettings | System admin |
@@ -414,8 +414,8 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | requirements.updateRequirement | Set requirements |
 | roles.createRole | Change permissions |
 | roles.deleteRole | Change permissions |
-| roles.grantRole | Assign roles |
-| roles.removeGrant | Assign roles |
+| roles.grantRole | Change permissions |
+| roles.removeGrant | Change permissions |
 | roles.updateRole | Change permissions |
 | service-accounts.saveServiceAccount | System admin |
 | setup.addChairRoleAsSystemAdmin | System admin |
