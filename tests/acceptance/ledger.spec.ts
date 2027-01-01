@@ -10,7 +10,7 @@ import {
   roles,
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
-import { balanceLink } from "./balances-helpers";
+import { balanceRow } from "./balances-helpers";
 import { sidewaysScroll } from "./layout-helpers";
 import { test, expect } from "../support/test";
 import { arrangeBudget, makeBudgetGroup } from "./budgets-helpers";
@@ -1207,7 +1207,7 @@ test("Confirm a 320px phone shows every amount on a budget's Spending, the ledge
     await signIn(context, treasurer.email);
     await page.goto("/money");
     await page.getByRole("searchbox", { name: /Search members/ }).fill(t);
-    const owed = balanceLink(page, last);
+    const owed = balanceRow(page, last);
     await expect(owed.getByText("$2,500.00", { exact: true })).toBeVisible();
     await expect
       .poll(() => outsideBox(owed.getByText("$2,500.00", { exact: true })), {

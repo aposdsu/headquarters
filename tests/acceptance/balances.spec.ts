@@ -14,7 +14,12 @@ import { recordPayment } from "../../server/actions/dues.ts";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { balanceLink, balanceRow, balancesBox } from "./balances-helpers";
+import {
+  balanceLink,
+  balanceRow,
+  balanceRows,
+  balancesBox,
+} from "./balances-helpers";
 import {
   THIS_TERM,
   arrangeDues,
@@ -162,7 +167,8 @@ test("Confirm on a phone Balances is a list with the totals under it, each row t
   await expect(rows.nth(2)).toHaveAccessibleName(one.name);
 
   // Four things: the first two, oldest due first, then how many more.
-  const first = balanceLink(page, many.name);
+  const first = balanceRow(page, many.name);
+  const firstLink = balanceLink(page, many.name);
   const items = first.getByRole("listitem");
   await expect(items.nth(0)).toHaveText(`${DUES} · $85.00`);
   await expect(items.nth(1)).toHaveText(`${formal} · $15.00`);
@@ -171,11 +177,16 @@ test("Confirm on a phone Balances is a list with the totals under it, each row t
   await expect(first).not.toContainText("Store order");
   await expect(first).toContainText(`Due ${dayDate(DUES_DUE)}`);
   await expect(first).toContainText("$145.00");
-  await expect(first).toHaveAccessibleDescription(/\$145\.00/);
-  await expect(first).toHaveAccessibleDescription(new RegExp(escape(formal)));
+  await expect(firstLink).toHaveAccessibleDescription(/\$145\.00/);
+  await expect(firstLink).toHaveAccessibleDescription(
+    new RegExp(escape(formal)),
+  );
+  await expect(firstLink).toHaveAccessibleDescription(
+    new RegExp(escape(`Due ${dayDate(DUES_DUE)}`)),
+  );
 
   // Two things are both named, and something past due says so.
-  const second = balanceLink(page, two.name);
+  const second = balanceRow(page, two.name);
   await expect(second.getByRole("listitem")).toHaveText([
     `${retreat} · $12.00`,
     `${DUES} · $85.00`,
@@ -186,7 +197,7 @@ test("Confirm on a phone Balances is a list with the totals under it, each row t
   );
 
   // One thing is named alone: the amount beside it already says how much.
-  const third = balanceLink(page, one.name);
+  const third = balanceRow(page, one.name);
   await expect(third.getByRole("listitem")).toHaveText([shirt]);
   await expect(third).toContainText(new RegExp(`Due soon\\s*${dayDate(soon)}`));
 
@@ -227,7 +238,7 @@ test("Confirm on a phone tapping a row on Balances opens that member's account",
   await signIn(context, treasurer.email);
   await open(page, t);
   await expect(main(page).getByRole("table")).toHaveCount(0);
-  const row = balanceLink(page, owes.name);
+  const row = balanceRow(page, owes.name);
   await expect(row).toContainText("$85.00");
   // Away from the name: the whole row is the way in.
   await row.evaluate((el) => {
@@ -264,7 +275,7 @@ test("Confirm on a phone Balances cuts nothing off and never scrolls sideways at
     await expect(main(page).getByRole("table"), what).toHaveCount(0);
     expect.soft(await sidewaysScroll(page), what).toBeLessThanOrEqual(0);
     expect
-      .soft(await overflowOfBoxes(box.getByRole("link").first()), what)
+      .soft(await overflowOfBoxes(balanceRows(page).first()), what)
       .toBeLessThanOrEqual(0);
     expect.soft(await cutShort(box), `${what}: cut off`).toEqual([]);
     await shot(page, testInfo, `balances ${what}`);
