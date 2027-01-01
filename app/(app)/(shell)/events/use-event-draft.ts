@@ -40,6 +40,9 @@ export function useEventDraft(
     startSavedAt ? snapshot : null,
   );
   /** The session ended: the page's own signed-out handling keeps the form. */
+  const [online, setOnline] = useState(true);
+  /** What the server last confirmed, for the browser's own question. */
+  const confirmed = useRef<string | null>(startSavedAt ? snapshot : null);
   const [gone, setGone] = useState(false);
   /** Backed out of saving: the draft is made into an event or discarded. */
   const [halted, setHalted] = useState(false);
@@ -91,6 +94,7 @@ export function useEventDraft(
       if (answer.data.saved) {
         kept.current = fields;
         setSavedSnap(fields);
+        confirmed.current = fields;
         setState({ savedAt: answer.data.savedAt!, now: "idle" });
       } else {
         on.current = false;
@@ -123,6 +127,16 @@ export function useEventDraft(
   }, [now, saveNow]);
 
   useEffect(() => {
+    const change = () => setOnline(navigator.onLine);
+    window.addEventListener("online", change);
+    window.addEventListener("offline", change);
+    return () => {
+      window.removeEventListener("online", change);
+      window.removeEventListener("offline", change);
+    };
+  }, []);
+
+  useEffect(() => {
     // The page may be gone before an answer, so nothing waits for one.
     const leave = () => {
       const fields = latest.current;
@@ -130,10 +144,18 @@ export function useEventDraft(
       kept.current = fields;
       void send(fields, true);
     };
+    // Closing the tab asks while what's typed isn't confirmed saved yet, though
+    // the save it sends here usually gets there.
+    const ask = (e: BeforeUnloadEvent) => {
+      if (on.current && latest.current !== confirmed.current)
+        e.preventDefault();
+    };
     window.addEventListener("beforeunload", leave);
+    window.addEventListener("beforeunload", ask);
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("beforeunload", leave);
+      window.removeEventListener("beforeunload", ask);
       window.removeEventListener("pagehide", leave);
       leave();
     };
@@ -141,8 +163,18 @@ export function useEventDraft(
 
   return {
     state,
-    /** Whether what's typed hasn't been saved yet, so leaving could lose it. */
-    atRisk: !gone && !halted && enabled && snapshot !== savedSnap,
+    /**
+     * Whether what's typed hasn't reached the server and the page can't say
+     * when it will: leaving then loses it.
+     */
+    atRisk:
+      !gone &&
+      !halted &&
+      enabled &&
+      (now === "retrying" ||
+        now === "offline" ||
+        now === "refused" ||
+        (!online && snapshot !== savedSnap)),
     /** Nothing more is saved, and a save already sent is waited for. */
     stop: async () => {
       stopped.current = true;
