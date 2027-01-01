@@ -24,7 +24,7 @@ import {
   fitColumns,
   type ColumnsFit,
 } from "@/lib/events-columns";
-import { SUMMARY_COOKIE, setCookie } from "@/lib/events-cookies";
+import { FILTERS_COOKIE, SUMMARY_COOKIE, setCookie } from "@/lib/events-cookies";
 import { toast } from "sonner";
 import { saveSidebars } from "./sidebar-actions";
 import { cn, failedText } from "@/lib/utils";
@@ -119,6 +119,8 @@ export function SummaryProvider({
     if (side === "summary")
       setCookie(SUMMARY_COOKIE, hidden.summary ? "shown" : "hidden");
     else {
+      // A reload can cut the save short, so the cookie holds the choice for it.
+      setCookie(FILTERS_COOKIE, next.filters ? "hidden" : "shown", 60);
       // The hidden choice goes with any width still waiting to be saved.
       clearTimeout(saving.current);
       void saveChoices(saved(next.filters, widths));
@@ -237,18 +239,18 @@ const BIG_STEP = 48;
  * `grows` is the direction of the arrow key that makes the column wider.
  */
 export function ResizeEdge({ side, label }: { side: Side; label: string }) {
-  const { fit, widths, setWidth } = useColumns();
+  const { fit, setWidth } = useColumns();
   const width = side === "filters" ? fit.filters : fit.summary;
   const most = side === "filters" ? fit.filtersMax : fit.summaryMax;
   const drag = useRef<{ x: number; width: number; last: number } | null>(null);
   if (width === null) return null;
   // The filters' edge is on their right, so moving it right widens them.
   const sign = side === "filters" ? 1 : -1;
-  // What's kept is the width asked for, within the limits; a window too
-  // narrow only draws it narrower (fitColumns), never changes it.
-  const asked = widths[side];
+  // What's kept never passes what the window can draw, so each press and drag
+  // moves the column on screen.
+  const asked = width;
   const set = (next: number, save = true) => {
-    const clamped = Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, next));
+    const clamped = Math.min(most, Math.max(COLUMN_MIN, next));
     if (drag.current) drag.current.last = clamped;
     setWidth(side, clamped, save);
   };
