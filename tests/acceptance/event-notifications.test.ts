@@ -504,7 +504,9 @@ describe("Notifications about events", { timeout: 120_000 }, () => {
 
     for (const m of [a, quiet, noAddress]) {
       const n = await only(w, m);
-      expect(sentence(n)).toBe("Beach cleanup on Tue, Mar 2 is cancelled.");
+      expect(sentence(n)).toBe(
+        "Beach cleanup on Tue, Mar 2 is cancelled.\nReason: Rain.",
+      );
       expect(bold(n)).toEqual(["Beach cleanup"]);
       expect(n).toMatchObject({
         kind: "event-cancelled",

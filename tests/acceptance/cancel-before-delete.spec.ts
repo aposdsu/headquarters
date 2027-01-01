@@ -23,6 +23,8 @@ import {
   deleteEvent,
 } from "../../server/actions/events.ts";
 import { getEvent } from "../../server/events.ts";
+import { processOutbox } from "../../server/jobs/outbox.ts";
+import { handlers } from "../../server/jobs/handlers.ts";
 import { eventCancelledEmail } from "../../server/email/event-cancelled.ts";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 import { makeMember } from "./roster-helpers";
@@ -406,23 +408,17 @@ test.describe("Cancel before delete", () => {
     expect(email.html).toContain(reason);
     expect(sent(null).text).not.toContain("Reason:");
 
-    // The notification is made when the job runs; wait for it.
-    await expect
-      .poll(
-        async () => {
-          const told = await db()
-            .select()
-            .from(notifications)
-            .where(eq(notifications.memberId, ev.person.id));
-          return JSON.stringify(
-            told
-              .filter((n) => n.kind === "event-cancelled")
-              .map((n) => n.parts),
-          );
-        },
-        { timeout: 60_000 },
-      )
-      .toContain(`Reason: ${reason}`);
+    // The notification is made when the job runs; run the queued jobs here.
+    for (let i = 0; i < 3; i++) await processOutbox(db(), handlers);
+    const told = await db()
+      .select()
+      .from(notifications)
+      .where(eq(notifications.memberId, ev.person.id));
+    expect(
+      JSON.stringify(
+        told.filter((n) => n.kind === "event-cancelled").map((n) => n.parts),
+      ),
+    ).toContain(`Reason: ${reason}`);
   });
 
   // ---- deleting -----------------------------------------------------------
