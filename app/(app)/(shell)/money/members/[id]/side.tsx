@@ -4,6 +4,7 @@ import { Pencil, Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ActionBar, useInPanel } from "@/components/ui/details-panel";
 import { money } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { actionBar, actionBarButton, sideButton } from "../../../groups/parts";
@@ -11,7 +12,8 @@ import { ChangeDuesDialog, type ChangeableDues } from "../../change-dues";
 import { FeeDialog, PaymentDialog, type PayableMember } from "../../dialogs";
 
 // A member's account's right column: Record payment (in the sticky action
-// bar on phones and tablets), the facts, Add fee and View profile.
+// bar on phones and tablets), the facts, Add fee and View profile. In the
+// details panel beside Notifications, laid out as on phones.
 export function AccountSide({
   member,
   email,
@@ -40,10 +42,12 @@ export function AccountSide({
   const [changing, setChanging] = useState(false);
   // While only dues and fees are owed, this is To pay's own total.
   const duesApart = storeCents > 0 && member.owedCents > 0;
+  const inPanel = useInPanel();
+  const side = inPanel ? undefined : sideButton;
   return (
     <>
       {member.charges.length > 0 && (
-        <div data-bottom-bar className={actionBar}>
+        <ActionBar className={actionBar}>
           <Button
             variant="primary"
             className={actionBarButton}
@@ -51,7 +55,7 @@ export function AccountSide({
           >
             Record payment
           </Button>
-        </div>
+        </ActionBar>
       )}
       {(duesApart || status || email) && (
         <dl
@@ -84,15 +88,21 @@ export function AccountSide({
           )}
         </dl>
       )}
-      <div className="flex flex-wrap gap-2 md:flex-col md:gap-0">
+      <div
+        className={
+          inPanel
+            ? "flex flex-wrap gap-2"
+            : "flex flex-wrap gap-2 md:flex-col md:gap-0"
+        }
+      >
         {!deleted && (
-          <Button className={cn(sideButton)} onClick={() => setAdding(true)}>
+          <Button className={cn(side)} onClick={() => setAdding(true)}>
             <Plus aria-hidden />
             Add fee
           </Button>
         )}
         {changeable.length > 0 && (
-          <Button className={cn(sideButton)} onClick={() => setChanging(true)}>
+          <Button className={cn(side)} onClick={() => setChanging(true)}>
             <Pencil aria-hidden />
             Change dues…
           </Button>

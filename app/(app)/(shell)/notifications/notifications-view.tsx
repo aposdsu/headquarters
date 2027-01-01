@@ -11,9 +11,11 @@ import {
   useRef,
   useState,
   useTransition,
+  type ReactNode,
 } from "react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
+import { DetailsPanel } from "@/components/ui/details-panel";
 import { cn } from "@/lib/utils";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
@@ -33,6 +35,7 @@ import { Page } from "../../_shell/page-frame";
 import { pressRowButton, readNotifications } from "./actions";
 import { FilterPanel, type FilterCounts } from "./filter-panel";
 import { NotificationRow } from "./notification-row";
+import { openIn, panelTarget } from "./panel-target";
 
 // The notifications page: one endless list, newest first, that marks what it
 // shows read while the member is looking, loads older ones as they scroll, and
@@ -100,6 +103,14 @@ const GONE: Record<NotTickable, string> = {
   changed: "This task changed. Open it to see what's left to do.",
 };
 
+/** The notification open in the details panel, with its record's page. */
+export type OpenNotification = {
+  id: string;
+  title: string;
+  fullPage: string;
+  body: ReactNode;
+};
+
 export function NotificationsView({
   initial,
   initialCounts,
@@ -107,8 +118,11 @@ export function NotificationsView({
   timeZone,
   today,
   nowIso,
+  panel,
 }: {
   initial: { items: NotificationItem[]; hasMore: boolean };
+  /** Opened by the address on tablet and desktop. */
+  panel: OpenNotification | null;
   initialCounts: FilterCounts;
   categories: NotificationCategory[];
   timeZone: string;
@@ -528,6 +542,7 @@ export function NotificationsView({
                         now={now}
                         timeZone={timeZone}
                         primaryAction={item.id === firstAccept}
+                        open={item.id === panel?.id}
                         busy={busyId === item.id}
                         arrived={arrived.has(item.id)}
                         onAction={press}
@@ -561,6 +576,11 @@ export function NotificationsView({
         </section>
       )}
       <div ref={sentinel} aria-hidden className="h-px" />
+      {panel && (
+        <NotificationPanel panel={panel} items={items}>
+          {panel.body}
+        </NotificationPanel>
+      )}
     </Page>
   );
 }
@@ -568,6 +588,41 @@ export function NotificationsView({
 /** A day heading's words. */
 const HEADING =
   "text-[0.8125rem] leading-4.5 text-fg-muted md:text-sm md:leading-5 lg:text-xs lg:leading-4.5";
+
+/**
+ * The details panel. Up and Down, and the position, go through only the rows
+ * that open in it; the rest go to their pages or aren't links.
+ */
+function NotificationPanel({
+  panel,
+  items,
+  children,
+}: {
+  panel: OpenNotification;
+  items: NotificationItem[];
+  children: ReactNode;
+}) {
+  const rows = items.filter((i) => panelTarget(i.href));
+  const at = rows.findIndex((i) => i.id === panel.id);
+  const step = (i: number) => {
+    const row = at < 0 ? undefined : rows[i];
+    return row ? openIn(row.id) : null;
+  };
+  return (
+    <DetailsPanel
+      row={panel.id}
+      title={panel.title}
+      fullPage={panel.fullPage}
+      // One opened by a shared link from further down isn't in the list yet.
+      position={at < 0 ? "" : `${at + 1} of ${rows.length}`}
+      previous={step(at - 1)}
+      next={step(at + 1)}
+      close="/notifications"
+    >
+      {children}
+    </DetailsPanel>
+  );
+}
 
 function EmptyList({
   onClear,

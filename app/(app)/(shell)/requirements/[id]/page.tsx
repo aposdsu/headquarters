@@ -137,6 +137,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
       id: m.id,
       name: m.name,
       initials: m.initials,
+      photoUrl: m.photoUrl,
       detail: me
         ? "You can't add credit for yourself."
         : [m.pnmClass, m.status?.name].filter(Boolean).join(" · "),

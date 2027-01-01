@@ -132,6 +132,13 @@ export default {
         input,
       ),
   },
+  "files.discardUpload": {
+    who: "the member who uploaded it",
+    given: upload,
+    input: () => ({ fileId: id }),
+    allowed: ["plain"],
+    refused: ["other", "admin"],
+  },
   "files.confirmUpload": {
     who: "the member who uploaded it",
     given: upload,

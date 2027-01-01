@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { refusalOf } from "@/components/refusal";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button, wrapsLabel } from "@/components/ui/button";
+import { useInPanel } from "@/components/ui/details-panel";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -67,10 +68,24 @@ export function Report({ first }: { first: ShownReport }) {
       <Button disabled={busy}>Cancel</Button>
     </DialogClose>
   );
-  return (
-    <Page title={report.title} width="list">
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="flex flex-col gap-4 lg:order-last">
+  // Beside Notifications: the body alone, in one column as on phones.
+  const inPanel = useInPanel();
+  const content = (
+    <>
+      <div
+        className={
+          inPanel
+            ? "grid grid-cols-[minmax(0,1fr)] items-start gap-4"
+            : "grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]"
+        }
+      >
+        <div
+          className={
+            inPanel
+              ? "flex flex-col gap-4"
+              : "flex flex-col gap-4 lg:order-last"
+          }
+        >
           <Box title="About this report">
             <About report={report} />
           </Box>
@@ -325,6 +340,13 @@ export function Report({ first }: { first: ShownReport }) {
           />
         )}
       </Dialog>
+    </>
+  );
+  return inPanel ? (
+    content
+  ) : (
+    <Page title={report.title} width="list">
+      {content}
     </Page>
   );
 }

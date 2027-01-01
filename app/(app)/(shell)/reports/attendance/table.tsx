@@ -190,7 +190,11 @@ export function AttendanceTable({
                 <th scope="row" className={cn(STICKY, "bg-canvas py-2")}>
                   <span className="flex items-center gap-2 max-md:w-32">
                     <span aria-hidden>
-                      <MemberAvatar initials={row.initials} size={24} />
+                      <MemberAvatar
+                        initials={row.initials}
+                        photoUrl={row.photoUrl}
+                        size={24}
+                      />
                     </span>
                     {row.hasProfile ? (
                       <Link

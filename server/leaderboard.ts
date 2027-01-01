@@ -16,6 +16,7 @@ import {
   terms,
 } from "./db/schema.ts";
 import { loadMemberNames } from "./members/name.ts";
+import { loadPhotoUrls } from "./members/photos.ts";
 import { classStart } from "./members/pnm-class.ts";
 import { loadDetails } from "./members/roster.ts";
 import { listRequirements, type Requirement } from "./requirements.ts";
@@ -119,8 +120,9 @@ async function loadPeople(
   db: Database,
   ids: string[],
 ): Promise<Omit<BoardMember, "credit">[]> {
-  const [names, details, allTerms] = await allIn(db, [
+  const [names, photos, details, allTerms] = await allIn(db, [
     async () => loadMemberNames(db, ids),
+    async () => loadPhotoUrls(db, ids, "small"),
     async () => loadDetails(db, null, ids),
     async () =>
       db.select({ name: terms.name, startsOn: terms.startsOn }).from(terms),
@@ -132,6 +134,7 @@ async function loadPeople(
       memberId: id,
       name: names.get(id)?.name ?? "",
       initials: names.get(id)?.initials ?? "",
+      photoUrl: photos.get(id) ?? null,
       pnmClass,
       classStart: (pnmClass && classStart(pnmClass, starts)) || "",
     };
