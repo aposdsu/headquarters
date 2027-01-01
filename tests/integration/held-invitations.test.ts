@@ -10,6 +10,7 @@ import { updateMembers } from "@/server/actions/member-update.ts";
 import { changeMemberEmail, restoreMember } from "@/server/actions/members.ts";
 import { saveMemberRows } from "@/server/actions/officer-table.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
+import { countResend } from "@/server/officer-limits.ts";
 import {
   admins,
   emailSends,
@@ -274,6 +275,18 @@ it("leaves held the ones that can't be sent to, and sends them once they can", a
     "bouncing@example.test",
     "removed@example.test",
   ]);
+});
+
+it("sends a held invitation even when the day's resends are used up, since it is a first send", async () => {
+  const pat = await held();
+  for (let i = 0; i < 5; i++) await countResend(t.db, pat.invitationId);
+  await expect(countResend(t.db, pat.invitationId)).rejects.toThrow();
+
+  const result = await resendInvitation(t.db, inviter, {
+    invitationId: pat.invitationId,
+  });
+  expect(result).toMatchObject({ ok: true, data: { goingOut: false } });
+  expect(await stateOf(pat.invitationId)).not.toBe("held");
 });
 
 it("tells an old address nothing when it's put back before it is sent", async () => {

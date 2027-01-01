@@ -164,6 +164,7 @@ export const resendInvitation = defineAction({
         email: members.email,
         bouncedAt: members.emailBouncedAt,
         acceptedAt: invitations.acceptedAt,
+        notSentReason: invitations.notSentReason,
         invitation: {
           id: invitations.id,
           tokenHash: invitations.tokenHash,
@@ -192,7 +193,8 @@ export const resendInvitation = defineAction({
     if (await isGoingOut(tx, row.invitation)) {
       return { ...person, goingOut: true };
     }
-    await countResend(tx, input.invitationId);
+    // Sending a held invitation is its first send, not a repeat.
+    if (row.notSentReason !== "held") await countResend(tx, input.invitationId);
     await sendAgain(tx, input.invitationId, actor.memberId);
     return { ...person, goingOut: false };
   },
