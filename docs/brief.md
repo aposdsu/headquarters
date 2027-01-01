@@ -456,7 +456,7 @@ Everything below is in the Launch release unless it's marked otherwise.
   - Who can share calendars is a permission, given to admins by default. Whoever can edit an event's calendar can share that event.
 - Whether HQ's calendar account works, and any changes Google hasn't received yet, show on the System page (section 1).
 - Members can connect their personal Google Calendar. HQ reads it, and adds the events a member signs up for to the calendar they chose, only while that setting is on. It never changes anything else in it (client decision, 2026-12-04). The aim is to have it on at launch, January 1. It's built behind a feature switch and turned on as soon as Google approves the app.
-  - Their own calendar shows in HQ next to chapter events, and they choose which of their Google calendars to show or hide.
+  - Their own calendar shows in HQ next to chapter events. They show or hide each of their Google calendars in the Events filter, and choose in Google Calendar settings which ones count as busy (a calendar that doesn't count still shows).
   - Chapter events that clash with their own plans are marked.
   - Suggestions: chapter events that fit their free time, ranked toward the requirements they're behind on.
   - Disconnecting removes everything HQ read from their calendar.

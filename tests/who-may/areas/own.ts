@@ -147,6 +147,7 @@ export default {
     refused: ["other", "admin"],
   },
   "google-calendar.setGoogleCalendarShown": { who: "everyone" },
+  "google-calendar.setGoogleCalendarBusy": { who: "everyone" },
   "google-calendar.disconnectGoogleCalendar": { who: "everyone" },
   "google-calendar.setAddSignedUpEvents": { who: "everyone" },
   "google-calendar.addSignedUpEvents": { who: "everyone" },
