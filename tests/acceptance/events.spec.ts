@@ -2663,7 +2663,7 @@ test.describe("Cancelling and deleting an event", () => {
       ),
     ).toBeVisible();
     await expect(dialog.getByLabel("Reason")).toBeVisible();
-    await expect(dialog.getByLabel("Reason")).toHaveCount(0);
+    await expect(dialog.getByLabel("Message")).toHaveCount(0);
     await expect(
       dialog.getByText(
         "Everyone signed up reads this in the email, and it's shown on the event page.",
