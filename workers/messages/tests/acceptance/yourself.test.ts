@@ -100,7 +100,8 @@ describe("A chat with yourself", () => {
 
   it("Confirm no push is sent for what you write there", async () => {
     const chatId = await alone();
-    const tab = await watching();
+    // A tab that isn't on screen: one that is would hold every push back anyway.
+    const tab = await connectWith(me, await tokenFor(me));
     const sent = await say(tab, chatId, "Call the bank");
     vi.setSystemTime(sent.at + 60 * SECOND);
     for (let i = 0; i < 5; i += 1) {
