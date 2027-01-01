@@ -56,7 +56,7 @@ Delete: hard, by the daily check: 12 months after `emptied_at`, or once `read_on
 - **Preference** `messages` (`member_preferences`): `{ showSeen, showOnline, showBar, joinEventChats }`, all on to start except `joinEventChats`.
 - **Preference** `messages-push-asked` (true or false): they sent their first message and were asked whether to turn push on.
 - **Notification choices:** kinds `message` (push on, email off) and `message-reported`.
-- **Chapter settings:** `alert:messages` (the usage alert; no row means on, at 60% and 80%, to the system admin and the advisor), `usage:messages` (JSON: the UTC `day` counted and what was `used` of each limit, null for one that couldn't be read; only the last day is kept), `messages:group-limit` (the most people in a group; no row means everyone in the chapter), and `messages:space` (gigabytes for photos and files; no row means 5).
+- **Chapter settings:** `alertRecipients` (who besides the system admins and the advisor gets every usage alert; alerts are always on, Messages at 60% and 80%), `usage:messages` (JSON: the UTC `day` counted and what was `used` of each limit, null for one that couldn't be read; only the last day is kept), `messages:group-limit` (the most people in a group; no row means everyone in the chapter), and `messages:space` (gigabytes for photos and files; no row means 5).
 
 ### Actions
 
