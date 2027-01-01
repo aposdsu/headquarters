@@ -11,6 +11,7 @@ import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
 import { makeMember } from "./google-sign-in-helpers";
+import { uploadsSection } from "./shared-files-upload-helpers";
 import { click, isPhone, needsDatabase, SEEDED } from "./shell-helpers";
 import { asSystemAdmin, atPhoneWidth } from "./system-page-helpers";
 import { holdUploadSettings } from "./upload-settings-helpers";
@@ -448,7 +449,7 @@ test("Confirm Uploads has only Documents Maximum size (10 MB to start) and the S
         await expect(main).toContainText(
           "For PDFs and other files that aren't images. Anything bigger is refused, and the member is told why. Default: 10 MB, at most 100.",
         );
-        await expect(main).toContainText("Shared files folder");
+        await expect(uploadsSection(page)).toBeVisible();
         await expect(
           main.getByRole("button", { name: "Choose folder…" }),
         ).toBeVisible();
