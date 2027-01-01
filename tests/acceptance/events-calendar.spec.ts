@@ -5619,7 +5619,7 @@ test("Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-
   }
 });
 
-test("Confirm in a window too narrow for both columns at their asked widths, the arrow keys move from the asked width, not the drawn one, and that is what is saved", async ({
+test("Confirm in a window too narrow for both columns at their asked widths, the arrow keys move from the width drawn, and that is what is saved", async ({
   browser,
 }) => {
   test.skip(onPhone(), "Computers only");
@@ -5639,10 +5639,22 @@ test("Confirm in a window too narrow for both columns at their asked widths, the
       })
       .toBeLessThan(296);
 
-    await filtersEdge(page).focus();
-    await page.keyboard.press("ArrowRight");
+    const edge = filtersEdge(page);
+    const drawn = await widthOf(edge);
+    expect(
+      Number(await edge.getAttribute("aria-valuemax")),
+      "the window can draw two arrow presses wider than it does now",
+    ).toBeGreaterThanOrEqual(drawn + 32);
 
-    const seenWide = async (asked: number) => {
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "one arrow widens it by 16px from the width drawn",
+      })
+      .toBe(drawn + 16);
+
+    const seenWide = async (saved: number) => {
       const other = await signedInPage(browser, member.email);
       try {
         await wide(other.page);
@@ -5653,18 +5665,19 @@ test("Confirm in a window too narrow for both columns at their asked widths, the
               await other.page.reload();
               return widthOf(filtersEdge(other.page));
             },
-            { message: `the saved width is ${asked}` },
+            { message: `the saved width is ${saved}` },
           )
-          .toBe(asked);
+          .toBe(saved);
       } finally {
         await closeContext(other.context);
       }
     };
-    await seenWide(312);
+    await seenWide(drawn + 16);
 
-    await filtersEdge(page).focus();
+    await edge.focus();
     await page.keyboard.press("ArrowRight");
-    await seenWide(328);
+    await expect.poll(() => widthOf(edge)).toBe(drawn + 32);
+    await seenWide(drawn + 32);
   } finally {
     await closeContext(context);
   }
