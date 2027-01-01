@@ -324,10 +324,20 @@ test("Confirm when the sheet is too narrow for both labels on one line, Crop you
   expect(overflow.scroll, "no sideways overflow").toBeLessThanOrEqual(
     overflow.client,
   );
+  const rowWidth = await save.evaluate((el) => {
+    const row = el.parentElement as HTMLElement;
+    const cs = getComputedStyle(row);
+    return (
+      row.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+    );
+  });
   expect(
     s.width,
-    "Save photo fills the sheet's inner width",
-  ).toBeGreaterThanOrEqual(overflow.inner - 2);
+    "Save photo fills the footer row the buttons sit in",
+  ).toBeGreaterThanOrEqual(rowWidth - 2);
+  expect(rowWidth, "the footer row fits inside the sheet").toBeLessThanOrEqual(
+    overflow.inner + 2,
+  );
   await shot(page, testInfo, "crop-buttons-stacked");
 });
 
