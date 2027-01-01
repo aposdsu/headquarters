@@ -899,7 +899,7 @@ test(
   { tag: "@both" },
   async ({ context, page, browser }, testInfo) => {
     const me = await maker();
-    const title = `Titled ${tag()}`;
+    const title = `Continued ${tag()}`;
     const id = await seedDraft(browser, me.email, title);
     await signIn(context, me.email);
 
