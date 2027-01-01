@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
@@ -45,6 +46,24 @@ export function GiveRoleButton({
         <Button variant={variant} onClick={open} className={className}>
           Assign a role
         </Button>
+      )}
+    </GiveRole>
+  );
+}
+
+/** The row on a role's page that assigns that role. */
+export function AssignThisRole({ roleId }: { roleId: string }) {
+  return (
+    <GiveRole roleId={roleId}>
+      {(open) => (
+        <button
+          type="button"
+          onClick={open}
+          className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-link focus-inside hover:bg-control-hover"
+        >
+          <span className="flex-1">Assign this role</span>
+          <ChevronRight aria-hidden className="size-4" />
+        </button>
       )}
     </GiveRole>
   );

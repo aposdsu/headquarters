@@ -1,4 +1,3 @@
-import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -13,7 +12,7 @@ import { getRequestAccess } from "@/server/request";
 import { coveredCount, getRole, roleGrants } from "@/server/roles";
 import { Page } from "../../../../_shell/page-frame";
 import { Box } from "../../../groups/parts";
-import { GiveRole } from "../../../roles/give-role";
+import { AssignThisRole } from "../../../roles/tabs";
 import { NoPermission } from "../../../settings/frame";
 import { grantLine, HolderAvatar } from "../../parts";
 import { DeleteRole, RoleForm } from "../../role-form";
@@ -40,8 +39,8 @@ export default async function RolePage({
         <div className="flex flex-col items-start gap-3">
           <StatusLabel>Built in</StatusLabel>
           <p>
-            Admins have every permission. The role is assigned from a member&apos;s
-            page or Role assignments, and has no term.
+            Admins have every permission. The role is assigned from a
+            member&apos;s page or Role assignments, and has no term.
           </p>
           {can(access, "assign-roles") && (
             <Link
@@ -88,18 +87,7 @@ export default async function RolePage({
           ))}
           {can(access, "assign-roles") && (
             <li className="border-t border-border-muted first:border-0">
-              <GiveRole roleId={role.id}>
-                {(open) => (
-                  <button
-                    type="button"
-                    onClick={open}
-                    className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-link focus-inside hover:bg-control-hover"
-                  >
-                    <span className="flex-1">Assign this role</span>
-                    <ChevronRight aria-hidden className="size-4" />
-                  </button>
-                )}
-              </GiveRole>
+              <AssignThisRole roleId={role.id} />
             </li>
           )}
         </Box>
