@@ -60,7 +60,9 @@ import {
   closeContext,
   closeFilter,
   currentView,
+  expectFilterCount,
   filterButton,
+  filterEntry,
   main,
   makeCalendar,
   makeCalendarEvent,
@@ -364,10 +366,8 @@ test("Confirm the Filter panel holds Show with counters, then Calendars in the a
       again.getByRole("menuitemradio", { name: /^Your sign-ups/ }),
     );
     await closeFilter(page);
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-      { timeout: 30_000 },
-    );
+    await expectFilterCount(page, 2, { timeout: 30_000 });
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
   } finally {
     await closeContext(context);
   }
@@ -381,7 +381,7 @@ test("Confirm a second filter change made while the first is still saving shows 
   const { context, page } = await asNewMember(browser, "Quick");
   try {
     await open(page, "list");
-    await expect(filterButton(page)).toBeVisible();
+    await expect(filterEntry(page)).toBeVisible();
     // Hold every save on its way to the server, so the first change is still
     // saving when the second is made.
     await page.route("**/*", async (route) => {
@@ -402,22 +402,14 @@ test("Confirm a second filter change made while the first is still saving shows 
     await closeFilter(page);
     // Well under the hold: the choice shows without waiting for the saves.
     const shortly = { timeout: 3_000 };
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-      shortly,
-    );
+    await expectFilterCount(page, 2, shortly);
     await expect(showChip(page, "Your sign-ups")).toBeVisible(shortly);
     // After the saves finish, and after a reload, both are still on.
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-      { timeout: 30_000 },
-    );
+    await expectFilterCount(page, 2, { timeout: 30_000 });
     await expect(page).toHaveURL(/show=signed-up/, { timeout: 30_000 });
     await page.unroute("**/*");
     await page.reload();
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-    );
+    await expectFilterCount(page, 2);
     await expect(showChip(page, "Your sign-ups")).toBeVisible();
   } finally {
     await closeContext(context);
@@ -2640,7 +2632,7 @@ async function ready(page: Page) {
   await expect
     .poll(
       () =>
-        filterButton(page).evaluate((el) =>
+        main(page).evaluate((el) =>
           Object.keys(el).some((key) => key.startsWith("__reactProps$")),
         ),
       { message: "the page has hydrated" },
@@ -2757,7 +2749,7 @@ test("Confirm Month's weeks can be reached with Tab and scrolled with the arrow 
     await open(page, "month");
     await ready(page);
     expect((await weeksBox(page)).more).toBeGreaterThan(0);
-    await filterButton(page).focus();
+    await main(page).getByRole("button", { name: "Today" }).focus();
     for (let i = 0; i < 6 && !(await focused(page)).inGrid; i++) {
       await page.keyboard.press("Tab");
     }
@@ -2774,7 +2766,7 @@ test("Confirm Month's weeks can be reached with Tab and scrolled with the arrow 
     await open(page, "month");
     await ready(page);
     await expect.poll(async () => (await weeksBox(page)).more).toBe(0);
-    await filterButton(page).focus();
+    await main(page).getByRole("button", { name: "Today" }).focus();
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press("Tab");
       expect(
@@ -3111,7 +3103,7 @@ test("Confirm a requirement the member doesn't owe, or an unknown one, shows pla
       await expect(
         page.getByRole("heading", { name: "Events", level: 1 }),
       ).toBeVisible();
-      await expect(filterButton(page)).toBeVisible();
+      await expect(filterEntry(page)).toBeVisible();
       // Not one requirement's list, which offers the way back to all events.
       await expect(
         main(page).getByRole("button", { name: "Show all events" }),
@@ -5206,9 +5198,11 @@ const rightColumn = (page: Page) =>
   });
 
 const filtersEdge = (page: Page) =>
-  page.getByRole("separator", { name: "Resize filters" });
+  page.getByRole("separator", { name: "Resize filters sidebar" });
 const rightEdge = (page: Page) =>
-  page.getByRole("separator", { name: "Resize sign-ups and free time" });
+  page.getByRole("separator", {
+    name: "Resize sign-ups and free time sidebar",
+  });
 
 const widthOf = async (edge: Locator) =>
   Number(await edge.getAttribute("aria-valuenow"));
@@ -5309,7 +5303,7 @@ test("Confirm Hide filters gives the calendar the column's space, Show filters b
   test.skip(onPhone(), "Computers only");
   test.skip(!reading(), NO_READING);
   const calendar = await makeCalendar();
-  const { context, page } = await bothColumns(browser, "Hides");
+  const { context, page, member } = await bothColumns(browser, "Hides");
   try {
     const aside = filtersColumn(page);
     const before = (await main(page).boundingBox())!.width;
@@ -5333,6 +5327,19 @@ test("Confirm Hide filters gives the calendar the column's space, Show filters b
     ).toBeVisible();
     await expect(aside).toHaveCount(0);
     await expect(rightColumn(page)).toBeVisible();
+    // The filters' hidden state is saved to the member's account, so a second
+    // browser signed in as the same member (no shared cookies) finds it hidden.
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect(
+        other.page.getByRole("button", { name: "Show filters" }),
+      ).toBeVisible();
+      await expect(filtersColumn(other.page)).toHaveCount(0);
+    } finally {
+      await closeContext(other.context);
+    }
     await clickUntil(page.getByRole("button", { name: "Show filters" }), () =>
       expect(aside).toBeVisible(),
     );
@@ -5422,7 +5429,7 @@ test("Confirm dragging a column's edge changes its width on screen, and each col
 }, testInfo) => {
   test.skip(onPhone(), "Computers only");
   test.skip(!reading(), NO_READING);
-  const { context, page } = await bothColumns(browser, "Drags");
+  const { context, page, member } = await bothColumns(browser, "Drags");
   try {
     const drag = async (edge: Locator, by: number) => {
       const at = (await edge.boundingBox())!;
@@ -5455,6 +5462,22 @@ test("Confirm dragging a column's edge changes its width on screen, and each col
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => widthOf(filtersEdge(page))).toBe(256);
 
+    // Both widths are saved to the member's account: a second browser signed
+    // in as the same member gets them too.
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect
+        .poll(() => widthOf(filtersEdge(other.page)), {
+          message: "the filters' width follows the member to another browser",
+        })
+        .toBe(256);
+      await other.page.reload();
+      expect(await widthOf(rightEdge(other.page))).toBe(320);
+    } finally {
+      await closeContext(other.context);
+    }
     await page.reload();
     await expect(filtersColumn(page)).toBeVisible();
     expect(
@@ -5564,7 +5587,7 @@ test("Confirm a tablet and a phone keep the Filter button and its panel, with no
       page.getByRole("button", { name: /^(Hide|Show) filters/ }),
     ).toHaveCount(0);
     await expect(
-      page.getByRole("separator", { name: "Resize filters" }),
+      page.getByRole("separator", { name: "Resize filters sidebar" }),
     ).toHaveCount(0);
     const panel = await openFilter(page);
     await expect(

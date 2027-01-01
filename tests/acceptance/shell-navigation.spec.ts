@@ -40,7 +40,7 @@ import {
 } from "./notifications-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import {
-  filterButton as eventsFilter,
+  filterEntry as eventsFilter,
   openFilter as openEventsFilter,
 } from "./events-calendar-helpers";
 import { sidewaysScroll } from "./layout-helpers";

@@ -21,6 +21,7 @@ import {
   main,
   makeCalendarEvent,
   open,
+  openFilter,
 } from "./events-calendar-helpers";
 
 // Connecting Google Calendar and seeing your own events, the screens. The
@@ -52,14 +53,6 @@ async function click(target: Locator) {
 const eventRow = (page: Page, title: string) =>
   page.getByRole("listitem").filter({ hasText: title });
 
-/** The Filter panel: "Filter" on tablets and desktops, "View and filter" on phones. */
-async function openFilter(page: Page) {
-  await click(page.getByRole("button", { name: /^(View and filter|Filter)/ }));
-  // Scoped to the panel: desktop's column also offers Connect Google Calendar.
-  const panel = page.getByRole("dialog", { name: /^(View and filter|Filter)/ });
-  await expect(panel).toBeVisible();
-  return panel;
-}
 const calendarBox = (scope: Page | Locator, name: string) =>
   scope
     .getByRole("checkbox", { name })
