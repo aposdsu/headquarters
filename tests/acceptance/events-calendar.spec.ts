@@ -5613,6 +5613,57 @@ test("Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-
   }
 });
 
+test("Confirm in a window too narrow for both columns at their asked widths, the arrow keys move from the asked width, not the drawn one, and that is what is saved", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page, member } = await bothColumns(browser, "Asked");
+  try {
+    // What the app's sidebar and padding take from the window: at 1700 both
+    // columns are drawn at 296, so the rest of the row is the calendar.
+    const calendarAt1700 = (await main(page).boundingBox())!.width;
+    const taken = 1700 - (2 * (296 + 24) + calendarAt1700);
+    await wide(page, 1150 + Math.round(taken));
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect(rightColumn(page)).toBeVisible();
+    await expect
+      .poll(() => widthOf(filtersEdge(page)), {
+        message: "both columns are drawn narrower than the 296px asked",
+      })
+      .toBeLessThan(296);
+
+    await filtersEdge(page).focus();
+    await page.keyboard.press("ArrowRight");
+
+    const seenWide = async (asked: number) => {
+      const other = await signedInPage(browser, member.email);
+      try {
+        await wide(other.page);
+        await open(other.page, "month");
+        await expect
+          .poll(
+            async () => {
+              await other.page.reload();
+              return widthOf(filtersEdge(other.page));
+            },
+            { message: `the saved width is ${asked}` },
+          )
+          .toBe(asked);
+      } finally {
+        await closeContext(other.context);
+      }
+    };
+    await seenWide(312);
+
+    await filtersEdge(page).focus();
+    await page.keyboard.press("ArrowRight");
+    await seenWide(328);
+  } finally {
+    await closeContext(context);
+  }
+});
+
 test("Confirm with both columns at their widest the calendar keeps 560px and the columns cut nothing off, and at the narrowest the column's contents still fit", async ({
   browser,
 }, testInfo) => {
