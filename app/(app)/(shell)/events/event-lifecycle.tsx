@@ -277,7 +277,9 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
                 busy={working}
                 onClick={confirmCancel}
                 aria-disabled={reasonMissing || undefined}
-                aria-describedby={reasonMissing ? "cancel-reason-needed" : undefined}
+                aria-describedby={
+                  reasonMissing ? "cancel-reason-needed" : undefined
+                }
                 className={cn(
                   reasonMissing &&
                     "cursor-not-allowed opacity-50 hover:bg-button-danger",
@@ -319,8 +321,9 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
                 placeholder="For example, the venue is closed."
                 onChange={(e) => {
                   setMessage(e.target.value);
-                  if (e.target.value.trim() !== "") return;
-                  setReasonTried(message.trim() !== "");
+                  if (e.target.value.trim() === "") {
+                    setReasonTried((tried) => tried || message.trim() !== "");
+                  }
                 }}
                 className={cn(
                   fieldClass(),
