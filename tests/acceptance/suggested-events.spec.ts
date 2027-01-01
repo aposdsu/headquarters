@@ -1,5 +1,5 @@
 // Suggested events, screens: suggesting from the event form, approving from the
-// Closing queue and declining with a reason. What a suggestion is hidden from,
+// Approvals page and declining with a reason. What a suggestion is hidden from,
 // and who may do what, is in suggested-events.test.ts.
 //
 // Every test makes its own members, requirement and event, tagged, so parallel
@@ -217,7 +217,7 @@ test("Confirm the suggester's event list marks it Waiting for approval and says 
   );
 });
 
-test("Confirm an officer approves a suggestion from the Closing queue's Waiting for approval box", async ({
+test("Confirm an officer approves a suggestion from the Approvals page", async ({
   browser,
 }, testInfo) => {
   const t = tag();
@@ -230,21 +230,18 @@ test("Confirm an officer approves a suggestion from the Closing queue's Waiting 
   await passed(gone);
   const page = await as(browser, editor.email);
 
-  await page.goto("/closing-queue");
-  await expect(
-    page.getByRole("heading", { name: "Waiting for approval" }),
-  ).toBeVisible();
+  await page.goto("/approvals");
   const row = main(page).getByRole("link", { name: new RegExp(title) });
   await expect(row).toContainText(`Suggested by Pat Suggest${t}`);
   await expect(main(page).getByText(goneTitle)).toHaveCount(0);
   await shot(page, testInfo, "waiting-box");
   await click(row);
   // Phones open the event page; tablet and desktop open it in a panel beside
-  // the queue, with Approve and Decline… in its footer.
+  // the list, with Approve and Decline… in its footer.
   await expect(page).toHaveURL(
     isPhone(page)
       ? new RegExp(`/events/${id}$`)
-      : new RegExp(`/closing-queue\\?(.*&)?event=${id}`),
+      : new RegExp(`/approvals\\?(.*&)?open=suggested-events(:|%3A)${id}`),
   );
   await expect(visible(page, "suggested this event on")).toBeVisible();
   await expect(visible(page, "until you approve it.")).toBeVisible();
@@ -346,7 +343,7 @@ test("Confirm an officer declines a suggestion with a reason, and the suggester 
     .update(events)
     .set({ suggestedByMemberId: null })
     .where(eq(events.id, orphan));
-  await page.goto("/closing-queue");
+  await page.goto("/approvals");
   const row = main(page).getByRole("link", { name: new RegExp(orphanTitle) });
   await expect(row).toContainText("Suggested by A former member");
   await click(row);
