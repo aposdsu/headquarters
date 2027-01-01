@@ -1803,7 +1803,7 @@ function FormBody({
         id="event-form"
         onSubmit={save}
         noValidate
-        className="pb-17.25 lg:pb-0"
+        className="pb-21 lg:pb-0"
       >
         {draft && (
           <Flash variant="info" icon={FilePen} className="mb-4">
