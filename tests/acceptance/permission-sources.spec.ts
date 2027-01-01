@@ -213,7 +213,7 @@ test("Confirm an admin sees each of a member's permissions with where it comes f
       line(
         page,
         "Email a group",
-        `${byName.name} · Given to ${full(person)} · ${TERM}`,
+        `${byName.name} · Assigned to ${full(person)} · ${TERM}`,
       ),
     ).toBeVisible();
     await expect(
@@ -281,7 +281,7 @@ test("Confirm a permission from two sources shows both", async ({
       line(
         page,
         "Edit all calendars",
-        `${byName.name} · Given to ${full(person)} · ${TERM}`,
+        `${byName.name} · Assigned to ${full(person)} · ${TERM}`,
       ),
     ).toBeVisible();
     await shot(page, testInfo, "permission-two-sources");
@@ -413,7 +413,7 @@ test("Confirm a member with no officer permissions opens Your permissions from t
       line(
         page,
         "Edit all calendars",
-        `${helper.name} · Given to ${full(person)} · ${TERM}`,
+        `${helper.name} · Assigned to ${full(person)} · ${TERM}`,
       ),
     ).toBeVisible();
     await shot(page, testInfo, "your-permissions");

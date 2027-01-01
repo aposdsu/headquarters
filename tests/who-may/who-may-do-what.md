@@ -16,6 +16,8 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /events/actions.linkPreview | Everyone signed in |
 | /events/file-actions.checkEventLink | Everyone signed in |
 | /group-email/actions.cover | Email a group |
+| /roles/actions.readGiveRoleOptions | Assign roles |
+| /roles/actions.readGrantCover | Assign roles |
 | /settings/account/actions.connectGoogleSignIn | The member themself, while they have a password |
 | /settings/account/password/actions.setFirstPassword | The member themself, while they have none |
 | /settings/google-calendar/actions.connectGoogleCalendar | Everyone signed in |

@@ -468,7 +468,7 @@ test("Confirm Permissions is in the Admin group of the menu and Role assignments
   const menu = await openMenu(page);
   await expectMenuOrder(page, menu, [heading("Admin"), link("Permissions")]);
   await expect(
-    menu.getByRole("link", { name: "Role assignments" }),
+    menu.getByRole("link", { name: "Role assignments", exact: true }),
   ).toBeVisible();
   await shot(page, testInfo, "menu-admin-group");
 
@@ -480,7 +480,7 @@ test("Confirm Permissions is in the Admin group of the menu and Role assignments
     plainMenu.getByRole("link", { name: "Permissions" }),
   ).toHaveCount(0);
   await expect(
-    plainMenu.getByRole("link", { name: "Role assignments" }),
+    plainMenu.getByRole("link", { name: "Role assignments", exact: true }),
   ).toHaveCount(0);
   for (const path of [
     "/permissions",

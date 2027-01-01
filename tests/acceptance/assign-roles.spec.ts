@@ -47,7 +47,12 @@ const dialog = (page: Page) =>
   page.getByRole("dialog").or(page.getByRole("alertdialog")).first();
 
 async function choosePerson(page: Page, lastName: string) {
-  const field = dialog(page).getByRole("combobox").first();
+  // Assign a role has selects for Role and Term, which are comboboxes too; the
+  // picker is the one that isn't a select.
+  const field = dialog(page)
+    .getByRole("combobox")
+    .and(page.locator(":not(select)"))
+    .first();
   await click(field);
   await page.keyboard.type(lastName);
   await click(page.getByRole("option", { name: new RegExp(lastName) }).first());
@@ -269,11 +274,19 @@ test(
       await expect(box.getByText("Event organiser")).toBeVisible();
       await shot(page, testInfo, "assign-roles-given-from-member");
 
-      await click(
-        box.getByRole("button", {
-          name: `Remove Event organiser from ${name}`,
-        }),
-      );
+      if (isPhone(page)) {
+        // On phones the row opens its sheet, which has the removal.
+        await click(box.getByRole("button", { name: /^Event organiser/ }));
+        await click(
+          dialog(page).getByRole("button", { name: "Remove assignment…" }),
+        );
+      } else {
+        await click(
+          box.getByRole("button", {
+            name: `Remove Event organiser from ${name}`,
+          }),
+        );
+      }
       await expect(
         dialog(page).getByRole("heading", { name: "Remove this assignment?" }),
       ).toBeVisible();
@@ -302,9 +315,7 @@ test(
     const person = await makeMember({ lastName: `Cc${tag()}` });
 
     await page.goto("/roles");
-    await expect(
-      page.getByText("You don't have permission to see this."),
-    ).toBeVisible();
+    await expect(page.getByText("You don't have access.")).toBeVisible();
     await shot(page, testInfo, "assign-roles-no-roles-given");
 
     await page.goto("/permissions");
