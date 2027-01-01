@@ -86,12 +86,7 @@ test("Confirm the Messages bar is at the bottom right of every page but Messages
   const [alice, bob] = [await liveMember(), await liveMember()];
   const { page } = await browserFor(browser, testInfo, alice);
 
-  for (const path of [
-    "/",
-    "/events",
-    `/members/${bob.id}`,
-    "/settings/privacy",
-  ]) {
+  for (const path of ["/", `/members/${bob.id}`, "/settings/privacy"]) {
     await page.goto(path);
     await expect(bar(page), path).toBeVisible();
     await expect(bar(page)).toHaveAttribute("aria-expanded", "false");
@@ -126,6 +121,40 @@ test("Confirm the Messages bar is at the bottom right of every page but Messages
   ).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
   await expect(smallWindow(page)).toHaveCount(0);
+});
+
+test("Confirm on Events the closed Messages bar is not at the bottom: Messages is a button in the app bar that opens the window, and the calendar reaches the window's bottom", async ({
+  browser,
+}, testInfo) => {
+  const [alice] = [await liveMember()];
+  const { page } = await browserFor(browser, testInfo, alice);
+  await page.goto("/events?view=month");
+  const messages = bar(page);
+  await expect(messages).toBeVisible();
+  const at = await boundsOf(messages);
+  const height = page.viewportSize()!.height;
+  expect(at.y + at.height, "not along the bottom edge").toBeLessThan(
+    height - 100,
+  );
+  expect(at.width, "an icon button, not the 288px bar").toBeLessThan(100);
+  const calendar = await boundsOf(
+    page.getByRole("region", { name: "Calendar" }),
+  );
+  const gap = height - (calendar.y + calendar.height);
+  expect(
+    gap,
+    "the calendar reaches the bottom with Messages on",
+  ).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThan(40);
+  await expect(smallWindow(page)).toHaveCount(0);
+  await click(messages);
+  await expect(smallWindow(page)).toBeVisible();
+  const opened = await boundsOf(smallWindow(page));
+  expect(
+    opened.y + opened.height,
+    "the window opens at the bottom right",
+  ).toBeGreaterThan(height - 30);
+  await shot(page, testInfo, "messages-on-events");
 });
 
 test("Confirm a new message changes only the closed bar's count, the window's code loads when it's first opened, and the tab keeps one connection", async ({

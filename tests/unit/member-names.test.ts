@@ -112,13 +112,13 @@ const HERE = [
   "server/term-review.ts › loadLayout",
   "server/term-review.ts › statusesGoingIn",
   "server/term-review.ts › willCarryOver",
-  "server/term-start.ts › decideGrants",
-  "server/term-start.ts › whoCarriesOn",
+  "server/term-start/carry-holders.ts › decideGrants",
+  "server/term-start/carry-over-summary.ts › whoCarriesOn",
 ];
 
 /** Who is doing it, or what an email, a notification or the audit log says as it happens. */
 const AS_IT_HAPPENS = [
-  "server/actions/groups.ts › addHolders",
+  "server/actions/groups/position-holders.ts › addHolders",
   "server/actions/position-changes.ts › disabledSummary",
   "server/actions/admins.ts › nameOf",
   "server/actions/admins.ts › inviteAdminAsSystemAdmin",
@@ -185,6 +185,7 @@ const AS_IT_HAPPENS = [
   "server/event-edits.ts › whatChanged",
   "server/late-fees.ts › addLateFees",
   "server/members/finish-deletions.ts › finishDeletions",
+  "server/notifications/admin-made.ts › tellAdminMade",
   "server/notifications/credit.ts › tellCreditChanged",
   "server/notifications/email.ts › createNotificationEmailHandler",
   "server/notifications/event-changed.ts › sendEventChangedNotices",
@@ -192,7 +193,7 @@ const AS_IT_HAPPENS = [
   "server/recovery.ts › addFirstMember",
   "server/recovery.ts › renewFirstMemberLink",
   "server/suggestions.ts › tellEditors",
-  "server/term-start.ts › carryHolders",
+  "server/term-start/carry-holders.ts › carryHolders",
   "server/shared-files/notices.ts › sendFileNotice",
 ];
 

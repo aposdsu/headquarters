@@ -247,6 +247,8 @@ export async function PositionDetails({
         <Permissions
           key={positionId}
           positionId={positionId}
+          positionName={history.name}
+          canAssign={can(access, "assign-roles")}
           roles={reaching.map((g) => ({
             id: g.id,
             roleId: g.roleId,

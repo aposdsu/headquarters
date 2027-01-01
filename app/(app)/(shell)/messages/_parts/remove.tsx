@@ -69,6 +69,7 @@ export default {
                 title: "Remove this message?",
                 body: <Question message={message} />,
                 footer: <Buttons message={message} />,
+                footerWeight: "equal" as const,
               }),
           },
         ]

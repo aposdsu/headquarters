@@ -7,6 +7,7 @@ import {
   CircleQuestionMark,
   Ellipsis,
   LogOut,
+  MessageSquare,
   PanelLeft,
   PanelLeftClose,
   PanelLeftOpen,
@@ -46,6 +47,7 @@ import {
   MessagesBar,
   MessagesBarProvider,
   MessagesBarRoom,
+  useMessagesButton,
 } from "./messages-bar";
 import {
   MessagesCountProvider,
@@ -363,6 +365,34 @@ function IconButton({
   );
 }
 
+/** Messages in the sidebar's top row and the collapsed strip, on Events only: the closed bar would cover the calendar. */
+function MessagesIconButton({
+  className,
+  side,
+}: {
+  className: string;
+  side?: "bottom" | "right";
+}) {
+  const messages = useMessagesButton();
+  if (!messages) return null;
+  return (
+    <IconButton
+      label={withCount("Messages", messages.count)}
+      onClick={messages.open}
+      icon={MessageSquare}
+      className={className}
+      side={side}
+      badge={
+        messages.count ? (
+          <span className="absolute -top-1.5 -right-2.5 size-4">
+            <BellBadge count={messages.count} ring="canvas" />
+          </span>
+        ) : null
+      }
+    />
+  );
+}
+
 /** The bell in the sidebar's top row and the collapsed strip; none with the feature off. */
 function BellIconButton({
   current,
@@ -565,6 +595,7 @@ function Sidebar({ onCollapse }: { onCollapse: () => void }) {
                 className="size-8"
               />
             )}
+            <MessagesIconButton className="size-8" />
             <BellIconButton
               current={pathname === "/notifications"}
               className="size-8"
@@ -647,6 +678,7 @@ function Strip({ onExpand }: { onExpand: () => void }) {
             side="right"
           />
         )}
+        <MessagesIconButton className={button} side="right" />
         <BellIconButton
           current={pathname === "/notifications"}
           className={button}

@@ -501,7 +501,7 @@ describe("Fits your free time is ordered toward what the member is behind on", (
         await w.events.cancelEvent(
           w.db,
           { memberId: w.creator.id },
-          { id: called },
+          { id: called, message: "Rain." },
         )
       ).ok,
     ).toBe(true);

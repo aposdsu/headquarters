@@ -60,10 +60,10 @@ export async function loadToDo(
     });
   }
   if (which === "left-alone") {
-    if (await may("roles-and-grants", "change-permissions")) {
+    if (await may("roles-and-grants", "assign-roles")) {
       rows.push({
-        title: "Give roles",
-        href: `/permissions?tab=grants&term=${term.id}`,
+        title: "Assign roles",
+        href: `/roles?term=${term.id}`,
         left: none(await db.$count(grants, eq(grants.termId, term.id))),
       });
     }

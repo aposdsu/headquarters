@@ -33,7 +33,9 @@ export function actionWrites(
     ts.sys.readFile,
   );
   const { options } = ts.parseJsonConfigFileContent(config, ts.sys, root);
-  const files = readdirSync(join(root, folder))
+  // A folder beside an action file holds the parts that file re-exports.
+  const files = readdirSync(join(root, folder), { recursive: true })
+    .map(String)
     .filter((f) => f.endsWith(".ts"))
     .map((f) => join(root, folder, f));
   const program = ts.createProgram(files, { ...options, noEmit: true });

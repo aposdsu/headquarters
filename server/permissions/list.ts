@@ -87,6 +87,9 @@ export const PERMISSIONS = [
   p("view-reports", "View reports", "Chapter", ["executive-board"]),
   p("manage-groups-and-positions", "Manage groups and positions", "Chapter"),
   p("change-permissions", "Change permissions", "Chapter"),
+  // Giving and taking away any role, the admin role included, but never to
+  // oneself.
+  p("assign-roles", "Assign roles", "Chapter", ["executive-board"]),
   p("see-the-audit-log", "See the audit log", "Chapter"),
   p("change-chapter-settings", "Change chapter settings", "Chapter"),
   p("change-term-dates", "Change term dates", "Chapter"),

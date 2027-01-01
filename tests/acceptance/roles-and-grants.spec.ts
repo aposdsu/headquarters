@@ -25,8 +25,9 @@ import {
   openWithoutScripts,
 } from "./first-drawing-helpers";
 
-// Roles and grants, screens: the Permissions page's Roles and Grants tabs, a
-// role's page and Grant a role. Whether a grant really gives and removes
+// Roles and grants, screens: the Permissions page (roles and the member
+// look-up), Role assignments (every grant for a term), a role's page and Give a
+// role. Whether a grant really gives and removes
 // permissions, and every refusal, is tested in roles-and-grants.test.ts
 // (Vitest): every spec shares one seeded database whose roles other specs rely
 // on. The switched-off server is in roles-and-grants.switches-off.spec.ts.
@@ -34,16 +35,16 @@ import {
 // SHARED STATE: each test makes its own roles (named with a random tag) and
 // members, and deletes its roles at the end.
 //
-// Assumed from the design: Permissions is /permissions, its Grants tab is
-// /permissions?tab=grants, a role's page is /permissions/roles/{id} (new:
-// /permissions/roles/new) and Grant a role is /permissions/grants/new. The
-// tabs are named "Roles" and "Grants" (each followed by its count). Role form
-// fields are "Name" and a checkbox per permission named by its label. On
-// Grant a role the fields are "Role" (a select), "Give it to" (a combobox whose
-// results are options named by the member's name) and "Term" (a select); the
-// current term is Fall 2026. On desktop the Grants tab is a table whose row has
-// a button to remove it; on phones tapping the grant's row opens a sheet with
-// "Remove grant…". Confirmations are dialogs (or alert dialogs).
+// Assumed from the design: Permissions is /permissions (no tabs), Role assignments
+// is /roles, a role's page is /permissions/roles/{id} (new:
+// /permissions/roles/new) and Assign a role is a dialog (a sheet on phones)
+// opened by "Assign a role". Role form fields are "Name" and a checkbox per
+// permission named by its label. In Assign a role the fields are "Role" (a
+// select), "Recipient" (a combobox whose results are options named by the
+// member's name) and "Term" (a select); the current term is Fall 2026. On
+// desktop Role assignments is a table whose row has an x button to remove the
+// grant; on phones tapping the grant's row opens a sheet with "Remove
+// grant…". Confirmations are dialogs (or alert dialogs).
 
 needsDatabase();
 
@@ -72,21 +73,33 @@ async function grantsOf(roleId: string) {
   return getDb().select().from(grants).where(eq(grants.roleId, roleId));
 }
 
-/** Fills Grant a role for one member and submits it. */
+/** Opens Assign a role from Role assignments. */
+async function openGiveRole(page: Page) {
+  await page.goto("/roles");
+  await click(page.getByRole("button", { name: "Assign a role" }).first());
+  await expect(
+    dialog(page).getByRole("heading", { name: "Assign a role" }),
+  ).toBeVisible();
+}
+
+/** Fills Assign a role for one member and submits it. */
 async function grantTo(page: Page, role: string, lastName: string) {
-  await page.goto("/permissions/grants/new");
-  await page.getByLabel("Role").selectOption({ label: role });
-  const field = page.getByRole("combobox", { name: /Give it to/ });
+  await openGiveRole(page);
+  await dialog(page)
+    .getByLabel("Role", { exact: true })
+    .selectOption({ label: role });
+  const field = dialog(page).getByRole("combobox", { name: /Recipient/ });
   await click(field);
   await page.keyboard.type(lastName);
   await click(page.getByRole("option", { name: new RegExp(lastName) }).first());
   const done = page.getByRole("button", { name: "Done" });
   if (isPhone(page) && (await done.isVisible())) await click(done);
-  else await page.keyboard.press("Escape");
-  await click(page.getByRole("button", { name: "Grant role" }));
+  await click(
+    dialog(page).getByRole("button", { name: "Assign", exact: true }),
+  );
 }
 
-test("Confirm the Permissions page has Roles and Grants tabs, lists the built-in Admin role and the starter role Event organiser, and opens a role from its row", async ({
+test("Confirm the Permissions page has no Grants or Admins tabs, offers finding a member's permissions, lists the built-in Admin role and the starter role Event organiser, and opens a role from its row", async ({
   context,
   page,
 }, testInfo) => {
@@ -95,12 +108,15 @@ test("Confirm the Permissions page has Roles and Grants tabs, lists the built-in
   await expect(
     page.getByRole("heading", { name: "Permissions" }).first(),
   ).toBeVisible();
-  await expect(page.getByRole("tab", { name: /^Roles/ })).toBeVisible();
-  await expect(page.getByRole("tab", { name: /^Grants/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Assignments/ })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^Admins/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("combobox", { name: "Find a member's permissions" }),
+  ).toBeVisible();
   const m = main(page);
   const admin = m.getByRole("link", { name: /^Admin/ });
   await expect(admin).toContainText("Built in");
-  await expect(admin).toContainText("Every permission");
+  await expect(admin).toContainText("All permissions");
   await expect(m.getByRole("link", { name: /^Event organiser/ })).toBeVisible();
   await expect(m.getByRole("button", { name: "New role" })).toBeVisible();
   await shot(page, testInfo, "roles-tab");
@@ -120,12 +136,12 @@ test("Confirm the Permissions page has Roles and Grants tabs, lists the built-in
   await click(m.getByRole("link", { name: /^Admin/ }));
   await expect(
     page.getByText(
-      "Admins have every permission. The role is given by name on the Admins tab and has no term.",
+      "Admins have every permission. The role is assigned from a member's page or Role assignments, and has no term.",
     ),
   ).toBeVisible();
 });
 
-test("Confirm an admin who creates a role with permissions chosen under HQ's headings sees it in the Roles tab, and the form says what's missing or taken first", async ({
+test("Confirm an admin who creates a role with permissions chosen under HQ's headings sees it in the Permissions list, and the form says what's missing or taken first", async ({
   context,
   page,
 }, testInfo) => {
@@ -217,7 +233,7 @@ test("Confirm Manage chapter chats is offered under Telling people things only w
   await shot(page, testInfo, "role-form-chapter-chats");
 });
 
-test("Confirm a role holding Manage chapter chats counts it, in the Roles tab and on its form, only while private messages are on", async ({
+test("Confirm a role holding Manage chapter chats counts it, in the Permissions list and on its form, only while private messages are on", async ({
   context,
   page,
 }, testInfo) => {
@@ -302,7 +318,7 @@ test("Confirm a role that's granted asks first when saved, listing what it adds 
   }
 });
 
-test("Confirm granting a role to one member for the current term shows it on the Grants tab, a second identical grant is refused by name, and an empty form says what's missing", async ({
+test("Confirm assigning a role to one member for the current term shows it on Role assignments, a second identical grant is refused by name, and an empty form says what's missing", async ({
   context,
   page,
 }, testInfo) => {
@@ -312,21 +328,22 @@ test("Confirm granting a role to one member for the current term shows it on the
   const person = await makeMember({ lastName: `Jj${t}`, signIn: true });
   const id = await makeRole(name, ["edit-all-calendars"]);
   try {
-    await page.goto("/permissions/grants/new");
+    await openGiveRole(page);
     await expect(
-      page.getByRole("heading", { name: "Grant a role" }).first(),
+      dialog(page).getByText("The grant ends with the term."),
     ).toBeVisible();
-    await expect(page.getByText("The grant ends with the term.")).toBeVisible();
-    await click(page.getByRole("button", { name: "Grant role" }));
-    await expect(page.getByText("Choose a role.")).toBeVisible();
-    await expect(page.getByText("Choose who gets it.")).toBeVisible();
-    await shot(page, testInfo, "grant-form-errors");
+    await click(
+      dialog(page).getByRole("button", { name: "Assign", exact: true }),
+    );
+    await expect(dialog(page).getByText("Choose a role.")).toBeVisible();
+    await expect(dialog(page).getByText("Choose who gets it.")).toBeVisible();
+    await shot(page, testInfo, "give-role-errors");
 
     await grantTo(page, name, person.lastName);
     await expect(
-      page.getByText(new RegExp(`Granted ${name} to .*${person.lastName}`)),
+      page.getByText(new RegExp(`Assigned ${name} to .*${person.lastName}`)),
     ).toBeVisible();
-    await expect(page).toHaveURL(/tab=grants/);
+    await expect(dialog(page)).toBeHidden();
     await expect(main(page).getByText(name).first()).toBeVisible();
     await expect(main(page).getByText(person.lastName).first()).toBeVisible();
     await shot(page, testInfo, "grant-created");
@@ -337,7 +354,7 @@ test("Confirm granting a role to one member for the current term shows it on the
 
     await grantTo(page, name, person.lastName);
     await expect(
-      page.getByText(
+      dialog(page).getByText(
         new RegExp(`${name} is already granted to .*${person.lastName}`),
       ),
     ).toBeVisible();
@@ -360,12 +377,12 @@ test("Confirm removing a grant asks first, says what the people it covers lose, 
     .insert(grants)
     .values({ roleId: id, termId: THIS_TERM, memberId: person.id });
   try {
-    await page.goto("/permissions?tab=grants");
+    await page.goto("/roles");
     const m = main(page);
     const open = async () => {
       if (isPhone(page)) {
         await click(m.getByText(person.lastName).first());
-        await click(page.getByRole("button", { name: /^Remove grant/ }));
+        await click(page.getByRole("button", { name: /^Remove assignment/ }));
       } else {
         await click(
           m
@@ -376,7 +393,7 @@ test("Confirm removing a grant asks first, says what the people it covers lose, 
     };
     await open();
     const confirm = dialog(page);
-    await expect(confirm).toContainText("Remove this grant?");
+    await expect(confirm).toContainText("Remove this assignment?");
     await expect(confirm).toContainText(
       "The 1 member it covers loses its permissions on their next action, unless another grant gives them the same ones.",
     );
@@ -386,7 +403,9 @@ test("Confirm removing a grant asks first, says what the people it covers lose, 
     expect(await grantsOf(id)).toHaveLength(1);
 
     await open();
-    await click(dialog(page).getByRole("button", { name: "Remove grant" }));
+    await click(
+      dialog(page).getByRole("button", { name: "Remove assignment" }),
+    );
     await expect(dialog(page)).toBeHidden();
     await expect(m.getByText(person.lastName)).toHaveCount(0);
     expect(await grantsOf(id)).toEqual([]);
@@ -395,7 +414,7 @@ test("Confirm removing a grant asks first, says what the people it covers lose, 
   }
 });
 
-test("Confirm the Grants tab is drawn for the screen's width before the page's scripts run, and running them changes neither what the grants say nor the page's height", async ({
+test("Confirm Role assignments is drawn for the screen's width before the page's scripts run, and running them changes neither what the grants say nor the page's height", async ({
   context,
 }) => {
   await signIn(context, SEEDED.admin);
@@ -407,10 +426,7 @@ test("Confirm the Grants tab is drawn for the screen's width before the page's s
     .insert(grants)
     .values({ roleId: id, termId: THIS_TERM, memberId: person.id });
   try {
-    const { tab, runScripts } = await openWithoutScripts(
-      context,
-      "/permissions?tab=grants",
-    );
+    const { tab, runScripts } = await openWithoutScripts(context, "/roles");
     const m = main(tab);
     const row = m.getByRole("row").filter({ hasText: person.lastName });
     const item = m.getByRole("listitem").filter({ hasText: person.lastName });
@@ -443,7 +459,7 @@ test("Confirm the Grants tab is drawn for the screen's width before the page's s
   }
 });
 
-test("Confirm Permissions is in the Admin group of the menu for an admin, and a member without Change permissions has no entry and is refused its addresses", async ({
+test("Confirm Permissions is in the Admin group of the menu and Role assignments in the Officer group for an admin, and a member without those permissions has neither entry and is refused their addresses", async ({
   context,
   page,
 }, testInfo) => {
@@ -451,6 +467,9 @@ test("Confirm Permissions is in the Admin group of the menu for an admin, and a 
   await page.goto("/");
   const menu = await openMenu(page);
   await expectMenuOrder(page, menu, [heading("Admin"), link("Permissions")]);
+  await expect(
+    menu.getByRole("link", { name: "Role assignments", exact: true }),
+  ).toBeVisible();
   await shot(page, testInfo, "menu-admin-group");
 
   await context.clearCookies();
@@ -460,11 +479,14 @@ test("Confirm Permissions is in the Admin group of the menu for an admin, and a 
   await expect(
     plainMenu.getByRole("link", { name: "Permissions" }),
   ).toHaveCount(0);
+  await expect(
+    plainMenu.getByRole("link", { name: "Role assignments", exact: true }),
+  ).toHaveCount(0);
   for (const path of [
     "/permissions",
-    "/permissions?tab=grants",
+    "/roles",
+    "/roles?tab=admins",
     "/permissions/roles/new",
-    "/permissions/grants/new",
   ]) {
     const res = await page.goto(path);
     const text = (await page.locator("body").innerText()).toLowerCase();
@@ -473,12 +495,12 @@ test("Confirm Permissions is in the Admin group of the menu for an admin, and a 
       REFUSED_OR_NOT_FOUND.test(text);
     expect(refused, `${path} refuses this member`).toBe(true);
     await expect(
-      page.getByRole("button", { name: /New role|Grant a role/ }),
+      page.getByRole("button", { name: /New role|Assign a role/ }),
     ).toHaveCount(0);
   }
 });
 
-test("Confirm Grant a role says under the Role select what the chosen role allows, in small muted text with the permissions' labels, and nothing before a role is chosen", async ({
+test("Confirm Assign a role says under the Role select what the chosen role allows, in small muted text with the permissions' labels, and nothing before a role is chosen", async ({
   context,
   page,
 }, testInfo) => {
@@ -486,22 +508,31 @@ test("Confirm Grant a role says under the Role select what the chosen role allow
   const name = `Allows ${tag()}`;
   await makeRole(name, ["edit-all-calendars", "close-events"]);
   try {
-    await page.goto("/permissions/grants/new");
-    const role = page.getByLabel("Role");
+    await openGiveRole(page);
+    const role = dialog(page).getByLabel("Role", { exact: true });
     await expect(role).toBeVisible();
     // Before a role is chosen, no permission is listed.
-    await expect(main(page).getByText("Edit all calendars")).toHaveCount(0);
-    await expect(main(page).getByText(/\band \d+ more\b/)).toHaveCount(0);
+    await expect(dialog(page).getByText("Edit all calendars")).toHaveCount(0);
+    await expect(dialog(page).getByText(/\band \d+ more\b/)).toHaveCount(0);
 
     await role.selectOption({ label: name });
-    const allows = main(page).getByText("Edit all calendars, Close events", {
+    const allows = dialog(page).getByText("Edit all calendars, Close events", {
       exact: true,
     });
     await expect(allows).toBeVisible();
     // It sits under the select, in small muted text.
-    const select = (await role.boundingBox())!;
-    const line = (await allows.boundingBox())!;
-    expect(line.y).toBeGreaterThanOrEqual(select.y + select.height - 1);
+    // Both boxes are read in one frame: a sheet still sliding in would move one
+    // between two separate reads.
+    const gap = await allows.evaluate(
+      (line, selectEl) => {
+        return (
+          line.getBoundingClientRect().top -
+          selectEl!.getBoundingClientRect().bottom
+        );
+      },
+      await role.elementHandle(),
+    );
+    expect(gap).toBeGreaterThanOrEqual(-1);
     const style = await allows.evaluate((el) => {
       const s = getComputedStyle(el);
       return { size: parseFloat(s.fontSize), color: s.color };
@@ -512,13 +543,13 @@ test("Confirm Grant a role says under the Role select what the chosen role allow
     });
     expect(style.size).toBeLessThan(field.size);
     expect(style.color).not.toBe(field.color);
-    await shot(page, testInfo, "grant-role-allows");
+    await shot(page, testInfo, "give-role-allows");
   } finally {
     await dropRole(name);
   }
 });
 
-test("Confirm Grant a role lists up to six permissions, and over six the first five then and N more as a link to the role's page", async ({
+test("Confirm Assign a role lists up to six permissions, and over six the first five then and N more as a link to the role's page", async ({
   context,
   page,
 }) => {
@@ -545,12 +576,12 @@ test("Confirm Grant a role lists up to six permissions, and over six the first f
     permissions.map(([key]) => key),
   );
   try {
-    await page.goto("/permissions/grants/new");
-    const role = page.getByLabel("Role");
+    await openGiveRole(page);
+    const role = dialog(page).getByLabel("Role", { exact: true });
 
     await role.selectOption({ label: six });
     await expect(
-      main(page).getByText(
+      dialog(page).getByText(
         permissions
           .slice(0, 6)
           .map(([, label]) => label)
@@ -558,29 +589,25 @@ test("Confirm Grant a role lists up to six permissions, and over six the first f
         { exact: true },
       ),
     ).toBeVisible();
-    await expect(main(page).getByText(/\band \d+ more\b/)).toHaveCount(0);
+    await expect(dialog(page).getByText(/\band \d+ more\b/)).toHaveCount(0);
 
     await role.selectOption({ label: seven });
     const five = permissions
       .slice(0, 5)
       .map(([, label]) => label)
       .join(", ");
-    await expect(main(page).getByText(five)).toBeVisible();
-    await expect(main(page).getByText("Delete an account")).toHaveCount(0);
-    await expect(main(page).getByText("Force a password reset")).toHaveCount(0);
-    const more = main(page).getByRole("link", {
+    await expect(dialog(page).getByText(five)).toBeVisible();
+    await expect(dialog(page).getByText("Delete an account")).toHaveCount(0);
+    await expect(dialog(page).getByText("Force a password reset")).toHaveCount(
+      0,
+    );
+    const more = dialog(page).getByRole("link", {
       name: "and 2 more",
       exact: true,
     });
     await expect(more).toBeVisible();
     await expect(more).toHaveAttribute("href", `/permissions/roles/${sevenId}`);
     await click(more);
-    const leaveDialog = page
-      .getByRole("dialog")
-      .or(page.getByRole("alertdialog"))
-      .filter({ hasText: "Leave without saving?" });
-    await expect(leaveDialog).toBeVisible();
-    await click(leaveDialog.getByRole("button", { name: "Leave" }));
     await expect(page).toHaveURL(new RegExp(`/permissions/roles/${sevenId}$`));
     await expect(
       page.getByRole("heading", { name: seven }).first(),
@@ -591,7 +618,7 @@ test("Confirm Grant a role lists up to six permissions, and over six the first f
   }
 });
 
-test("Confirm Grant a role shows nothing under the Role select for a role that allows nothing", async ({
+test("Confirm Assign a role shows nothing under the Role select for a role that allows nothing", async ({
   context,
   page,
 }) => {
@@ -599,14 +626,14 @@ test("Confirm Grant a role shows nothing under the Role select for a role that a
   const name = `Nothing ${tag()}`;
   await getDb().insert(roles).values({ name });
   try {
-    await page.goto("/permissions/grants/new");
-    const role = page.getByLabel("Role");
+    await openGiveRole(page);
+    const role = dialog(page).getByLabel("Role", { exact: true });
     await expect(role).toBeVisible();
-    const before = await main(page).innerText();
+    const before = await dialog(page).innerText();
     await role.selectOption({ label: name });
     await expect(role).toHaveValue(/.+/);
-    await expect(main(page).getByText(/\band \d+ more\b/)).toHaveCount(0);
-    expect(await main(page).innerText()).toBe(before);
+    await expect(dialog(page).getByText(/\band \d+ more\b/)).toHaveCount(0);
+    expect(await dialog(page).innerText()).toBe(before);
   } finally {
     await dropRole(name);
   }

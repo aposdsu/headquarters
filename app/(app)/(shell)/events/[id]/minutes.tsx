@@ -305,6 +305,7 @@ function UnlinkDialog({
         title="Unlink the minutes?"
         description="They leave this event's page. The Doc stays in Google Drive, and nobody is notified."
         hideX={cant}
+        footerWeight="equal"
         footer={
           cant ? (
             <Button onClick={onClose}>Close</Button>

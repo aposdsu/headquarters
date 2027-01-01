@@ -26,6 +26,7 @@ import {
   Megaphone,
   Newspaper,
   RotateCcw,
+  Shield,
   ShoppingBag,
   Trash2,
   Wallet,
@@ -77,6 +78,7 @@ const ICONS: Record<NotificationIcon, LucideIcon> = {
   megaphone: Megaphone,
   newspaper: Newspaper,
   "rotate-ccw": RotateCcw,
+  shield: Shield,
   "shopping-bag": ShoppingBag,
   "trash-2": Trash2,
   wallet: Wallet,
@@ -138,6 +140,11 @@ export function NotificationRow({
       <strong key={i} className="font-semibold">
         {part.text}
       </strong>
+    ) : part.text.startsWith("\n") ? (
+      // A part that starts with a line break is a second line, in muted text.
+      <span key={i} className="block text-fg-muted">
+        {part.text.slice(1)}
+      </span>
     ) : (
       <span key={i}>{part.text}</span>
     ),

@@ -245,7 +245,7 @@ describe("an event that has ended and isn't closed", () => {
     const service = await requirement("hours", 20 * H);
     const e = await event(service, 3 * H);
     expect((await figures(service)).waiting).toBe(3 * H);
-    ok(await cancelEvent(t.db, officer, { id: e }));
+    ok(await cancelEvent(t.db, officer, { id: e, message: "Called off" }));
     expect(await figures(service)).toEqual({
       done: 0,
       waiting: 0,
@@ -548,7 +548,7 @@ describe("telling a member they're behind", () => {
     const e = await event(service, 2 * H);
     pinClock(new Date("2027-04-16T12:00:00Z")); // 14 days before the end
     expect(await told()).toEqual([]);
-    ok(await cancelEvent(t.db, officer, { id: e }));
+    ok(await cancelEvent(t.db, officer, { id: e, message: "Called off" }));
     // The week's summary and the end of term email.
     expect(await told()).toHaveLength(2);
   });
@@ -568,7 +568,7 @@ describe("telling a member they're behind", () => {
     expect((await row(meetings)).status).toBe("behind");
     expect(await told()).toEqual([]);
     // Without one of them it's 2 of 3, which isn't enough.
-    ok(await cancelEvent(t.db, officer, { id: last }));
+    ok(await cancelEvent(t.db, officer, { id: last, message: "Called off" }));
     expect((await row(meetings)).status).toBe("behind");
     expect(await told()).toHaveLength(1);
   });
