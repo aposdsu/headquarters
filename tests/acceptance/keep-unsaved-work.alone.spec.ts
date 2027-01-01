@@ -96,7 +96,7 @@ const askAtOnboarding = (page: Page) =>
   page.getByRole("checkbox", { name: "Ask for it during onboarding" });
 const fieldName = (page: Page) => page.getByLabel("Name", { exact: true });
 const visibility = (page: Page) =>
-  page.getByLabel("Who can see it", { exact: true });
+  page.getByLabel("Visibility", { exact: true });
 
 async function openField(page: Page) {
   undo.push(cleanUpFields);

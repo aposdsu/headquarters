@@ -36,6 +36,13 @@ import {
   type ReadPreview,
 } from "@/components/rich-text-link-cards";
 import { RICH_TEXT } from "@/components/rich-text-style";
+import {
+  addRow,
+  cellAtSelection,
+  isLastCell,
+  TableMenu,
+  useInTable,
+} from "@/components/rich-text-table";
 import { TYPE } from "@/components/ui/type";
 import { CAPTION_MAX, sanitizeRichText } from "@/lib/rich-text";
 import { notAnImage } from "@/lib/prepare-upload";
@@ -173,6 +180,7 @@ export function RichTextEditor({
   const [describing, setDescribing] = useState<File | null>(null);
   const [address, setAddress] = useState("");
   const [empty, setEmpty] = useState(!initialHtml);
+  const [inTable, holdTable] = useInTable(area);
 
   const changed = () => {
     const html = area.current ? htmlWithoutCards(area.current) : "";
@@ -363,6 +371,17 @@ export function RichTextEditor({
               {group.map((c) => {
                 // One tab stop: the first button.
                 const tabIndex = c.label === "Bold" ? 0 : -1;
+                // In a table, the button changes it instead of adding one.
+                if (c.label === "Table" && inTable) {
+                  return (
+                    <TableMenu
+                      key={c.label}
+                      area={area}
+                      onChange={changed}
+                      onOpenChange={holdTable}
+                    />
+                  );
+                }
                 return (
                   <Tooltip key={c.label} label={c.label}>
                     <Button
@@ -462,6 +481,22 @@ export function RichTextEditor({
             }}
             onKeyDown={(e) => {
               if (links.keyDown(e)) return;
+              // Tab in a table's last cell adds a row and moves into it.
+              if (e.key === "Tab" && !e.shiftKey && area.current) {
+                const cell = cellAtSelection(area.current);
+                if (cell && isLastCell(cell)) {
+                  e.preventDefault();
+                  const first = addRow(cell);
+                  const range = document.createRange();
+                  range.selectNodeContents(first);
+                  range.collapse(true);
+                  const selection = window.getSelection();
+                  selection?.removeAllRanges();
+                  selection?.addRange(range);
+                  changed();
+                  return;
+                }
+              }
               if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
                 e.preventDefault();
                 openLink();

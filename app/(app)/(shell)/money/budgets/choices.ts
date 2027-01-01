@@ -6,7 +6,7 @@ import type { Access } from "@/server/permissions/check";
 import { profileViewer } from "@/server/profile-fields";
 import type { BudgetChoices, Holder } from "./budget-dialog";
 
-/** What New budget and "Who can see this" offer, for whoever keeps the ledger. */
+/** What New budget and "Visibility" offer, for whoever keeps the ledger. */
 export async function budgetChoices(
   db: Database,
   access: Access,

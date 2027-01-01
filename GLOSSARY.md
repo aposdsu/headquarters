@@ -68,7 +68,7 @@ One action a person can take, such as "create an event".
 One **Permission** added to or taken away from everyone holding one **Position**, on top of what its **Grants** give. Taking away wins over every grant, but never over the admin role. It has no **Term**: it lasts until someone removes it. Screens say "Override on Secretary"; on its own, **Override** means a member's lowered requirement.
 
 **Proposal** (later, not at launch):
-An action taken by someone whose **Grant** needs approval, waiting until its approver approves or rejects it. Moved to the Later list on 2026-12-04, with "with approval" grants and the Approvals page. At launch, someone who needs a permission asks the President outside HQ.
+An action taken by someone whose **Grant** needs approval, waiting until its approver approves or rejects it. Moved to the Later list on 2026-12-04, with "with approval" grants. Proposals stay on the Later list; the Approvals page (2026-12-31) is for things members make, not permissions. At launch, someone who needs a permission asks the President outside HQ.
 
 **Admin**:
 A person with an HQ account (any account type, including alumni) who holds the admin role, which includes the permission to change permissions. Given by name, not through a **Position**, and not tied to a **Term**.
@@ -159,13 +159,13 @@ A member's report that they attended, waiting for the closer to approve.
 The step where an **Event**'s approved **Attendance** becomes **Credit**, exactly once. When the chapter requires a second approval, the credit comes when someone other than the closer approves the close, and until then the event is "Closed, waiting for approval".
 
 **Organiser**:
-The person who created an **Event**.
+The person who runs an **Event**: whoever created it, or whoever approved it for a **Suggested event**. Always someone who can create events (2026-12-31).
 
 **Event chair**:
-A person the **Organiser** names to help run an **Event**.
+A person the **Organiser** names to help run an **Event**. Any member can chair one.
 
 **Suggested event**:
-An **Event** a member who can't edit calendars puts forward, through the "Suggest events" permission, which nobody has until officers grant it. It isn't on any **Calendar** and nobody can sign up for it until someone who can edit calendars approves it in the Closing queue; until then the member sees "Waiting for approval". Added 2026-12-09.
+An **Event** a member who can't edit a **Calendar** puts forward on it, while the chapter has suggesting turned on and the calendar's "Who can suggest" includes them (2026-12-31; it replaced the "Suggest events" permission). It isn't on any **Calendar** and nobody can sign up for it until one of the calendar's editors approves it in Approvals; until then the member sees "Waiting for approval". Once approved, the approver is its **Organiser** and the member who suggested it is an **Event chair**. Added 2026-12-09.
 _Avoid_: Proposal (that's the later "with approval" grants), event request
 
 ## Files

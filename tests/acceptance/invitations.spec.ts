@@ -481,7 +481,7 @@ for (const { when, days } of [
       await expect(row.getByText("Going out", { exact: true })).toBeVisible();
       if (isPhone(page)) {
         await expect(row).toContainText(
-          days > 0 ? `Goes out ${day}` : `Due ${day} · goes out by itself`,
+          days > 0 ? `Goes out ${day}` : `Due ${day} · sent automatically`,
         );
       } else {
         // The table's Sent and Expires columns.
@@ -515,7 +515,7 @@ for (const { when, days } of [
   });
 }
 
-test("Confirm Resend pressed on a page opened before the invitation was going out again sends nothing and says it goes by itself", async ({
+test("Confirm Resend pressed on a page opened before the invitation was going out again sends nothing and says it's sent automatically", async ({
   context,
   page,
 }) => {
@@ -552,7 +552,7 @@ test("Confirm Resend pressed on a page opened before the invitation was going ou
   await click(row.getByRole("button", { name: `More for ${person.name}` }));
   await click(page.getByRole("menuitem", { name: "Resend invitation" }));
   await expect(
-    page.getByText("It hasn't gone out yet. It goes by itself."),
+    page.getByText("Not sent yet. It's sent automatically."),
   ).toBeVisible();
   expect(await queued()).toBe(before);
 });
@@ -1092,7 +1092,7 @@ test("Confirm with Not sent chosen, resending by keyboard moves focus to the row
   }
 });
 
-test("Confirm without JavaScript on a phone someone who also has What PNMs see can still open Import from Invitations", async ({
+test("Confirm without JavaScript on a phone someone who also has PNM visibility can still open Import from Invitations", async ({
   browser,
   baseURL,
   viewport,

@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  Award,
   CalendarOff,
   CalendarX,
   Ellipsis,
@@ -52,6 +53,8 @@ type DeleteInfo = {
   files: number;
   /** The Google calendars holding a copy of the events. */
   googleCalendars: string[];
+  /** The credit closing gave, which deleting takes back. */
+  credit?: { members: number; words: string };
 };
 
 export type LifecycleEvent = {
@@ -377,6 +380,15 @@ function DeleteChanges({ info }: { info: DeleteInfo }) {
             icon: <Bell aria-hidden />,
             text: `${plural(info.members, "member gets", "members get")} a notification in the app`,
             under: "And by email or push, if they turned it on.",
+          },
+        ]
+      : []),
+    ...(info.credit
+      ? [
+          {
+            icon: <Award aria-hidden />,
+            text: `${plural(info.credit.members, "member", "members")} ${info.credit.members === 1 ? "loses" : "lose"} the credit closing gave`,
+            under: info.credit.words,
           },
         ]
       : []),

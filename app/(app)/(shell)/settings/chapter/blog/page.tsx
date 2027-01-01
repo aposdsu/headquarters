@@ -30,9 +30,6 @@ export default async function BlogSettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <p className="mb-4 text-fg-muted">
-          Categories help members find posts, here and on the chapter website.
-        </p>
         <CategoriesBox categories={blog.categories} />
       </div>
       <section

@@ -746,7 +746,7 @@ test("Confirm resetting another system admin asks Confirm your identity first fo
     await click(ask.getByRole("button", { name: "Reset sign-in" }));
 
     await expect(
-      page.getByRole("heading", { name: "Send them their setup link" }),
+      page.getByRole("heading", { name: "Send setup link" }),
     ).toBeVisible();
     const link = (await page.locator("body").innerText()).match(LINK)?.[0];
     expect(link, "the setup link is shown as text").toBeTruthy();
@@ -881,7 +881,7 @@ test("Confirm a backup code works for Confirm your identity and a wrong one is r
     await expect(link).toContainText("The link you sent before stops working.");
     await click(link.getByRole("button", { name: "Make new link" }));
     await expect(
-      page.getByRole("heading", { name: "Send them their setup link" }),
+      page.getByRole("heading", { name: "Send setup link" }),
     ).toBeVisible();
     const second = (await page.locator("body").innerText()).match(LINK)?.[0];
     expect(second).toBeTruthy();

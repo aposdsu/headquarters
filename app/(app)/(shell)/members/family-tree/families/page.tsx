@@ -64,8 +64,8 @@ export default async function FamiliesPage() {
           <span className={cn("block", TYPE.itemTitle)}>No family</span>
           <span className={cn("block text-fg-muted", TYPE.small)}>
             {plural(none.length, "line")} ·{" "}
-            {plural(index.count(index.membersOf("none")), "member")}. Lines go
-            here until they&rsquo;re put in a family.
+            {plural(index.count(index.membersOf("none")), "member")}. Lines that
+            aren&rsquo;t in a family.
           </span>
         </li>
       </ul>

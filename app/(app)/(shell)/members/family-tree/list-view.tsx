@@ -367,7 +367,7 @@ export function FamilyLines({
         })}
       </ListBox>
       <p className={cn("mt-2 text-fg-muted", TYPE.small)}>
-        A line is a big, their littles, those littles&rsquo; littles, and so on.
+        A line is a member and everyone below them.
       </p>
     </>
   );

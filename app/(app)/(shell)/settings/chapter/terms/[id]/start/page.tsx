@@ -79,7 +79,7 @@ async function showTerm(
           {`${first.name} starts first`}
         </p>
         <p className="text-fg-muted">
-          {`What carries over to ${term.name} shows here once ${first.name} has started, on ${monthDay(first.startsOn)}.`}
+          {`Carry-over to ${term.name} shows here once ${first.name} has started, on ${monthDay(first.startsOn)}.`}
         </p>
       </div>
     );
@@ -88,7 +88,7 @@ async function showTerm(
     const { term, because, begun } = review;
     return (
       <Record
-        title={`What ${begun ? "carried" : "carries"} over to ${term.name}`}
+        title={`Carry-over to ${term.name}`}
         line={leftAloneLine(term, because, begun)}
       >
         <ToDoBox
@@ -159,7 +159,7 @@ function Started({
   const { term, reviewed } = carryOver;
   const ticks: Ticks = { isTicked: (_key, carry) => carry };
   return (
-    <Record title={`What carried over to ${term.name}`} line={line}>
+    <Record title={`Carry-over to ${term.name}`} line={line}>
       {!reviewed && (
         <Flash
           variant="attention"

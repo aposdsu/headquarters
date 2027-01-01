@@ -5474,3 +5474,172 @@ test("Confirm the question about several dates counts only those people outside 
     await c.remove();
   }
 });
+
+// ---- tables in the description editor ------------------------------------------
+
+const TABLE_HTML =
+  "<table><tbody><tr><th><p>Name</p></th><th><p>Job</p></th></tr><tr><td><p>Ana</p></td><td><p>Water</p></td></tr></tbody></table>";
+
+/** How many of each table part a saved description holds. */
+const tableParts = (html: string | null) => ({
+  tables: (html?.match(/<table[\s>]/g) ?? []).length,
+  rows: (html?.match(/<tr[\s>]/g) ?? []).length,
+  headers: (html?.match(/<th[\s>]/g) ?? []).length,
+  cells: (html?.match(/<td[\s>]/g) ?? []).length,
+});
+
+async function savedDescription(id: string) {
+  const event = await getEvent(getDb(), id);
+  return (event as unknown as { descriptionHtml: string | null })
+    .descriptionHtml;
+}
+
+// With the cursor in a table, the toolbar swaps its Table button for one that
+// opens a menu, a moment after the cursor moves. Saying which of the two is
+// wanted waits for the swap, so the one about to be replaced is never taken.
+const menuTableButton = (page: Page) =>
+  page
+    .getByRole("button", { name: "Table", exact: true })
+    .and(page.locator('[aria-haspopup="menu"]'));
+const addTableButton = (page: Page) =>
+  page
+    .getByRole("button", { name: "Table", exact: true })
+    .and(page.locator(":not([aria-haspopup])"));
+
+/** Saves the open Edit event form and waits until the saved description satisfies `done`. */
+async function saveDescription(
+  page: Page,
+  id: string,
+  done: (parts: ReturnType<typeof tableParts>) => boolean,
+) {
+  await click(page.getByRole("button", { name: "Save changes" }));
+  await expect(
+    page.getByText("Saved.").filter({ visible: true }),
+  ).toBeVisible();
+  await expect
+    .poll(async () => done(tableParts(await savedDescription(id))), {
+      message: "the saved description has the table as changed",
+    })
+    .toBe(true);
+}
+
+test(
+  "Confirm the Table button adds a two-column table with a header row and one more row, Tab in its last cell adds a row, and the saved description holds them",
+  // The toolbar scrolls sideways on a phone, so reaching the Table button and
+  // Tab in a cell differ by size.
+  { tag: "@both" },
+  async ({ context, page }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeSignUpEvent();
+    await page.goto(`/events/${ev.id}/edit`);
+    const description = page.getByRole("textbox", { name: "Description" });
+    await click(description);
+    await click(page.getByRole("button", { name: "Table", exact: true }));
+
+    // Outside a table the button just inserts one: no menu opens.
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(description.locator("table")).toHaveCount(1);
+    await expect(description.locator("tr")).toHaveCount(2);
+    await expect(description.locator("th")).toHaveCount(2);
+    await expect(description.locator("td")).toHaveCount(2);
+    await shot(page, testInfo, "description-table-added");
+
+    // Tab in the last cell adds a row.
+    await click(description.locator("td").last());
+    await description.press("Tab");
+    await expect(description.locator("tr")).toHaveCount(3);
+    await expect(description.locator("td")).toHaveCount(4);
+
+    await saveDescription(
+      page,
+      ev.id,
+      (p) => p.tables === 1 && p.rows === 3 && p.headers === 2 && p.cells === 4,
+    );
+  },
+);
+
+test(
+  "Confirm with the cursor in a table the Table button opens a menu of Add row, Add column, Delete row, Delete column and Delete table, and each does what it says to the saved description",
+  // The toolbar scrolls sideways on a phone, so reaching the Table button
+  // differs by size; the menu and what it does are the same.
+  { tag: "@both" },
+  async ({ context, page }, testInfo) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeSignUpEvent({ description: TABLE_HTML });
+    expect(tableParts(await savedDescription(ev.id))).toEqual({
+      tables: 1,
+      rows: 2,
+      headers: 2,
+      cells: 2,
+    });
+
+    const choose = async (
+      item: string,
+      done: (parts: ReturnType<typeof tableParts>) => boolean,
+    ) => {
+      await page.goto(`/events/${ev.id}/edit`);
+      const description = page.getByRole("textbox", { name: "Description" });
+      await click(description.locator("td").first());
+      const tableButton = menuTableButton(page);
+      await tableButton.scrollIntoViewIfNeeded();
+      await click(tableButton);
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeVisible();
+      await expect(menu.getByRole("menuitem")).toHaveText([
+        "Add row",
+        "Add column",
+        "Delete row",
+        "Delete column",
+        "Delete table",
+      ]);
+      // A divider sits between the adding and the deleting.
+      await expect(menu.getByRole("separator")).toHaveCount(1);
+      if (item === "Add row") await shot(page, testInfo, "table-menu");
+      await click(menu.getByRole("menuitem", { name: item, exact: true }));
+      await saveDescription(page, ev.id, done);
+    };
+
+    await choose("Add row", (p) => p.rows === 3 && p.cells === 4);
+    await choose("Add column", (p) => p.headers === 3 && p.cells === 6);
+    await choose("Delete row", (p) => p.rows === 2 && p.cells === 3);
+    await choose("Delete column", (p) => p.headers === 2 && p.cells === 2);
+    await choose("Delete table", (p) => p.tables === 0);
+    expect(tableParts(await savedDescription(ev.id))).toEqual({
+      tables: 0,
+      rows: 0,
+      headers: 0,
+      cells: 0,
+    });
+  },
+);
+
+test(
+  "Confirm after Delete table, with the cursor out of any table, the Table button adds a new table instead of opening the menu",
+  // The toolbar scrolls sideways on a phone, so reaching the Table button
+  // differs by size; what the button does is the same.
+  { tag: "@both" },
+  async ({ context, page }) => {
+    await signIn(context, SEEDED.exec);
+    const ev = await makeSignUpEvent({ description: TABLE_HTML });
+    await page.goto(`/events/${ev.id}/edit`);
+    const description = page.getByRole("textbox", { name: "Description" });
+    await click(description.locator("td").first());
+    const opensMenu = menuTableButton(page);
+    await opensMenu.scrollIntoViewIfNeeded();
+    await click(opensMenu);
+    await click(
+      page.getByRole("menu").getByRole("menuitem", {
+        name: "Delete table",
+        exact: true,
+      }),
+    );
+    await expect(description.locator("table")).toHaveCount(0);
+
+    const adds = addTableButton(page);
+    await adds.scrollIntoViewIfNeeded();
+    await click(adds);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(description.locator("table")).toHaveCount(1);
+    await saveDescription(page, ev.id, (p) => p.tables === 1);
+  },
+);

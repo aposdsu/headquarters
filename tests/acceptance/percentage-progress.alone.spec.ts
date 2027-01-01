@@ -62,9 +62,7 @@ test("Confirm with the 'so far' view turned on in chapter settings, progress rea
   await expect(
     page.getByRole("heading", { name: "Requirements" }),
   ).toBeVisible();
-  await expect(
-    page.getByText("How percentage requirements show"),
-  ).toBeVisible();
+  await expect(page.getByText("Percentage display")).toBeVisible();
   await expect(
     page.getByRole("radio", { name: /^Including events to come/ }),
   ).toBeChecked();

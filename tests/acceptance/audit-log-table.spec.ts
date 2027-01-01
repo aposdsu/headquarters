@@ -35,7 +35,13 @@ needsDatabase();
 
 const PATH = "/admin/audit";
 const main = (page: Page) => page.getByRole("main");
-const HERE = new Date().getUTCFullYear();
+// The app compares years in the chapter's time zone, so "this year" must too.
+const HERE = Number(
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+  }).format(new Date()),
+);
 
 type Seed = {
   id?: string;
@@ -466,28 +472,28 @@ test("Confirm pressing an entry opens all of it beside the list, with the other 
   await seed([
     {
       id: ids[0],
-      at: `${HERE}-03-10T16:00:07Z`,
+      at: `${HERE}-03-15T16:00:07Z`,
       actorId: actor.id,
       record: `Uploads ${t}`,
       recordId,
     },
     {
       id: ids[1],
-      at: `${HERE}-03-11T16:00:00Z`,
+      at: `${HERE}-03-16T16:00:00Z`,
       actorId: actor.id,
       record: `Uploads ${t}`,
       recordId,
     },
     {
       id: ids[2],
-      at: `${HERE}-03-12T16:00:00Z`,
+      at: `${HERE}-03-17T16:00:00Z`,
       actorId: actor.id,
       record: `Uploads ${t}`,
       recordId,
     },
     {
       id: lone,
-      at: `${HERE}-03-13T16:00:00Z`,
+      at: `${HERE}-03-18T16:00:00Z`,
       actorId: actor.id,
       record: `Blog ${t}`,
     },
@@ -583,7 +589,7 @@ test("Confirm an entry that kept its role, verb, field and values shows every fa
   await seed([
     {
       id,
-      at: `${HERE}-03-10T16:00:07Z`,
+      at: `${HERE}-03-15T16:00:07Z`,
       actorId: actor.id,
       record: `Uploads ${t}`,
       role: "admin",
@@ -1068,7 +1074,7 @@ test("Confirm the audit log is drawn with each width's own layout and filter con
   const reader = await makeReader(`Draw${t}`);
   await seed(
     [1, 2, 3].map((n) => ({
-      at: `2026-03-1${n}T12:00:00Z`,
+      at: `${HERE}-03-1${n}T12:00:00Z`,
       actorId: reader.id,
       record: `Drawn ${t} ${n}`,
     })),

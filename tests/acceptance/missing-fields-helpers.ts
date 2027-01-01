@@ -7,7 +7,8 @@
 // - "Show" is a select (a native one or one that opens a list) in the "Missing
 //   fields" region, its options read "Any field" (no count: the heading's count
 //   says it), then one per field with its count, "Major (9)";
-// - "Show all 14" and "Fix in Membership" are links or buttons in their region.
+// - "Show all" (named like "Show all 14 in Missing fields") and "Fix in
+//   Membership" are links or buttons in their region.
 //
 // The lists cover the whole chapter and the database is shared, so a test finds
 // only the members it made.
@@ -39,7 +40,8 @@ export const rowFor = (
   member: { lastName: string },
 ) => memberRows(page, box).filter({ hasText: member.lastName });
 
-export const showAllIn = (box: Locator) => control(box, /^Show all [\d,]+$/);
+export const showAllIn = (box: Locator) =>
+  control(box, /^Show all [\d,]+ in (Missing fields|Email bounces)$/);
 
 /** Shows every row of a box that has more than it starts with. */
 export async function showAll(page: Page, box: Locator) {

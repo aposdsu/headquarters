@@ -294,7 +294,7 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
         ? {
             summary: `${treasurer.name} · ${president?.name ?? "No President chosen"}`,
           }
-        : { summary: "No Treasurer chosen", tone: "attention" as const }),
+        : { summary: "Treasurer not set", tone: "attention" as const }),
     });
   }
   if (on("blog") && can(access, "publish-blog-posts")) {

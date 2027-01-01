@@ -84,8 +84,7 @@ const matches = (s: BoardSwitch, words: string) => {
 
 const NO_JAVASCRIPT = (
   <NeedsJavaScriptNote>
-    Feature switches need JavaScript. Turn it on in your browser to change who
-    has them.
+    This page needs JavaScript. Turn it on in your browser.
   </NeedsJavaScriptNote>
 );
 
@@ -436,7 +435,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
     <Page
       title="Feature switches"
       width="full"
-      sub="Turn a feature off when it's broken, or try it with a few people before everyone gets it. Nothing changes for members until you save."
+      sub="Turn features on for some people or everyone. Changes apply when you save."
     >
       {live}
       {dialogs}
