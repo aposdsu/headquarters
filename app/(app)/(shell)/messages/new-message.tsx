@@ -104,7 +104,7 @@ export function NewMessage() {
     <DialogContent
       title={group ? "New group" : "New message"}
       changed={chosen.length > 0 || name.trim() !== ""}
-      bodyClassName="flex flex-col"
+      bodyClassName="flex flex-col pt-1"
       className="md:max-h-[min(82dvh,calc(100dvh-var(--toast-room,0px)-8px))]"
       footer={
         group ? (
@@ -356,6 +356,12 @@ export function PeopleList({
     )
     .sort((a, b) => a.name.localeCompare(b.name));
   if (found.length === 0) {
+    if (!search)
+      return (
+        <p role="status" className="py-2 text-fg-muted">
+          No other members.
+        </p>
+      );
     return (
       <p role="status" className="py-6 text-center text-fg-muted">
         {`No members match "${search}".`}
