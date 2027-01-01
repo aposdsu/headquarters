@@ -1375,7 +1375,7 @@ test("Confirm a phone's Settings list shows the line under each group's name in 
   skipUnlessPhone(page);
   const email = `alexandria.montgomery-fitzgerald.${tag()}@students.department-of-community-service.example.test`;
   await makeMember({
-    lastName: `Settingslist${tag()}`,
+    lastName: `Settings List ${tag()}`,
     email,
     signIn: true,
   });
