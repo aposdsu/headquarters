@@ -139,29 +139,38 @@ export default async function RequirementsPage({
                 )}
               </section>
             )}
-            {toClose && (
-              <section aria-labelledby="events-to-close-title">
-                <h2
-                  id="events-to-close-title"
-                  className={cn("mb-2", TYPE.sectionTitle)}
-                >
-                  Events to close
-                </h2>
-                {toClose === "failed" ? (
-                  <div className="rounded-md border border-border-default bg-canvas p-4">
-                    <Flash variant="danger" action={<TryAgain />}>
-                      Couldn&rsquo;t load events to close.
-                    </Flash>
-                  </div>
-                ) : (
-                  <EventsToClose
-                    rows={toClose.rows}
-                    tabs={toClose.all}
-                    panel={closePanel}
-                  />
-                )}
-              </section>
-            )}
+            {toClose &&
+              (toClose === "failed" ||
+                toClose.all ||
+                toClose.rows.length > 0) && (
+                <section aria-labelledby="events-to-close-title">
+                  <h2
+                    id="events-to-close-title"
+                    className={cn(
+                      "mb-2 flex items-center gap-2",
+                      TYPE.sectionTitle,
+                    )}
+                  >
+                    Events to close
+                    {toClose !== "failed" && (
+                      <Counter>{toClose.rows.length}</Counter>
+                    )}
+                  </h2>
+                  {toClose === "failed" ? (
+                    <div className="rounded-md border border-border-default bg-canvas p-4">
+                      <Flash variant="danger" action={<TryAgain />}>
+                        Couldn&rsquo;t load events to close.
+                      </Flash>
+                    </div>
+                  ) : (
+                    <EventsToClose
+                      rows={toClose.rows}
+                      tabs={toClose.all}
+                      panel={closePanel}
+                    />
+                  )}
+                </section>
+              )}
           </div>
         )}
       </div>
