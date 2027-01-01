@@ -1,6 +1,5 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { StatusLabel } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
@@ -23,19 +22,8 @@ import { NewRoleButton } from "./tabs";
 // where one member's permissions come from. Assigning roles is on Role assignments.
 export const instant = false;
 
-export default async function PermissionsPage({
-  searchParams,
-}: PageProps<"/permissions">) {
+export default async function PermissionsPage() {
   await requireFeature("roles-and-grants");
-  const params = await searchParams;
-  // The Grants and Admins tabs moved to Role assignments.
-  if (params.tab === "grants" || params.tab === "admins") {
-    redirect(
-      params.tab === "admins"
-        ? "/roles?tab=admins"
-        : `/roles${typeof params.term === "string" ? `?term=${params.term}` : ""}`,
-    );
-  }
   const access = await getRequestAccess();
   if (!access || !can(access, "change-permissions")) {
     return (
