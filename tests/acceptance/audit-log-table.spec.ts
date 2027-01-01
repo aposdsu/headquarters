@@ -233,7 +233,9 @@ test("Confirm the log opens as a table with Time, Person, Action, Record, Field,
     .poll(() => recordsShown(page, t))
     .toEqual([`New flyer ${t}`, `Mid flyer ${t}`, `Old flyer ${t}`]);
   const newest = rowsOf(page, `New flyer ${t}`);
-  expect(await cellOf(page, newest, "Time")).toBe(shown(`${YEAR}-03-15T16:41:00Z`));
+  expect(await cellOf(page, newest, "Time")).toBe(
+    shown(`${YEAR}-03-15T16:41:00Z`),
+  );
   expect(await cellOf(page, newest, "Person")).toBe(`Quinn Cols${t}`);
   // An entry from before values were kept has nothing to put in these.
   for (const column of ["Field", "Before", "After"]) {
@@ -1061,7 +1063,9 @@ test("Confirm on a phone each entry is a row with Sort and Filter, and pressing 
   const row = main(page).getByText(`Uploads ${t}`).first();
   await expect(row).toBeVisible();
   await expect(
-    main(page).getByText(`Morgan Ellis${t} · ${shown(`${YEAR}-03-15T16:12:00Z`)}`),
+    main(page).getByText(
+      `Morgan Ellis${t} · ${shown(`${YEAR}-03-15T16:12:00Z`)}`,
+    ),
   ).toBeVisible();
   await shot(page, testInfo, "audit-log-phone");
   await click(row);

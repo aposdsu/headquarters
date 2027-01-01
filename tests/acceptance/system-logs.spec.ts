@@ -324,8 +324,12 @@ test("Confirm the same error is one line with its count, first seen and last see
   const row = rowsOf(page, `Flood ${t}`);
   await expect(row).toHaveCount(1);
   expect(await cellOf(page, row, "Times")).toMatch(/^4,?812$/);
-  expect(await cellOf(page, row, "First seen")).toBe(shown(`${YEAR}-04-10T10:00:00Z`));
-  expect(await cellOf(page, row, "Last seen")).toBe(shown(`${YEAR}-04-12T16:41:00Z`));
+  expect(await cellOf(page, row, "First seen")).toBe(
+    shown(`${YEAR}-04-10T10:00:00Z`),
+  );
+  expect(await cellOf(page, row, "Last seen")).toBe(
+    shown(`${YEAR}-04-12T16:41:00Z`),
+  );
   await shot(page, testInfo, "logs-error-counted");
 });
 
