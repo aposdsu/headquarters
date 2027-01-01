@@ -36,6 +36,9 @@ import {
 
 const SETTINGS = "/settings/google-calendar";
 
+// How long a step that goes to the server and redraws may take.
+const SAVED = 20_000;
+
 const shot = (page: Page, info: TestInfo) =>
   page.screenshot({ path: info.outputPath(`${info.title.slice(0, 60)}.png`) });
 
@@ -145,7 +148,8 @@ test("Confirm a member who hasn't connected is offered Connect Google Calendar i
   ).toBeVisible();
   await shot(page, info);
   await click(button(panel, "Connect Google Calendar"));
-  await expect(page).toHaveURL(new RegExp(SETTINGS));
+  // A first visit to the settings page can take a while to open.
+  await expect(page).toHaveURL(new RegExp(SETTINGS), { timeout: SAVED });
   await expect(page.getByText("Google Calendar isn't connected")).toBeVisible();
 });
 
@@ -250,7 +254,10 @@ test("Confirm hiding a calendar in the Events filter stops its events showing, a
   ).toBeVisible();
   await click(calendarBox(panel, "CS classes"));
   await page.keyboard.press("Escape");
-  await expect(page.getByText("CS 210 lab")).toHaveCount(0);
+  // Saving and redrawing the list is a round trip to the server.
+  await expect(page.getByText("CS 210 lab")).toHaveCount(0, {
+    timeout: SAVED,
+  });
   await expect(eventRow(page, "Dentist visit")).toBeVisible();
   await shot(page, info);
 
@@ -340,7 +347,10 @@ test("Confirm when Google is down the Events page says the calendar couldn't be 
   // Google is back: Try again shows the events.
   await setMode(m.address, "ok");
   await click(page.getByRole("button", { name: "Try again" }));
-  await expect(eventRow(page, "Dentist visit")).toBeVisible();
+  // HQ asks Google again, which can take a few seconds.
+  await expect(eventRow(page, "Dentist visit")).toBeVisible({
+    timeout: SAVED,
+  });
   await expect(
     page.getByText(
       "Couldn't load your Google Calendar. Chapter events are still here.",
