@@ -2307,7 +2307,7 @@ async function tableTotal(page: Page) {
   );
 }
 
-test("Confirm Who owes what has totals, due dates and overdue boxes beside the list on desktop and above it on tablets and phones, with Download CSV in the term's box", async ({
+test("Confirm Who owes what has totals, due dates and overdue boxes beside the list on desktop, above it on tablets and below it on phones, with Download CSV in the term's box", async ({
   context,
   page,
 }, testInfo) => {
@@ -2393,13 +2393,22 @@ test("Confirm Who owes what has totals, due dates and overdue boxes beside the l
             first.y + first.height <= second.y
           );
         }
-        const search = await place(searchBox(page));
-        const above = aside.y + aside.height <= search.y;
-        return width >= 768
-          ? above &&
-              first.x + first.width <= second.x &&
-              Math.abs(first.y - second.y) < 2
-          : above && first.y + first.height <= second.y;
+        if (width >= 768) {
+          const search = await place(searchBox(page));
+          return (
+            aside.y + aside.height <= search.y &&
+            first.x + first.width <= second.x &&
+            Math.abs(first.y - second.y) < 2
+          );
+        }
+        // On phones the list comes first and the totals follow it.
+        const listed = await place(
+          owesRow(page, new RegExp(`Box${t}`)).first(),
+        );
+        return (
+          listed.y + listed.height <= aside.y &&
+          first.y + first.height <= second.y
+        );
       })
       .toBe(true);
   };

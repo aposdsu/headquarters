@@ -25,7 +25,7 @@ import {
   slugOf,
 } from "./reports-helpers";
 import { makeAccountType, makeMember, tag } from "./roster-helpers";
-import { click, needsDatabase, shot } from "./shell-helpers";
+import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Who may see members' contact phone and contact email is one setting for the
 // whole chapter (Profile fields), so these tests run apart from the rest and put
@@ -132,10 +132,12 @@ test("Confirm Who owes what has no Copy emails while members' contact emails are
   const open = async () => {
     await page.goto("/money");
     await searchField(page).fill(t);
+    // A table row on tablets and desktops, a list item on phones.
+    const main = page.getByRole("main");
     await expect(
-      page
-        .getByRole("main")
-        .getByRole("row", { name: new RegExp(owes.lastName) }),
+      isPhone(page)
+        ? main.getByRole("listitem").filter({ hasText: owes.lastName })
+        : main.getByRole("row", { name: new RegExp(owes.lastName) }),
     ).toBeVisible();
   };
   await open();
