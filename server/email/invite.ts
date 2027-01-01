@@ -21,7 +21,7 @@ import {
 import { Waiting, type Handler } from "../jobs/outbox.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
 import { Refusals } from "./refusals.ts";
-import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
+import { escapeHtml, sendEmails, type Email } from "./send.ts";
 
 // The email with an invitation's link, queued by the invitation actions.
 
@@ -57,9 +57,13 @@ export function inviteEmail(input: {
     kind: INVITE_EMAIL_KIND,
     to,
     subject: `Join ${app}`,
-    text: `${intro}\n\nAccept the invitation: ${url}\n`,
-    html: `<p>${escapeHtml(intro)}</p>\n<p>${link(url, "Accept invitation")}</p>`,
-    footer: after,
+    text: `${intro}\n\nAccept the invitation: ${url}\n\n${after}\n`,
+    html: `<p>${escapeHtml(intro)}</p>`,
+    action: { label: "Accept invitation", url },
+    note: escapeHtml(after),
+    footer: inviter
+      ? `You got this email because ${inviter} invited you to ${app}.`
+      : `You got this email because you were invited to ${app}.`,
     ...(mark && { mark }),
   };
 }
