@@ -21,7 +21,12 @@ export function PreviewFrame({ html, title }: { html: string; title: string }) {
         ]}
         onChange={setSize}
       />
-      <div className="mt-4 overflow-x-auto rounded-md border border-border-default">
+      <div
+        role="region"
+        aria-label={title}
+        tabIndex={0}
+        className="mt-4 overflow-x-auto rounded-md border border-border-default"
+      >
         <iframe
           title={title}
           srcDoc={html}

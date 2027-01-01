@@ -25,19 +25,15 @@ export default async function EmailTemplatesPage() {
               key={kind}
               className="border-t border-border-muted first:border-t-0"
             >
-              <Link
-                href={`/system/email-templates/${kind}`}
-                className="block px-4 py-3 hover:bg-control-hover"
-              >
-                <span
-                  className={cn("block text-link underline", TYPE.itemTitle)}
+              <div className="px-4 py-3">
+                <Link
+                  href={`/system/email-templates/${kind}`}
+                  className={cn("text-link underline", TYPE.itemTitle)}
                 >
                   {name}
-                </span>
-                <span className={cn("block text-fg-muted", TYPE.small)}>
-                  {when}
-                </span>
-              </Link>
+                </Link>
+                <p className={cn("text-fg-muted", TYPE.small)}>{when}</p>
+              </div>
             </li>
           ))}
         </ul>
