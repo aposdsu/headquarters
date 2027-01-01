@@ -41,6 +41,8 @@ type Columns = {
   toggle: (side: Side) => void;
   /** The widths the columns are drawn at, and null where one isn't drawn. */
   fit: ColumnsFit;
+  /** The widths the member asked for, which a narrow window draws narrower. */
+  widths: Record<Side, number>;
   /** Whether the window has room for each column, shown or not. */
   room: Record<Side, boolean>;
   /** The row that holds the columns and the calendar, measured by the calendar. */
@@ -114,10 +116,13 @@ export function SummaryProvider({
   };
   const toggle = (side: Side) => {
     const next = { ...hidden, [side]: !hidden[side] };
-    clearTimeout(saving.current);
     if (side === "summary")
       setCookie(SUMMARY_COOKIE, hidden.summary ? "shown" : "hidden");
-    else void saveChoices(saved(next.filters, widths));
+    else {
+      // The hidden choice goes with any width still waiting to be saved.
+      clearTimeout(saving.current);
+      void saveChoices(saved(next.filters, widths));
+    }
     setHidden(next);
     setSummaryOpen(false);
   };
@@ -138,6 +143,7 @@ export function SummaryProvider({
         hidden,
         toggle,
         fit,
+        widths,
         room: fits,
         setRoom,
         setWidth,
@@ -231,22 +237,26 @@ const BIG_STEP = 48;
  * `grows` is the direction of the arrow key that makes the column wider.
  */
 export function ResizeEdge({ side, label }: { side: Side; label: string }) {
-  const { fit, setWidth } = useColumns();
+  const { fit, widths, setWidth } = useColumns();
   const width = side === "filters" ? fit.filters : fit.summary;
   const most = side === "filters" ? fit.filtersMax : fit.summaryMax;
-  const drag = useRef<{ x: number; width: number } | null>(null);
+  const drag = useRef<{ x: number; width: number; last: number } | null>(null);
   if (width === null) return null;
   // The filters' edge is on their right, so moving it right widens them.
   const sign = side === "filters" ? 1 : -1;
   // What's kept is the width asked for, within the limits; a window too
   // narrow only draws it narrower (fitColumns), never changes it.
-  const set = (next: number, save = true) =>
-    setWidth(side, Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, next)), save);
+  const asked = widths[side];
+  const set = (next: number, save = true) => {
+    const clamped = Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, next));
+    if (drag.current) drag.current.last = clamped;
+    setWidth(side, clamped, save);
+  };
 
   const onKeyDown = (e: KeyboardEvent) => {
     const step = e.shiftKey ? BIG_STEP : STEP;
-    if (e.key === "ArrowRight") set(width + sign * step);
-    else if (e.key === "ArrowLeft") set(width - sign * step);
+    if (e.key === "ArrowRight") set(asked + sign * step);
+    else if (e.key === "ArrowLeft") set(asked - sign * step);
     else if (e.key === "Home") set(COLUMN_MIN);
     else if (e.key === "End") set(COLUMN_MAX);
     else if (e.key === "Enter") set(COLUMN_NORMAL);
@@ -255,7 +265,7 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
   };
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
-    drag.current = { x: e.clientX, width };
+    drag.current = { x: e.clientX, width: asked, last: asked };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
   };
@@ -265,8 +275,9 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
   };
   const onPointerUp = () => {
     if (!drag.current) return;
+    const { last } = drag.current;
     drag.current = null;
-    set(width);
+    set(last);
   };
 
   return (
