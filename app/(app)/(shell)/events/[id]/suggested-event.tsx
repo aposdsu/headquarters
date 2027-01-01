@@ -282,7 +282,7 @@ export async function SuggestedEvent({
       </div>
     </div>
   );
-  // In the details panel beside the closing queue: the body alone, in one
+  // In the details panel beside the Approvals list: the body alone, in one
   // column as on phones.
   if (narrow) return body;
   return (
@@ -290,8 +290,8 @@ export async function SuggestedEvent({
       title={event.title}
       width="list"
       {...(deciding && {
-        backLabel: "Closing queue",
-        backHref: "/closing-queue",
+        backLabel: "Approvals",
+        backHref: "/approvals",
       })}
     >
       <NeedsJavaScript />
