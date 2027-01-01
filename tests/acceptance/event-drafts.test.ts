@@ -458,3 +458,85 @@ describe("Editing an event that exists", () => {
     expect(await w.lib.listEventDrafts(w.db, w.maker.memberId)).toHaveLength(0);
   });
 });
+
+describe("A leftover draft row for an id that is now an event", () => {
+  /** An event made from a draft, with a stored file, and then a draft row for the same id, as a save that landed just after Create leaves. */
+  async function eventWithLeftoverDraft(w: Awaited<ReturnType<typeof world>>) {
+    const id = randomUUID();
+    await w.save(w.maker, id);
+    const fileId = await w.upload(w.maker, id);
+    const made = await w.events.createEvent(
+      w.db,
+      w.maker,
+      w.base({ id, files: [{ type: "upload", fileId, name: "flyer.png" }] }),
+    );
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+    await w.insert(w.s.eventDrafts, {
+      id,
+      memberId: w.maker.memberId,
+      form: { title: "Late save" },
+    });
+    return { id, fileId };
+  }
+
+  it("Confirm discarding a leftover draft row never deletes the existing event's pictures and files", async () => {
+    const w = await world();
+    const { id, fileId } = await eventWithLeftoverDraft(w);
+
+    await w.discard(w.maker, id);
+    await deleteQueuedObjects(w.db);
+
+    expect(await w.eventRows(id)).toHaveLength(1);
+    expect((await w.fileRow(fileId)).deletedAt).toBeNull();
+  });
+
+  it("Confirm deleting the maker's account never deletes the files of an event that a leftover draft row has the id of", async () => {
+    const w = await world();
+    const officer = await w.grantedOnly("delete-an-account");
+    const { fileId } = await eventWithLeftoverDraft(w);
+
+    const r = await (
+      await load("@root/server/actions/members.ts")
+    ).deleteAccount(w.db, officer, { memberId: w.maker.memberId });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    await deleteQueuedObjects(w.db);
+
+    expect((await w.fileRow(fileId)).deletedAt).toBeNull();
+  });
+
+  it("Confirm saving a draft for an id that already is an event saves nothing", async () => {
+    const w = await world();
+    const id = randomUUID();
+    const made = await w.events.createEvent(w.db, w.maker, w.base({ id }));
+    expect(made.ok, JSON.stringify(made)).toBe(true);
+
+    await w.save(w.maker, id, { title: "Late save" });
+
+    expect(await w.lib.listEventDrafts(w.db, w.maker.memberId)).toHaveLength(0);
+    const rows = await w.db.$client.query(
+      `select id from event_drafts where id = $1`,
+      [id],
+    );
+    expect(rows.rows).toHaveLength(0);
+  });
+
+  it("Confirm creating the event while its draft is being saved never leaves a draft row for an event", async () => {
+    const w = await world();
+    for (let i = 0; i < 5; i++) {
+      for (const draftFirst of [true, false]) {
+        const id = randomUUID();
+        if (draftFirst) await w.save(w.maker, id);
+        await Promise.allSettled([
+          w.events.createEvent(w.db, w.maker, w.base({ id })),
+          w.save(w.maker, id, { title: `Racing save ${i}` }),
+        ]);
+        expect(await w.eventRows(id), `event ${i}`).toHaveLength(1);
+        const rows = await w.db.$client.query(
+          `select id from event_drafts where id = $1`,
+          [id],
+        );
+        expect(rows.rows, `draft row ${i} ${draftFirst}`).toHaveLength(0);
+      }
+    }
+  });
+});
