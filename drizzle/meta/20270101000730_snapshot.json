@@ -1,6 +1,6 @@
 {
-  "id": "06875c8e-5f54-4a96-a430-8dd16e9c0b21",
-  "prevId": "07e0cf7e-65b2-45e4-a75a-b559d7f2574b",
+  "id": "73c7d33d-86f1-40f2-bbb5-56632d9ad455",
+  "prevId": "55f756b1-014c-473c-8a9f-31fce17a936b",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -5231,6 +5231,87 @@
           "value": "\"event_credits\".\"amount\" >= 0"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.event_drafts": {
+      "name": "event_drafts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form": {
+          "name": "form",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "event_drafts_member_idx": {
+          "name": "event_drafts_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_drafts_member_id_members_id_fk": {
+          "name": "event_drafts_member_id_members_id_fk",
+          "tableFrom": "event_drafts",
+          "tableTo": "members",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.event_files": {
@@ -15766,6 +15847,6 @@
     "tables": {}
   },
   "prevIds": [
-    "07e0cf7e-65b2-45e4-a75a-b559d7f2574b"
+    "55f756b1-014c-473c-8a9f-31fce17a936b"
   ]
 }
