@@ -30,7 +30,7 @@ import { loadChoices, shownKinds } from "@/server/notifications/preferences.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
 import { createTestDb } from "../support/db.ts";
 import { createFakeGoogle } from "./fake-google.ts";
-import { readMessage } from "./mail-reading.ts";
+import { readMessage } from "../support/mail-reading.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 
 // A route that must not touch the database finds none.

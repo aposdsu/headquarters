@@ -112,6 +112,7 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
+import { decodeRaw, parseMail } from "../support/mail-reading.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 
 async function load(specifier: string): Promise<any> {
@@ -168,37 +169,6 @@ afterEach(async () => {
 
 // --- reading a sent message --------------------------------------------------
 
-function unquote(body: string, encoding: string): string {
-  const e = encoding.toLowerCase();
-  if (e === "base64") return Buffer.from(body, "base64").toString("utf8");
-  if (e === "quoted-printable") {
-    return body
-      .replace(/=\r?\n/g, "")
-      .replace(/=([0-9A-F]{2})/gi, (_, h) =>
-        String.fromCharCode(parseInt(h, 16)),
-      );
-  }
-  return body;
-}
-
-function splitHead(raw: string) {
-  const i = raw.search(/\r?\n\r?\n/);
-  return {
-    head: raw.slice(0, i).replace(/\r?\n[ \t]+/g, " "),
-    body: raw.slice(i).replace(/^\r?\n\r?\n/, ""),
-  };
-}
-
-function headers(head: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of head.split(/\r?\n/)) {
-    const at = line.indexOf(":");
-    if (at > 0)
-      out[line.slice(0, at).toLowerCase()] = line.slice(at + 1).trim();
-  }
-  return out;
-}
-
 function tokenAfter(text: string): string | null {
   const prefix = `${APP_URL}/invite/`;
   const at = text.indexOf(prefix);
@@ -206,42 +176,12 @@ function tokenAfter(text: string): string | null {
   return /^[A-Za-z0-9_-]+/.exec(text.slice(at + prefix.length))?.[0] ?? null;
 }
 
-/** Top-level headers, plus the decoded text of every leaf part. */
+/** The shared reader, plus the accept link's token. */
 function parse(raw: string) {
-  const top = splitHead(raw);
-  const h = headers(top.head);
-  const texts: string[] = [];
-  const walk = (head: Record<string, string>, body: string) => {
-    const type = (head["content-type"] ?? "text/plain").toLowerCase();
-    const boundary = /boundary="?([^";]+)"?/i.exec(head["content-type"] ?? "");
-    if (type.startsWith("multipart/") && boundary) {
-      for (const chunk of body.split("--" + boundary[1]).slice(1)) {
-        if (chunk.startsWith("--")) break;
-        const p = splitHead(chunk.replace(/^\r?\n/, ""));
-        walk(headers(p.head), p.body);
-      }
-    } else {
-      texts.push(unquote(body, head["content-transfer-encoding"] ?? ""));
-    }
-  };
-  walk(h, top.body);
-  const text = texts.join("\n");
-  return {
-    h,
-    text,
-    to: /<([^>]+)>|([^\s<>,"]+@[^\s<>,"]+)/
-      .exec(h.to ?? "")
-      ?.slice(1, 3)
-      .find(Boolean) as string | undefined,
-    token: tokenAfter(text),
-  };
+  const m = parseMail(raw);
+  const text = m.parts.map((p) => p.text).join("\n");
+  return { ...m, text, token: tokenAfter(text) };
 }
-
-const decodeRaw = (body: string | null) =>
-  Buffer.from(
-    (JSON.parse(body ?? "{}") as { raw: string }).raw,
-    "base64url",
-  ).toString("utf8");
 
 // --- the world ---------------------------------------------------------------
 
@@ -1223,8 +1163,8 @@ describe("Sending 200 invitations through the outbox in batches", () => {
         (await w.list()).map((x: any) => [x.email as string, x.id as string]),
       );
       for (const mail of mails) {
-        expect(mail.h.subject).toBe("Join APO App");
-        expect(mail.h.from).toContain(SENDING);
+        expect(mail.headers.subject).toBe("Join APO App");
+        expect(mail.headers.from).toContain(SENDING);
         expect(mail.text).toContain("Priya Raman");
         expect(mail.token, mail.to).toBeTruthy();
         const found = await w.lib.findInvitationByToken(w.db, mail.token!);
@@ -1385,7 +1325,7 @@ describe("Adding an email to a person who has none", () => {
     expect(nia0.state).not.toBe("held");
     expect(nia0.state).not.toBe("no-email");
     const mail = w.mails()[0]!;
-    expect(mail.h.subject).toBe("Join APO App");
+    expect(mail.headers.subject).toBe("Join APO App");
     expect(mail.token).toBeTruthy();
     expect((await w.lib.findInvitationByToken(w.db, mail.token!))?.id).toBe(
       nia0.id,

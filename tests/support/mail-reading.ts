@@ -2,17 +2,25 @@
 // Not a test file.
 import { expect } from "vitest";
 
+/**
+ * Quoted-printable: drop soft line breaks, turn each =XX into its byte and
+ * every other character into its own UTF-8 bytes, then read the whole buffer
+ * as UTF-8, so a character that takes several =XX bytes comes out whole.
+ */
 function unquote(body: string, encoding: string): string {
   const e = encoding.toLowerCase();
   if (e === "base64") return Buffer.from(body, "base64").toString("utf8");
   if (e === "quoted-printable") {
-    // Each =XX is one byte, and a character such as a dash takes several, so a
-    // run of them is decoded together as UTF-8.
-    return body
-      .replace(/=\r?\n/g, "")
-      .replace(/(?:=[0-9A-F]{2})+/gi, (run) =>
-        Buffer.from(run.replaceAll("=", ""), "hex").toString("utf8"),
-      );
+    const joined = body.replace(/=\r?\n/g, "");
+    const chunks: Buffer[] = [];
+    let last = 0;
+    for (const m of joined.matchAll(/=([0-9A-F]{2})/gi)) {
+      chunks.push(Buffer.from(joined.slice(last, m.index), "utf8"));
+      chunks.push(Buffer.from([parseInt(m[1]!, 16)]));
+      last = m.index + 3;
+    }
+    chunks.push(Buffer.from(joined.slice(last), "utf8"));
+    return Buffer.concat(chunks).toString("utf8");
   }
   return body;
 }
@@ -23,7 +31,7 @@ function splitHead(raw: string) {
     body: raw.slice(i).replace(/^\r?\n\r?\n/, ""),
   };
 }
-function headers(head: string) {
+function headersOf(head: string) {
   const out: Record<string, string> = {};
   for (const line of head.split(/\r?\n/)) {
     const at = line.indexOf(":");
@@ -39,19 +47,29 @@ function decodeWords(v: string) {
       : unquote(t.replace(/_/g, " "), "quoted-printable"),
   );
 }
-/**
- * To address, subject, the plain and HTML parts, and the subject and every
- * text part joined as one string.
- */
-export function readMessage(rawJson: string) {
-  const raw = Buffer.from(
-    (JSON.parse(rawJson) as { raw: string }).raw,
+const addressIn = (v: string) => {
+  const m = /<([^>]+)>|([^\s<>,"]+@[^\s<>,"]+)/.exec(v);
+  return (m?.[1] ?? m?.[2] ?? "").toLowerCase();
+};
+
+/** The body of the Gmail API's `{raw: base64url(mime)}` request, as MIME text. */
+export const decodeRaw = (body: string | null) =>
+  Buffer.from(
+    (JSON.parse(body ?? "{}") as { raw: string }).raw,
     "base64url",
   ).toString("utf8");
+
+/**
+ * A built message (its MIME text): every header (lowercased names, raw
+ * values), each leaf part's type and decoded text, the plain and HTML parts
+ * joined, To/From/Reply-To addresses, the decoded subject, and the subject
+ * and every part joined as one string.
+ */
+export function parseMail(raw: string) {
   const top = splitHead(raw);
-  const h = headers(top.head);
-  const subject = decodeWords(h.subject ?? "");
-  const texts: string[] = [subject];
+  const headers = headersOf(top.head);
+  const subject = decodeWords(headers.subject ?? "");
+  const parts: { type: string; text: string }[] = [];
   let plain = "";
   let html = "";
   const walk = (head: Record<string, string>, body: string) => {
@@ -61,25 +79,34 @@ export function readMessage(rawJson: string) {
       for (const chunk of body.split("--" + boundary[1]).slice(1)) {
         if (chunk.startsWith("--")) break;
         const p = splitHead(chunk.replace(/^\r?\n/, ""));
-        walk(headers(p.head), p.body);
+        walk(headersOf(p.head), p.body);
       }
     } else {
       const decoded = unquote(body, head["content-transfer-encoding"] ?? "");
-      texts.push(decoded);
+      parts.push({ type: type.split(";")[0]!.trim(), text: decoded });
       if (type.startsWith("text/html")) html += decoded;
       else plain += decoded;
     }
   };
-  walk(h, top.body);
-  const to = /<([^>]+)>|([^\s<>,"]+@[^\s<>,"]+)/.exec(h.to ?? "");
+  walk(headers, top.body);
   return {
-    to: (to?.[1] ?? to?.[2] ?? "").toLowerCase(),
+    raw,
+    headers,
+    headerNames: Object.keys(headers),
+    parts,
+    to: addressIn(headers.to ?? ""),
+    from: addressIn(headers.from ?? ""),
+    replyTo: addressIn(headers["reply-to"] ?? ""),
     subject,
     plain,
     html,
-    text: texts.join("\n"),
+    text: [subject, ...parts.map((p) => p.text)].join("\n"),
   };
 }
+
+/** What Gmail was asked to send, from the request body it was given. */
+export const readMessage = (rawJson: string | null) =>
+  parseMail(decodeRaw(rawJson));
 
 const WHY =
   "You get this because the system admin chose you for this alert in Chapter App's settings.";

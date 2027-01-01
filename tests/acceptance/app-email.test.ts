@@ -28,6 +28,7 @@
 // goes through everything waiting is sent.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle, type FakeGoogle } from "./fake-google.ts";
+import { decodeRaw, parseMail } from "../support/mail-reading.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -79,72 +80,10 @@ const email = (address: string, extra: Partial<Email> = {}): Email => ({
 
 // --- reading a built message -------------------------------------------------
 
-function unquote(body: string, encoding: string): string {
-  const e = encoding.toLowerCase();
-  if (e === "base64") return Buffer.from(body, "base64").toString("utf8");
-  if (e === "quoted-printable") {
-    return body
-      .replace(/=\r?\n/g, "")
-      .replace(/=([0-9A-F]{2})/gi, (_, h) =>
-        String.fromCharCode(parseInt(h, 16)),
-      );
-  }
-  return body;
-}
-
-function splitHead(raw: string): { head: string; body: string } {
-  const i = raw.search(/\r?\n\r?\n/);
-  return {
-    head: raw.slice(0, i).replace(/\r?\n[ \t]+/g, " "),
-    body: raw.slice(i).replace(/^\r?\n\r?\n/, ""),
-  };
-}
-
-function headers(head: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of head.split(/\r?\n/)) {
-    const at = line.indexOf(":");
-    if (at > 0)
-      out[line.slice(0, at).toLowerCase()] = line.slice(at + 1).trim();
-  }
-  return out;
-}
-
-/** Top-level headers, plus each leaf part's content type and decoded text. */
-function parse(raw: string) {
-  const top = splitHead(raw);
-  const h = headers(top.head);
-  const parts: { type: string; text: string }[] = [];
-  const walk = (head: Record<string, string>, body: string) => {
-    const type = (head["content-type"] ?? "text/plain").toLowerCase();
-    const boundary = /boundary="?([^";]+)"?/i.exec(head["content-type"] ?? "");
-    if (type.startsWith("multipart/") && boundary) {
-      for (const chunk of body.split("--" + boundary[1]).slice(1)) {
-        if (chunk.startsWith("--")) break;
-        const p = splitHead(chunk.replace(/^\r?\n/, ""));
-        walk(headers(p.head), p.body);
-      }
-    } else {
-      parts.push({
-        type: type.split(";")[0].trim(),
-        text: unquote(body, head["content-transfer-encoding"] ?? ""),
-      });
-    }
-  };
-  walk(h, top.body);
-  return { h, parts, raw };
-}
-
 const addrs = (value: string | undefined) =>
   [...(value ?? "").matchAll(/<([^>]+)>|([^\s<>,"]+@[^\s<>,"]+)/g)].map(
     (m) => m[1] ?? m[2],
   );
-
-const decodeRaw = (body: string | null) =>
-  Buffer.from(
-    (JSON.parse(body ?? "{}") as { raw: string }).raw,
-    "base64url",
-  ).toString("utf8");
 
 // --- the world ---------------------------------------------------------------
 
@@ -198,7 +137,7 @@ async function world(settings: Record<string, unknown> = {}) {
   const accepted: string[] = [];
   const fetch = (async (url: string, init?: RequestInit) => {
     if (url === SEND && typeof init?.body === "string") {
-      const to = addrs(parse(decodeRaw(init.body)).h.to);
+      const to = addrs(parseMail(decodeRaw(init.body)).headers.to);
       if (to.some((a) => refuse.has(a))) {
         return new Response("{}", { status: 503 });
       }
@@ -243,10 +182,10 @@ async function world(settings: Record<string, unknown> = {}) {
       key: string;
       doneAt: Date | null;
     }[];
-  const sent = () => accepted.map((body) => parse(decodeRaw(body)));
-  const sentTo = () => sent().map((m) => addrs(m.h.to)[0]);
+  const sent = () => accepted.map((body) => parseMail(decodeRaw(body)));
+  const sentTo = () => sent().map((m) => addrs(m.headers.to)[0]);
   const build = async (e: Email) =>
-    parse((await send.buildMessage(db, e)).toString("utf8"));
+    parseMail((await send.buildMessage(db, e)).toString("utf8"));
 
   return {
     db,
@@ -279,11 +218,11 @@ describe("Delivering a queued email", () => {
     const send = w.google.calls.find((c) => c.url === SEND)!;
     expect(send.headers.authorization).toMatch(/^Bearer fake-access-token/);
 
-    expect(message.h.from).toMatch(
+    expect(message.headers.from).toMatch(
       /^"?Delta Chapter App"? <notifications@example\.test>$/,
     );
-    expect(addrs(message.h.to)).toEqual(["pat@example.test"]);
-    expect(message.h.subject).toBe("Hello pat@example.test");
+    expect(addrs(message.headers.to)).toEqual(["pat@example.test"]);
+    expect(message.headers.subject).toBe("Hello pat@example.test");
     const plain = message.parts.find((p) => p.type === "text/plain");
     const html = message.parts.find((p) => p.type === "text/html");
     expect(plain?.text).toContain("Plain words for pat@example.test");
@@ -298,7 +237,7 @@ describe("Delivering a queued email", () => {
     const w = await world({ senderName: "Delta Officers" });
     await w.queue("email-1", [email("pat@example.test")]);
     await w.deliver();
-    expect(w.sent()[0].h.from).toMatch(
+    expect(w.sent()[0].headers.from).toMatch(
       /^"?Delta Officers"? <notifications@example\.test>$/,
     );
   });
@@ -321,8 +260,8 @@ describe("The reply address", () => {
   it("Confirm an automatic email replies to the chapter's contact address", async () => {
     const w = await world();
     const message = await w.build(email("pat@example.test"));
-    expect(addrs(message.h["reply-to"])).toEqual([CONTACT]);
-    expect(message.h.from).toMatch(/<notifications@example\.test>/);
+    expect(addrs(message.headers["reply-to"])).toEqual([CONTACT]);
+    expect(message.headers.from).toMatch(/<notifications@example\.test>/);
   });
 
   it("Confirm a group email an officer sends replies to that officer's contact email", async () => {
@@ -330,13 +269,15 @@ describe("The reply address", () => {
     const message = await w.build(
       email("pat@example.test", { replyTo: OFFICER }),
     );
-    expect(addrs(message.h["reply-to"])).toEqual([OFFICER]);
+    expect(addrs(message.headers["reply-to"])).toEqual([OFFICER]);
   });
 
   it("Confirm the reply address follows a change to the contact address", async () => {
     const w = await world({ contactEmail: "new-contact@example.test" });
     const message = await w.build(email("pat@example.test"));
-    expect(addrs(message.h["reply-to"])).toEqual(["new-contact@example.test"]);
+    expect(addrs(message.headers["reply-to"])).toEqual([
+      "new-contact@example.test",
+    ]);
   });
 });
 
@@ -348,8 +289,8 @@ describe("Emails a member can turn off", () => {
     const message = await w.build(
       email("pat@example.test", { unsubscribe: { url: URL } }),
     );
-    expect(message.h["list-unsubscribe"]).toContain(`<${URL}>`);
-    expect(message.h["list-unsubscribe-post"]).toBe(
+    expect(message.headers["list-unsubscribe"]).toContain(`<${URL}>`);
+    expect(message.headers["list-unsubscribe-post"]).toBe(
       "List-Unsubscribe=One-Click",
     );
     const plain = message.parts.find((p) => p.type === "text/plain")!;
@@ -363,8 +304,8 @@ describe("Emails a member can turn off", () => {
   it("Confirm an email that can't be turned off has no unsubscribe header and no settings link", async () => {
     const w = await world();
     const message = await w.build(email("pat@example.test"));
-    expect(message.h["list-unsubscribe"]).toBeUndefined();
-    expect(message.h["list-unsubscribe-post"]).toBeUndefined();
+    expect(message.headers["list-unsubscribe"]).toBeUndefined();
+    expect(message.headers["list-unsubscribe-post"]).toBeUndefined();
     expect(message.raw).not.toContain("/settings/notifications");
     const html = message.parts.find((p) => p.type === "text/html")!;
     expect(html.text).not.toContain("/settings/notifications");

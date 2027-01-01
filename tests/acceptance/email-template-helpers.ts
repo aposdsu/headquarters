@@ -1,7 +1,7 @@
 // Builds a message with the app's own builder and reads it back the way a mail
 // app would. Not a test file.
 import { vi } from "vitest";
-import { readMessage } from "./mail-reading.ts";
+import { readMessage } from "../support/mail-reading.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 
 export const SITE = "https://hq.example.test";

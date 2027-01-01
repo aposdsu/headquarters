@@ -15,7 +15,7 @@ import { sendSystemAdminLinkEmail } from "@/server/email/system-admin-link.ts";
 import { twoStepCodeEmail } from "@/server/email/two-step-code.ts";
 import { createTestDb } from "../support/db.ts";
 import { accountSetting } from "../support/google-accounts.ts";
-import { readMessage } from "../acceptance/mail-reading.ts";
+import { readMessage } from "../support/mail-reading.ts";
 import {
   linkTexts,
   logos,

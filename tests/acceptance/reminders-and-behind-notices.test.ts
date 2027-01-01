@@ -121,6 +121,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
+import { readMessage } from "../support/mail-reading.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
 import { accountSetting } from "../support/google-accounts.ts";
@@ -193,77 +194,10 @@ const boldOf = (n: Rec) =>
     .map((p) => p.text);
 const keyOf = (n: Rec) => n.key as string;
 
-function unquote(body: string, encoding: string): string {
-  const e = encoding.toLowerCase();
-  if (e === "base64") return Buffer.from(body, "base64").toString("utf8");
-  if (e === "quoted-printable") {
-    const bytes: number[] = [];
-    const joined = body.replace(/=\r?\n/g, "");
-    for (let i = 0; i < joined.length; i++) {
-      if (
-        joined[i] === "=" &&
-        /^[0-9A-F]{2}$/i.test(joined.slice(i + 1, i + 3))
-      ) {
-        bytes.push(parseInt(joined.slice(i + 1, i + 3), 16));
-        i += 2;
-      } else bytes.push(...Buffer.from(joined[i]!, "utf8"));
-    }
-    return Buffer.from(bytes).toString("utf8");
-  }
-  return body;
-}
-function splitHead(raw: string) {
-  const i = raw.search(/\r?\n\r?\n/);
-  return {
-    head: raw.slice(0, i).replace(/\r?\n[ \t]+/g, " "),
-    body: raw.slice(i).replace(/^\r?\n\r?\n/, ""),
-  };
-}
-function headersOf(head: string) {
-  const out: Record<string, string> = {};
-  for (const line of head.split(/\r?\n/)) {
-    const at = line.indexOf(":");
-    if (at > 0)
-      out[line.slice(0, at).toLowerCase()] = line.slice(at + 1).trim();
-  }
-  return out;
-}
-const decodeWords = (v: string) =>
-  v.replace(/=\?utf-8\?([bq])\?([^?]*)\?=/gi, (_, k, t) =>
-    k.toLowerCase() === "b"
-      ? Buffer.from(t, "base64").toString("utf8")
-      : unquote(t.replace(/_/g, " "), "quoted-printable"),
-  );
-
-/** What Gmail was asked to send: who to, the subject and the plain-text part. */
+/** What Gmail was asked to send; `text` is the plain-text part. */
 function readMail(rawJson: string) {
-  const raw = Buffer.from(
-    (JSON.parse(rawJson) as { raw: string }).raw,
-    "base64url",
-  ).toString("utf8");
-  const top = splitHead(raw);
-  const h = headersOf(top.head);
-  let text = "";
-  const walk = (head: Record<string, string>, body: string) => {
-    const type = (head["content-type"] ?? "text/plain").toLowerCase();
-    const boundary = /boundary="?([^";]+)"?/i.exec(head["content-type"] ?? "");
-    if (type.startsWith("multipart/") && boundary) {
-      for (const chunk of body.split("--" + boundary[1]).slice(1)) {
-        if (chunk.startsWith("--")) break;
-        const p = splitHead(chunk.replace(/^\r?\n/, ""));
-        walk(headersOf(p.head), p.body);
-      }
-    } else if (!type.startsWith("text/html")) {
-      text += unquote(body, head["content-transfer-encoding"] ?? "");
-    }
-  };
-  walk(h, top.body);
-  const to = /<([^>]+)>|([^\s<>,"]+@[^\s<>,"]+)/.exec(h.to ?? "");
-  return {
-    to: (to?.[1] ?? to?.[2] ?? "").toLowerCase(),
-    subject: decodeWords(h.subject ?? ""),
-    text: text.replace(/[  ]/g, " "),
-  };
+  const m = readMessage(rawJson);
+  return { to: m.to, subject: m.subject, text: m.plain };
 }
 
 const must = (r: Rec): Rec => {

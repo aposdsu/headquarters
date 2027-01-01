@@ -69,7 +69,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
-import { expectAlertLayout, readMessage } from "./mail-reading.ts";
+import { expectAlertLayout, readMessage } from "../support/mail-reading.ts";
 import { jobWorkSource } from "./job-work-source.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 

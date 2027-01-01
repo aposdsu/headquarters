@@ -41,6 +41,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
+import { decodeRaw, parseMail } from "../support/mail-reading.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 
@@ -96,39 +97,6 @@ afterEach(async () => {
 
 // --- reading a sent message --------------------------------------------------
 
-function unquote(body: string, encoding: string): string {
-  const e = encoding.toLowerCase();
-  if (e === "base64") return Buffer.from(body, "base64").toString("utf8");
-  if (e === "quoted-printable") {
-    // Each =XX is one byte of UTF-8, so a character can span several.
-    const bytes = body
-      .replace(/=\r?\n/g, "")
-      .replace(/=([0-9A-F]{2})/gi, (_, h) =>
-        String.fromCharCode(parseInt(h, 16)),
-      );
-    return Buffer.from(bytes, "latin1").toString("utf8");
-  }
-  return body;
-}
-
-function splitHead(raw: string) {
-  const i = raw.search(/\r?\n\r?\n/);
-  return {
-    head: raw.slice(0, i).replace(/\r?\n[ \t]+/g, " "),
-    body: raw.slice(i).replace(/^\r?\n\r?\n/, ""),
-  };
-}
-
-function headers(head: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const line of head.split(/\r?\n/)) {
-    const at = line.indexOf(":");
-    if (at > 0)
-      out[line.slice(0, at).toLowerCase()] = line.slice(at + 1).trim();
-  }
-  return out;
-}
-
 /** The accept link's token: what follows the app's own address and /invite/. */
 function tokenAfter(text: string): string | null {
   const prefix = `${APP_URL}/invite/`;
@@ -137,43 +105,12 @@ function tokenAfter(text: string): string | null {
   return /^[A-Za-z0-9_-]+/.exec(text.slice(at + prefix.length))?.[0] ?? null;
 }
 
-/** Top-level headers, plus the decoded text of every leaf part. */
+/** The shared reader, plus the accept link's token. */
 function parse(raw: string) {
-  const top = splitHead(raw);
-  const h = headers(top.head);
-  const texts: string[] = [];
-  const walk = (head: Record<string, string>, body: string) => {
-    const type = (head["content-type"] ?? "text/plain").toLowerCase();
-    const boundary = /boundary="?([^";]+)"?/i.exec(head["content-type"] ?? "");
-    if (type.startsWith("multipart/") && boundary) {
-      for (const chunk of body.split("--" + boundary[1]).slice(1)) {
-        if (chunk.startsWith("--")) break;
-        const p = splitHead(chunk.replace(/^\r?\n/, ""));
-        walk(headers(p.head), p.body);
-      }
-    } else {
-      texts.push(unquote(body, head["content-transfer-encoding"] ?? ""));
-    }
-  };
-  walk(h, top.body);
-  const text = texts.join("\n");
-  return {
-    h,
-    text,
-    to: /<([^>]+)>|([^\s<>,"]+@[^\s<>,"]+)/
-      .exec(h.to ?? "")
-      ?.slice(1, 3)
-      .find(Boolean),
-    // The accept link's token: whatever follows /invite/ in the app's own address.
-    token: tokenAfter(text),
-  };
+  const m = parseMail(raw);
+  const text = m.parts.map((p) => p.text).join("\n");
+  return { ...m, text, token: tokenAfter(text) };
 }
-
-const decodeRaw = (body: string | null) =>
-  Buffer.from(
-    (JSON.parse(body ?? "{}") as { raw: string }).raw,
-    "base64url",
-  ).toString("utf8");
 
 // --- the world ---------------------------------------------------------------
 
@@ -410,9 +347,9 @@ describe("Inviting one person", () => {
     const [mail, ...rest] = w.mails();
     expect(rest).toHaveLength(0);
     expect(mail.to).toBe("liam.patel@example.test");
-    expect(mail.h.subject).toBe("Join APO App");
-    expect(mail.h.from).toContain(SENDING);
-    expect(mail.h.from).toContain("APO App");
+    expect(mail.headers.subject).toBe("Join APO App");
+    expect(mail.headers.from).toContain(SENDING);
+    expect(mail.headers.from).toContain("APO App");
     expect(mail.text).toContain("Priya Raman");
     expect(mail.token, "the email holds an accept link").toBeTruthy();
     expect(mail.text).toContain(`${APP_URL}/invite/${mail.token}`);
@@ -661,7 +598,7 @@ describe("An invitation whose email bounced", () => {
     const mails = w.mails();
     expect(mails).toHaveLength(2);
     expect(mails[1]!.to).toBe("liam.fixed@example.test");
-    expect(mails[1]!.h.subject).toBe("Join APO App");
+    expect(mails[1]!.headers.subject).toBe("Join APO App");
     expect(mails[1]!.token).toBeTruthy();
     expect(mails[1]!.token).not.toBe(first.token);
     expect(
@@ -725,7 +662,7 @@ describe("Resending an invitation", () => {
     const mails = w.mails();
     expect(mails).toHaveLength(2);
     expect(mails[1]!.to).toBe("liam.patel@example.test");
-    expect(mails[1]!.h.subject).toBe("Join APO App");
+    expect(mails[1]!.headers.subject).toBe("Join APO App");
     expect(mails[1]!.token).toBeTruthy();
     expect(mails[1]!.token).not.toBe(first.token);
 
@@ -1008,7 +945,8 @@ describe("Telling the old address that an invitation has moved", () => {
         .mails()
         .filter(
           (m: any) =>
-            m.h.subject === "Your APO App invitation is going to a new address",
+            m.headers.subject ===
+            "Your APO App invitation is going to a new address",
         );
       expect(notices).toHaveLength(1);
       expect(notices[0]!.to).toBe("liam.patel@example.test");
@@ -1068,7 +1006,7 @@ const MOVED_SUBJECT = "Your APO App invitation is going to a new address";
 const noticesTo = (w: World) =>
   w
     .mails()
-    .filter((m: any) => m.h.subject === MOVED_SUBJECT)
+    .filter((m: any) => m.headers.subject === MOVED_SUBJECT)
     .map((m: any) => m.to);
 const moveFromTable = async (w: World, memberId: string, address: string) => {
   const r = await corrections[1][1](w, w.inviter, memberId, address);
@@ -1161,7 +1099,7 @@ describe("Before an invitation is accepted", () => {
     await moved("before-accepting");
     expect(await noticeEmails()).toEqual([]);
     expect(await w.deliver()).toMatchObject({ failed: 0 });
-    expect(w.mails().map((m: any) => [m.to, m.h.subject])).toEqual([
+    expect(w.mails().map((m: any) => [m.to, m.headers.subject])).toEqual([
       ["liam.patel@example.test", "Join APO App"],
     ]);
 

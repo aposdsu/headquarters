@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
-import { readMessage } from "./mail-reading.ts";
+import { readMessage } from "../support/mail-reading.ts";
 import { createFakeR2 } from "./support/fake-r2.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
 import { accountSetting } from "../support/google-accounts.ts";
