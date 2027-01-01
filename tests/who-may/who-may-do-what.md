@@ -269,6 +269,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | family-tree.updateFamily | Manage families |
 | feature-switches.saveSwitchesAsSystemAdmin | System admin |
 | files.confirmUpload | The member who uploaded it |
+| files.discardUpload | The member who uploaded it |
 | files.uploadLink | Everyone signed in |
 | google-calendar.addEventToGoogleCalendar | The member themself, for an event they're signed up for |
 | google-calendar.addSignedUpEvents | Everyone signed in |

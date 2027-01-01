@@ -356,7 +356,11 @@ export function AdjustmentsBox({
               onClick={() => setChanging(a)}
               className="flex w-full items-start gap-3 px-4 py-3 text-left focus-inside enabled:hover:bg-control-hover"
             >
-              <MemberAvatar initials={a.member.initials} size={32} />
+              <MemberAvatar
+                initials={a.member.initials}
+                photoUrl={a.member.photoUrl}
+                size={32}
+              />
               <span className="min-w-0 flex-1">
                 <span className={cn("block", TYPE.itemTitle)}>
                   {a.member.name}

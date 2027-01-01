@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
 import { handCreditByMember, listCredits } from "@/server/credit";
+import { loadPhotoUrls } from "@/server/members/photos";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { can } from "@/server/permissions/check";
@@ -67,6 +68,8 @@ export default async function MemberRequirementPage({
       getChapterSettings(db),
     ]);
   if (!member) notFound();
+  const photoUrl =
+    (await loadPhotoUrls(db, [member.id], "small")).get(member.id) ?? null;
   const row = progress.filter((p) => p.requirementId === r.id);
   const editable = term.isCurrent;
   const termQuery = editable ? "" : `&term=${term.id}`;
@@ -105,6 +108,7 @@ export default async function MemberRequirementPage({
                 id: member.id,
                 name: member.name,
                 initials: member.initials,
+                photoUrl,
                 detail: "",
               },
             ]}

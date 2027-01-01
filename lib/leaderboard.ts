@@ -6,6 +6,8 @@ export type BoardMember = {
   /** The preferred first name and last name, as everywhere. */
   name: string;
   initials: string;
+  /** A link to their photo, or null for their initials. */
+  photoUrl: string | null;
   /** "Fall 2025", or null for a member with none. */
   pnmClass: string | null;
   /** When the class started, to order classes by: "2025-08-01", "" for none. */
