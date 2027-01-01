@@ -282,6 +282,7 @@ function DeleteChat({ hq, timeZone, chat, onClose }: OfChat) {
       description={`Nobody can write in it from now on. ${
         chat.size === 1 ? "Its 1 person" : `Its ${people(chat.size)}`
       } can read it for 30 more days, then it's deleted for good.`}
+      footerWeight="equal"
       footer={
         <>
           <DialogClose asChild>

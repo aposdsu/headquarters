@@ -18,10 +18,10 @@
 //       looks at the day so far and the day before, each level alerts once per
 //       day counted; storage once per level per month.
 //   server/actions/alert-settings.ts
-//     saveAlertRecipients(db, { memberIds }) (defineSystemAction)
-//     saveAdvisorEmail(db, { email }) (defineSystemAction "system.advisor-email";
-//       an empty email removes the advisorEmail row). The page's one Save
-//       sends both.
+//     saveAlertSettings(db, { memberIds, email }) (defineSystemAction
+//       "system.alert-settings"): one transaction for both, so a refused
+//       email leaves the recipients unsaved too. An empty email removes the
+//       advisorEmail row. Audit entries only for what differed.
 //   server/actions/upload-settings.ts
 //     saveUploadSettings(db, { documentCapBytes }) (defineSystemAction)
 //   server/storage/files.ts
@@ -120,11 +120,8 @@ async function world() {
     input: { memberIds?: string[]; advisorEmail?: string } = {},
   ) => {
     const actions = await load("@root/server/actions/alert-settings.ts");
-    const people = await actions.saveAlertRecipients(db, {
+    return actions.saveAlertSettings(db, {
       memberIds: input.memberIds ?? [],
-    });
-    if (!people.ok) return people;
-    return actions.saveAdvisorEmail(db, {
       email: input.advisorEmail ?? ADVISOR,
     });
   };
@@ -194,6 +191,86 @@ describe("Alert settings", () => {
     await w.jobs("2027-02-20", 900);
     await w.sweep("2027-02-20T11:00:00Z");
     expect(w.sentTo()).toEqual([ADMIN]);
+  });
+});
+
+describe("Saving the alert settings is one save", () => {
+  const entries = async (w: Awaited<ReturnType<typeof world>>) =>
+    (await w.db.select().from(w.s.auditLog)).filter(
+      (r: { action: string }) => r.action === "system.alert-settings",
+    ) as {
+      summary: string;
+      recordId: string;
+      verb: string | null;
+      before: string | null;
+      after: string | null;
+      withheld: boolean | null;
+    }[];
+
+  it("Confirm a refused advisor email leaves the chosen people unsaved too, and writes no audit entry", async () => {
+    const w = await world();
+    const chosen = await w.member("chosen@example.test");
+    const result = await w.save({
+      memberIds: [chosen],
+      advisorEmail: "not-an-email",
+    });
+    expect(result).toMatchObject({ ok: false, error: "invalid-input" });
+    expect(JSON.stringify(result.fieldErrors)).toContain(
+      "Enter an email address, like name@example.com.",
+    );
+    const { getAlertRecipients } = await load("@root/server/meter-alerts.ts");
+    expect(await getAlertRecipients(w.db)).toEqual([]);
+    expect(await stored(w, "advisorEmail")).toEqual([ADVISOR]);
+    expect(await entries(w)).toEqual([]);
+  });
+
+  it("Confirm changing only the people writes one entry, Changed who gets the alerts", async () => {
+    const w = await world();
+    const chosen = await w.member("chosen@example.test");
+    expect(await w.save({ memberIds: [chosen] })).toMatchObject({ ok: true });
+    expect(await entries(w)).toMatchObject([
+      { summary: "Changed who gets the alerts", recordId: "recipients" },
+    ]);
+  });
+
+  it("Confirm changing only the address writes one entry that doesn't keep the address", async () => {
+    const w = await world();
+    expect(await w.save({ advisorEmail: "new@example.test" })).toMatchObject({
+      ok: true,
+    });
+    const rows = await entries(w);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      summary: "Changed the advisor's email address",
+    });
+    expect(JSON.stringify(rows)).not.toContain("new@example.test");
+    expect(JSON.stringify(rows)).not.toContain(ADVISOR);
+  });
+
+  it("Confirm clearing the address writes Cleared the advisor's email address, and changing both writes two entries", async () => {
+    const w = await world();
+    expect(await w.save({ advisorEmail: "" })).toMatchObject({ ok: true });
+    expect(await entries(w)).toMatchObject([
+      { summary: "Cleared the advisor's email address" },
+    ]);
+    const chosen = await w.member("chosen@example.test");
+    expect(
+      await w.save({ memberIds: [chosen], advisorEmail: "back@example.test" }),
+    ).toMatchObject({ ok: true });
+    expect((await entries(w)).map((r) => r.summary).sort()).toEqual([
+      "Changed the advisor's email address",
+      "Changed who gets the alerts",
+      "Cleared the advisor's email address",
+    ]);
+  });
+
+  it("Confirm saving what is already saved writes no entry", async () => {
+    const w = await world();
+    const chosen = await w.member("chosen@example.test");
+    await w.save({ memberIds: [chosen] });
+    const before = (await entries(w)).length;
+    expect(await w.save({ memberIds: [chosen] })).toMatchObject({ ok: true });
+    expect((await entries(w)).length).toBe(before);
   });
 });
 

@@ -513,6 +513,7 @@ function Delete({ position }: { position: Position }) {
       <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
         <DialogContent
           title={`Delete ${position.name}?`}
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

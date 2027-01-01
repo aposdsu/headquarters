@@ -239,6 +239,12 @@ export function everythingAsked(root: string): Asked[] {
   const source = readSource(root);
   const asked: Asked[] = [];
   const pathOf = (file: string) => slashes(relative(root, file));
+  /** A file's area: its name, or its folder's name under server/actions. */
+  const areaOf = (file: string) =>
+    (/^server\/actions\/[^/]+\//.test(pathOf(file))
+      ? basename(dirname(file))
+      : basename(file)
+    ).replace(/\.tsx?$/, "");
 
   /** The value behind a constant, past `as const` and the like. */
   function valueOf(
@@ -296,7 +302,7 @@ export function everythingAsked(root: string): Asked[] {
     for (const [name, top] of source.open(file).tops) {
       const made = definition(top.node);
       if (!made) continue;
-      const area = basename(file).replace(/\.tsx?$/, "");
+      const area = areaOf(file);
       const value =
         made.kind === "system" ? null : property(file, made.spec, "permission");
       const permission = value && ts.isStringLiteral(value) ? value.text : null;

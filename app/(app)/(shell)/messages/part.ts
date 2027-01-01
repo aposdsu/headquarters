@@ -8,6 +8,7 @@
 // Everything is drawn in `order`, lower first.
 
 import type { LucideIcon } from "lucide-react";
+import type { ButtonWeight } from "@/components/ui/button-group";
 import type { ComponentType, ReactNode } from "react";
 import type { ChatView, MessageView, Thing } from "@/lib/messages/shapes";
 import type { Messages } from "./context";
@@ -92,6 +93,8 @@ export type PartSheet =
       body: ReactNode;
       /** Its buttons. */
       footer?: ReactNode;
+      /** How its buttons share the width: `equal` for a delete or remove question. */
+      footerWeight?: ButtonWeight;
     }
   /** One that draws its own `DialogContent`, for a title or buttons that change with what's in it. */
   | { Whole: ComponentType };

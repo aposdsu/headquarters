@@ -64,6 +64,7 @@ export function PersonSheet({
       <DialogContent
         title={`Remove ${name} from the group?`}
         description={`${first} stops getting this group's messages. The group sees that you removed ${first}.`}
+        footerWeight="equal"
         footer={
           <>
             <DialogClose asChild>

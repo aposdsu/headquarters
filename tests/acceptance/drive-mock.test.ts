@@ -31,7 +31,7 @@ import {
   shareWithAnyone,
 } from "../../server/shared-files/drive.ts";
 import {
-  isUsableFolder,
+  usableFolder,
   shareUpload,
   startUpload,
 } from "../../server/shared-files/uploads.ts";
@@ -271,9 +271,9 @@ describe("the mock of Google Drive", () => {
       "HQ uploads",
       "FOLDERS",
     );
-    expect(await isUsableFolder(w.db, folderId)).toBe(false);
+    expect(await usableFolder(w.db, folderId)).toBe(false);
     await w.chooseFolder();
-    expect(await isUsableFolder(w.db, folderId)).toBe(true);
+    expect(await usableFolder(w.db, folderId)).toEqual({ name: "HQ uploads" });
 
     const started = await startSharedFileUpload(w.db, w.actor, {
       name: "Rules.pdf",
