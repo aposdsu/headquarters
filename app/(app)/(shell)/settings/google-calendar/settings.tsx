@@ -181,7 +181,9 @@ function Connected({
   const change = (id: string, value: boolean) =>
     startSaving(async () => {
       setCounted({ id, busy: value });
-      if (await saved(countGoogleCalendarAsBusy({ calendarId: id, busy: value })))
+      if (
+        await saved(countGoogleCalendarAsBusy({ calendarId: id, busy: value }))
+      )
         toast.success("Saved.");
       else toast.error("Couldn't save. Try again.");
       router.refresh();
