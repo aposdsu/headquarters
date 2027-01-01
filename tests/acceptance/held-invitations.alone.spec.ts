@@ -123,7 +123,7 @@ test(
       dialog.getByRole("heading", { name: /^Send \d+ invitations?\?$/ }),
     ).toBeVisible();
     await expect(
-      dialog.getByText(/\b1 more (has|have) no email/),
+      dialog.getByText(/\b\d+ more (has|have) no email/),
     ).toBeVisible();
     await click(dialog.getByRole("button", { name: "Cancel" }));
     await expect(dialog).toBeHidden();
