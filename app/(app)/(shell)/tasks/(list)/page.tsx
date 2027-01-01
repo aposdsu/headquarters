@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Flash } from "@/components/ui/flash";
+import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { Page } from "../../../_shell/page-frame";

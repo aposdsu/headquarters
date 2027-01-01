@@ -45,9 +45,9 @@ export function EventsToClose({
   panel?: OpenEventToClose | null;
 }) {
   const mine = rows.filter((e) => e.mine);
-  // A shared link to someone else's event opens All, where it is.
   const [tab, setTab] = useState<"mine" | "all">(() =>
-    panel && rows.some((e) => e.id === panel.id && !e.mine) ? "all" : "mine",
+    // All is first and open, unless the shared link is one of their own.
+    panel && rows.some((e) => e.id === panel.id && e.mine) ? "mine" : "all",
   );
   const shown = tabs && tab === "mine" ? mine : rows;
   const at = panel ? shown.findIndex((e) => e.id === panel.id) : -1;
@@ -57,8 +57,8 @@ export function EventsToClose({
         <UnderlineTabs
           label="Events to close"
           tabs={[
-            { value: "mine", label: "Mine", count: mine.length },
             { value: "all", label: "All", count: rows.length },
+            { value: "mine", label: "Mine", count: mine.length },
           ]}
           value={tab}
           onChange={setTab}

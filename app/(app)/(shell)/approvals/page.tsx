@@ -184,7 +184,12 @@ export default async function ApprovalsPage({
   const emptyLine = `${list[0]!.toUpperCase()}${list.slice(1)} you can approve show here.`;
   return (
     <Page title="Approvals" width="full">
-      <Approvals boxes={boxes} emptyLine={emptyLine} panel={panel} />
+      <Approvals
+        boxes={boxes}
+        emptyLine={emptyLine}
+        panel={panel}
+        asked={wanted}
+      />
     </Page>
   );
 }

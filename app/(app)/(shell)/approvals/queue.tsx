@@ -1,7 +1,8 @@
 "use client";
 
 import { Inbox } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { RequirementLabel } from "@/components/requirement-label";
 import { DetailsPanel, PanelLink } from "@/components/ui/details-panel";
@@ -130,13 +131,17 @@ export function Approvals({
   boxes,
   emptyLine,
   panel,
+  asked,
 }: {
   /** One for each kind this member can approve, in the page's order. */
   boxes: ApprovalBox[];
   /** What to say when nothing waits, naming the kinds they can approve. */
   emptyLine: string;
   panel?: OpenApproval | null;
+  /** The item the address names, whether or not it is still waiting. */
+  asked?: string | null;
 }) {
+  const router = useRouter();
   const openKey = panel?.key;
   // A shared link opens the tab its item is in.
   const [tab, setTab] = useState<"all" | ApprovalKindName>(() => {
@@ -151,6 +156,21 @@ export function Approvals({
       : boxes.filter((b) => b.kind === tab);
   const inOrder = shown.flatMap((b) => b.rows);
   const at = inOrder.findIndex((r) => r.key === openKey);
+  // Where the open row sat, to move on to its neighbour once it leaves.
+  const last = useRef<{ keys: string[]; at: number } | null>(null);
+  if (panel && at >= 0) last.current = { keys: inOrder.map((r) => r.key), at };
+  useEffect(() => {
+    if (!asked || panel) return;
+    const was = last.current;
+    const left = new Set(inOrder.map((r) => r.key));
+    const next = was
+      ? [
+          ...was.keys.slice(was.at + 1),
+          ...was.keys.slice(0, was.at).reverse(),
+        ].find((k) => left.has(k))
+      : undefined;
+    router.replace(next ? openIn(next) : PAGE, { scroll: false });
+  }, [asked, panel, inOrder, router]);
   return (
     <div className="flex flex-col gap-4">
       {!single && (
