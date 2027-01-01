@@ -147,6 +147,11 @@ export function WhoCanSuggest({
               <span className={cn("block text-fg-muted", TYPE.small)}>
                 {s.line}
               </span>
+              {s.includes && (
+                <span className={cn("block text-fg-muted", TYPE.small)}>
+                  {s.includes}
+                </span>
+              )}
             </span>
             {canChange && (
               <Button

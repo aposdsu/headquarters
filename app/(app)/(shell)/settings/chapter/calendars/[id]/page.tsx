@@ -122,6 +122,7 @@ export default async function CalendarPage({
             name: c.name,
             initials: "",
             detail: c.line,
+            note: c.includes,
             kind: c.kind,
           }))}
           canChange={manages || edits}

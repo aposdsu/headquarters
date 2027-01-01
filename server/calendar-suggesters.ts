@@ -1,5 +1,5 @@
 import { eq, inArray, or, type SQL } from "drizzle-orm";
-import { canSeeCalendar } from "./audience.ts";
+import { canSeeCalendar, typesInOrder } from "./audience.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { listCalendars } from "./calendars.ts";
 import type { Database } from "./db/index.ts";
@@ -19,34 +19,60 @@ export type CalendarSuggester = {
   name: string;
   /** "Account type · 63 members", "Group · 8 members" or "Position · Sam Ortiz". */
   line: string;
+  /** "Includes Half actives and Leave of absence": the types that build on an account type. */
+  includes?: string;
 };
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-/** What a kind is called in a suggester's line. */
-const KIND_WORD: Record<SuggesterKind, string> = {
-  "account-type": "Account type",
-  group: "Group",
-  position: "Position",
-};
-
 /** The account types, groups and positions that can be chosen, in the picker's order. */
 export async function loadSuggesterChoices(db: Database) {
   const { choices } = await loadChoices(db);
-  return choices.flatMap((c) =>
-    c.kind === "member"
-      ? []
-      : [
-          {
-            ...c,
-            kind: c.kind as SuggesterKind,
-            line:
-              c.kind === "position"
-                ? `Position · ${c.detail.split(" · ").slice(1).join(" · ")}`
-                : `${KIND_WORD[c.kind]} · ${plural(c.reach.length, "member")}`,
-          },
-        ],
-  );
+  const types = await typesInOrder(db);
+  const reachOf = new Map(choices.map((c) => [c.id, c.reach]));
+  /** A type reaches its own members and those of every type that builds on it. */
+  const building = (id: string) =>
+    types.filter((t) => !t.deleted && t.chain.includes(id));
+  return choices.flatMap((c) => {
+    if (c.kind === "member") return [];
+    const kind = c.kind as SuggesterKind;
+    if (kind === "position") {
+      return [
+        {
+          ...c,
+          kind,
+          line: `Position · ${c.detail.split(" · ").slice(1).join(" · ")}`,
+        },
+      ];
+    }
+    if (kind === "group") {
+      return [
+        { ...c, kind, line: `Group · ${plural(c.reach.length, "member")}` },
+      ];
+    }
+    const included = building(c.id);
+    const members = new Set([
+      ...c.reach,
+      ...included.flatMap((t) => reachOf.get(t.id) ?? []),
+    ]);
+    return [
+      {
+        ...c,
+        kind,
+        line: `Account type · ${plural(members.size, "member")}`,
+        includes: included.length
+          ? `Includes ${list(included.map((t) => t.name))}`
+          : undefined,
+      },
+    ];
+  });
+}
+
+/** "A, B and C". */
+function list(names: string[]): string {
+  return names.length > 1
+    ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+    : (names[0] ?? "");
 }
 
 /** A calendar's suggesters, account types first, then groups, then positions. */
@@ -66,7 +92,13 @@ export async function listCalendarSuggesters(
   );
   const order: SuggesterKind[] = ["account-type", "group", "position"];
   return found
-    .map((c) => ({ kind: c.kind, id: c.id, name: c.name, line: c.line }))
+    .map((c) => ({
+      kind: c.kind,
+      id: c.id,
+      name: c.name,
+      line: c.line,
+      includes: c.includes,
+    }))
     .sort(
       (a, b) =>
         order.indexOf(a.kind) - order.indexOf(b.kind) ||
