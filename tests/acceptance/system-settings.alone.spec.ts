@@ -29,7 +29,7 @@ import { holdUploadSettings } from "./upload-settings-helpers";
 //   admin or member" and a "Remove ..." button per chosen person, "Advisor
 //   email" (Optional), and a read-only box labelled "Alerts" headed "Always
 //   on". "Save changes" and "Cancel" save and discard; a save shows "Saved.".
-// - Uploads: "Maximum size" for documents, the "Shared files folder" section.
+// - Uploads: "Maximum size" for documents, the "Shared file uploads" section.
 // - A Messages row in the box shows while the messages switch is on for anyone.
 // - The e2e database has no advisor address and nobody chosen to start.
 // - Tests leave the settings as they started.
@@ -131,7 +131,7 @@ async function expectSummaryMatching(page: Page, summary: RegExp) {
 
 /**
  * Runs `body` with the shared files switch on for everyone, which is what
- * shows the Shared files folder section, then puts the switch back. Takes the
+ * shows the Shared file uploads section, then puts the switch back. Takes the
  * lock the Feature switches specs hold, so none of them sees it changed.
  */
 async function withSharedFilesOn(body: () => Promise<void>) {
@@ -432,7 +432,7 @@ test("Confirm an admin who isn't the system admin can't open or change the alert
   }
 });
 
-test("Confirm Uploads has only Documents Maximum size (10 MB to start) and the Shared files folder section, with no photo or graphic quality, image dimension or image size field", async ({
+test("Confirm Uploads has only Documents Maximum size (10 MB to start) and the Shared file uploads section, with no photo or graphic quality, image dimension or image size field", async ({
   page,
 }, testInfo) => {
   const release = await holdUploadSettings();
