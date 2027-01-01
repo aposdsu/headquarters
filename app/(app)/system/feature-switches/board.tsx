@@ -261,17 +261,22 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
         ? "Saved. It changes for members within a minute."
         : `Saved ${list.length} changes. They reach members within a minute.`,
     );
-    keepInView.current = list[0]?.s.name ?? null;
+    keepInView.current = list[0]
+      ? { name: list[0].s.name, at: window.scrollY }
+      : null;
     router.refresh();
   }
 
   // The refreshed list can reorder and regroup, so the row that was just saved
   // is brought back into view once it's there.
-  const keepInView = useRef<string | null>(null);
+  const keepInView = useRef<{ name: string; at: number } | null>(null);
   useEffect(() => {
-    const name = keepInView.current;
-    if (!name) return;
+    const saved = keepInView.current;
+    if (!saved) return;
     keepInView.current = null;
+    // Someone who scrolled meanwhile has moved to where they want to be.
+    if (window.scrollY !== saved.at) return;
+    const { name } = saved;
     document
       .querySelector(`[data-switch="${name}"]`)
       ?.scrollIntoView({ block: "nearest" });
