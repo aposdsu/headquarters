@@ -179,7 +179,7 @@ export const main = (page: Page) =>
 export const period = (page: Page) =>
   main(page).getByRole("heading", { level: 2 });
 
-/** The filters sidebar on the left of the calendar: a computer's version of the Filter panel (#1038). */
+/** The filters sidebar on the left of the calendar: a computer's version of the Filter panel. */
 export const filtersSidebar = (page: Page) =>
   page.getByRole("complementary", { name: "Filters" });
 

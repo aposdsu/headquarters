@@ -5520,20 +5520,22 @@ test("Confirm dragging a column's edge changes its width on screen, and each col
         })
         .toBe(256);
       await other.page.reload();
-      expect(await widthOf(rightEdge(other.page))).toBe(320);
+      await expect.poll(() => widthOf(rightEdge(other.page))).toBe(320);
     } finally {
       await closeContext(other.context);
     }
     await page.reload();
     await expect(filtersColumn(page)).toBeVisible();
-    expect(
-      await widthOf(filtersEdge(page)),
-      "the filters' width is remembered",
-    ).toBe(256);
-    expect(
-      await widthOf(rightEdge(page)),
-      "the right column's is its own",
-    ).toBe(320);
+    await expect
+      .poll(() => widthOf(filtersEdge(page)), {
+        message: "the filters' width is remembered",
+      })
+      .toBe(256);
+    await expect
+      .poll(() => widthOf(rightEdge(page)), {
+        message: "the right column's is its own",
+      })
+      .toBe(320);
     expect((await filtersColumn(page).boundingBox())!.width).toBeCloseTo(
       256,
       0,
@@ -5543,6 +5545,48 @@ test("Confirm dragging a column's edge changes its width on screen, and each col
     await closeContext(context);
   }
 });
+
+test(
+  "Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-pixel width that another browser signed in as the member gets",
+  { tag: "@desktop" },
+  async ({ browser }) => {
+    const { context, page, member } = await asNewMember(browser, "Fraction");
+    try {
+      await wide(page);
+      await open(page, "month");
+      const edge = filtersEdge(page);
+      const at = (await edge.boundingBox())!;
+      const x = at.x + at.width / 2;
+      const y = at.y + at.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 10.5, y, { steps: 4 });
+      await page.mouse.move(x + 20.5, y, { steps: 4 });
+      await page.mouse.up();
+      await expect
+        .poll(() => widthOf(edge), { message: "the drag widened the column" })
+        .toBeGreaterThan(296);
+      const width = await widthOf(edge);
+      expect(Number.isInteger(width), "the width is a whole number").toBe(true);
+      expect(Math.abs(width - 316.5)).toBeLessThanOrEqual(1);
+
+      const other = await signedInPage(browser, member.email);
+      try {
+        await wide(other.page);
+        await open(other.page, "month");
+        await expect
+          .poll(() => widthOf(filtersEdge(other.page)), {
+            message: "the whole-pixel width follows the member",
+          })
+          .toBe(width);
+      } finally {
+        await closeContext(other.context);
+      }
+    } finally {
+      await closeContext(context);
+    }
+  },
+);
 
 test("Confirm with both columns at their widest the calendar keeps 560px and the columns cut nothing off, and at the narrowest the column's contents still fit", async ({
   browser,
