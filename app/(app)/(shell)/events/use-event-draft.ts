@@ -1,5 +1,6 @@
 "use client";
 
+import { isSignedOut, reportSignedOut } from "@/lib/signed-out";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** How long after the last change a draft saves by itself. */
@@ -39,6 +40,12 @@ export function useEventDraft(
     startSavedAt ? snapshot : null,
   );
   const [online, setOnline] = useState(true);
+  /** What the server last confirmed, for the browser's own question. */
+  const confirmed = useRef<string | null>(startSavedAt ? snapshot : null);
+  /** The session ended: the page's own signed-out handling keeps the form. */
+  const [gone, setGone] = useState(false);
+  /** Backed out of saving: the draft is made into an event or discarded. */
+  const [halted, setHalted] = useState(false);
   const on = useRef(enabled);
   /** Stopped for good: the draft was made into an event or is being discarded. */
   const stopped = useRef(false);
@@ -74,13 +81,24 @@ export function useEventDraft(
     const sending = send(fields, false);
     flight.current = sending;
     const answer = await sending;
+    if (isSignedOut(answer)) {
+      // Nothing is saved for someone signed out, and nothing keeps trying.
+      stopped.current = true;
+      on.current = false;
+      setGone(true);
+      setState((s) => ({ ...s, now: "idle" }));
+      reportSignedOut("save");
+      return;
+    }
     if (answer?.ok) {
       // The event was made meanwhile: there's no draft to keep.
       if (answer.data.saved) {
         kept.current = fields;
         setSavedSnap(fields);
+        confirmed.current = fields;
         setState({ savedAt: answer.data.savedAt!, now: "idle" });
       } else {
+        stopped.current = true;
         on.current = false;
         setState((s) => ({ ...s, now: "idle" }));
       }
@@ -128,10 +146,18 @@ export function useEventDraft(
       kept.current = fields;
       void send(fields, true);
     };
+    // Closing the tab asks while what's typed isn't confirmed saved yet, though
+    // the save it sends here usually gets there.
+    const ask = (e: BeforeUnloadEvent) => {
+      if (on.current && latest.current !== confirmed.current)
+        e.preventDefault();
+    };
     window.addEventListener("beforeunload", leave);
+    window.addEventListener("beforeunload", ask);
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("beforeunload", leave);
+      window.removeEventListener("beforeunload", ask);
       window.removeEventListener("pagehide", leave);
       leave();
     };
@@ -144,6 +170,8 @@ export function useEventDraft(
      * when it will: leaving then loses it.
      */
     atRisk:
+      !gone &&
+      !halted &&
       enabled &&
       (now === "retrying" ||
         now === "offline" ||
@@ -153,12 +181,14 @@ export function useEventDraft(
     stop: async () => {
       stopped.current = true;
       on.current = false;
+      setHalted(true);
       await flight.current;
     },
     /** Saving goes on, after a `stop` the member backed out of. */
     resume: () => {
       stopped.current = false;
       on.current = enabled;
+      setHalted(false);
     },
   };
 }

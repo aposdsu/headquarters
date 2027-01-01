@@ -28,7 +28,7 @@ export type DraftRow = {
   /** "Thu, Mar 18 · 2:00 PM" when a date was set. */
   when: string | null;
   savedAt: string;
-  /** The calendar it's on; null on the main one or none. */
+  /** The calendar it's on; null when none is chosen. */
   calendar: { name: string; color: string } | null;
 };
 
