@@ -42,12 +42,16 @@ test("Confirm a message to myself leaves no unread count, no typing and no Seen,
   await send(a.page, `${me.name} (You)`, "Second note");
   await expect(a.page.getByText(/^Seen\b/)).toHaveCount(0);
   await expect(a.page.getByText(/is typing/)).toHaveCount(0);
-  await expectCount(a.page, 0);
   await shot(a.page, testInfo, "messages-yourself-live");
+  // A phone's open chat covers the tab bar, so the count is read from Home.
+  await a.page.goto("/");
+  await expectCount(a.page, 0);
 
+  await a.page.goto("/messages");
   await a.page.reload();
   await expect(log(a.page)).toContainText("First note");
   await expect(log(a.page)).toContainText("Second note");
+  await a.page.goto("/");
   await expectCount(a.page, 0);
 });
 
