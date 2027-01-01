@@ -590,10 +590,7 @@ export function EventsCalendar(props: Props) {
           className="relative hidden min-h-0 shrink-0 lg:flex"
           style={{ width: fit.filters! }}
         >
-          <aside
-            aria-label="Filters"
-            className="flex min-h-0 w-full flex-col overflow-y-auto"
-          >
+          <aside aria-label="Filters" className="flex min-h-0 w-full flex-col">
             {panel(false, true)}
           </aside>
           <ResizeEdge side="filters" label="Resize filters sidebar" />
@@ -1140,7 +1137,7 @@ function FilterBody({
   active,
   onClear,
 }: {
-  /** Clear all stays at the foot of a column that scrolls. */
+  /** Only the list scrolls; Clear all stays at the foot below it. */
   pinned?: boolean;
   active: boolean;
   onClear: () => void;
@@ -1162,140 +1159,142 @@ function FilterBody({
     ? ["all", "signed-up", "fits"]
     : ["all", "signed-up"];
   return (
-    <div className="flex min-h-full flex-col">
-      {sheet && views.length > 1 && (
-        <>
-          <h3 className={GROUP_HEADING}>View</h3>
-          <Dialog.Close asChild>
-            <div>
-              <RadioMenu
-                label="View"
-                items={views.map((v) => ({
-                  key: v,
-                  label: VIEW_LABELS[v],
-                  checked: v === view,
-                }))}
-                onPick={(v) => onView(v as ViewName)}
-              />
-            </div>
-          </Dialog.Close>
-        </>
-      )}
-      <h3 className={GROUP_HEADING}>Show</h3>
-      <RadioMenu
-        label="Show"
-        items={shows.map((s) => ({
-          key: s,
-          label: SHOW_LABELS[s],
-          checked: s === show,
-          counter:
-            s === "signed-up" ? (
-              <span className={COUNTER}>{counts.signedUp}</span>
-            ) : s === "fits" && counts.fits !== null ? (
-              <span className={COUNTER}>{counts.fits}</span>
-            ) : null,
-        }))}
-        onPick={(s) => onShow(s as Show)}
-      />
-      {(
-        [
-          ["Calendars in the app", calendars.filter((c) => !c.subscribed)],
-          ["Subscribed calendars", calendars.filter((c) => c.subscribed)],
-        ] as const
-      ).map(
-        ([heading, rows]) =>
-          rows.length > 0 && (
-            <Fragment key={heading}>
-              <h3 className={GROUP_HEADING}>{heading}</h3>
-              {rows.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-control-hover lg:min-h-8"
-                >
-                  <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 lg:min-h-8">
+    <div
+      className={cn("flex flex-col", pinned ? "min-h-0 flex-1" : "min-h-full")}
+    >
+      <div className={pinned ? "min-h-0 flex-1 overflow-y-auto" : "contents"}>
+        {sheet && views.length > 1 && (
+          <>
+            <h3 className={GROUP_HEADING}>View</h3>
+            <Dialog.Close asChild>
+              <div>
+                <RadioMenu
+                  label="View"
+                  items={views.map((v) => ({
+                    key: v,
+                    label: VIEW_LABELS[v],
+                    checked: v === view,
+                  }))}
+                  onPick={(v) => onView(v as ViewName)}
+                />
+              </div>
+            </Dialog.Close>
+          </>
+        )}
+        <h3 className={GROUP_HEADING}>Show</h3>
+        <RadioMenu
+          label="Show"
+          items={shows.map((s) => ({
+            key: s,
+            label: SHOW_LABELS[s],
+            checked: s === show,
+            counter:
+              s === "signed-up" ? (
+                <span className={COUNTER}>{counts.signedUp}</span>
+              ) : s === "fits" && counts.fits !== null ? (
+                <span className={COUNTER}>{counts.fits}</span>
+              ) : null,
+          }))}
+          onPick={(s) => onShow(s as Show)}
+        />
+        {(
+          [
+            ["Calendars in the app", calendars.filter((c) => !c.subscribed)],
+            ["Subscribed calendars", calendars.filter((c) => c.subscribed)],
+          ] as const
+        ).map(
+          ([heading, rows]) =>
+            rows.length > 0 && (
+              <Fragment key={heading}>
+                <h3 className={GROUP_HEADING}>{heading}</h3>
+                {rows.map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex min-h-11 items-center gap-2 rounded-md px-2 hover:bg-control-hover lg:min-h-8"
+                  >
+                    <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 lg:min-h-8">
+                      <input
+                        type="checkbox"
+                        checked={!c.hidden}
+                        aria-label={
+                          c.forSome
+                            ? `${c.name}, only some members can see it`
+                            : undefined
+                        }
+                        onChange={(e) => onHide(c.id, !e.target.checked)}
+                        className="size-4 accent-accent-emphasis"
+                      />
+                      <span
+                        aria-hidden
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: `var(--cal-${c.color})` }}
+                      />
+                      <span>{c.name}</span>
+                      {c.forSome && <ForSomeLock name={c.name} />}
+                    </label>
+                    {c.sharing && (
+                      <ShareCalendar
+                        icon
+                        calendar={c}
+                        canShare={c.sharing.canShare}
+                      />
+                    )}
+                    {c.canColor && <ColorMenu calendar={c} sheet={sheet} />}
+                  </div>
+                ))}
+              </Fragment>
+            ),
+        )}
+        {reading && (
+          <>
+            <h3 className={GROUP_HEADING}>Your Google calendars</h3>
+            {google === "ok" ? (
+              <>
+                {googleCalendars.map((c) => (
+                  <label
+                    key={c.id}
+                    className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-control-hover lg:min-h-8"
+                  >
                     <input
                       type="checkbox"
-                      checked={!c.hidden}
-                      aria-label={
-                        c.forSome
-                          ? `${c.name}, only some members can see it`
-                          : undefined
-                      }
-                      onChange={(e) => onHide(c.id, !e.target.checked)}
+                      checked={c.shown}
+                      onChange={(e) => onGoogle(c.id, e.target.checked)}
                       className="size-4 accent-accent-emphasis"
                     />
-                    <span
-                      aria-hidden
-                      className="size-2.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: `var(--cal-${c.color})` }}
-                    />
-                    <span>{c.name}</span>
-                    {c.forSome && <ForSomeLock name={c.name} />}
+                    {c.name}
                   </label>
-                  {c.sharing && (
-                    <ShareCalendar
-                      icon
-                      calendar={c}
-                      canShare={c.sharing.canShare}
-                    />
-                  )}
-                  {c.canColor && <ColorMenu calendar={c} sheet={sheet} />}
-                </div>
-              ))}
-            </Fragment>
-          ),
-      )}
-      {reading && (
-        <>
-          <h3 className={GROUP_HEADING}>Your Google calendars</h3>
-          {google === "ok" ? (
-            <>
-              {googleCalendars.map((c) => (
-                <label
-                  key={c.id}
-                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 hover:bg-control-hover lg:min-h-8"
+                ))}
+                <p className={cn(SMALL, "px-2 pt-2 text-fg-muted")}>
+                  Hidden calendars don&apos;t count toward your free time.
+                </p>
+                <Link
+                  href={SETTINGS}
+                  className={cn(SMALL, "px-2 pt-2 text-link")}
                 >
-                  <input
-                    type="checkbox"
-                    checked={c.shown}
-                    onChange={(e) => onGoogle(c.id, e.target.checked)}
-                    className="size-4 accent-accent-emphasis"
-                  />
-                  {c.name}
-                </label>
-              ))}
-              <p className={cn(SMALL, "px-2 pt-2 text-fg-muted")}>
-                Hidden calendars don&apos;t count toward your free time.
-              </p>
+                  Google Calendar settings
+                </Link>
+              </>
+            ) : google === "not-connected" ? (
+              <div className="flex flex-col items-start gap-2 px-2 pt-1">
+                <p className={cn(SMALL, "text-fg-muted")}>
+                  See your own events next to the chapter&apos;s.
+                </p>
+                <Link href={SETTINGS} className={buttonClass("default")}>
+                  Connect Google Calendar
+                </Link>
+              </div>
+            ) : (
               <Link
                 href={SETTINGS}
-                className={cn(SMALL, "px-2 pt-2 text-link")}
+                className={cn(SMALL, "px-2 pt-1 text-link")}
               >
                 Google Calendar settings
               </Link>
-            </>
-          ) : google === "not-connected" ? (
-            <div className="flex flex-col items-start gap-2 px-2 pt-1">
-              <p className={cn(SMALL, "text-fg-muted")}>
-                See your own events next to the chapter&apos;s.
-              </p>
-              <Link href={SETTINGS} className={buttonClass("default")}>
-                Connect Google Calendar
-              </Link>
-            </div>
-          ) : (
-            <Link href={SETTINGS} className={cn(SMALL, "px-2 pt-1 text-link")}>
-              Google Calendar settings
-            </Link>
-          )}
-        </>
-      )}
-      <div
-        className={cn(
-          "mt-2 border-t border-border-muted px-2 pt-2",
-          pinned && "mt-auto pb-2",
+            )}
+          </>
         )}
-      >
+      </div>
+      <div className="mt-2 border-t border-border-muted px-2 pt-2 pb-2">
         <button
           type="button"
           disabled={!active}

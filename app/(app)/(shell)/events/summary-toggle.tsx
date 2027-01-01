@@ -100,6 +100,7 @@ export function SummaryProvider({
   };
   const toggle = (side: Side) => {
     const next = { ...hidden, [side]: !hidden[side] };
+    clearTimeout(saving.current);
     if (side === "summary")
       setCookie(SUMMARY_COOKIE, hidden.summary ? "shown" : "hidden");
     else void saveSidebars(saved(next.filters, widths));
