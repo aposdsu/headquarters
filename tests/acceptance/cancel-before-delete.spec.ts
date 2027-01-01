@@ -168,7 +168,7 @@ async function makeSeries() {
 }
 
 const cancelledAt = async (id: string) =>
-  (await getEvent(db(), id))?.cancelled ?? null;
+  ((await getEvent(db(), id)) as any)?.cancelled ?? null;
 const exists = async (id: string) => (await getEvent(db(), id)) !== null;
 
 const dialogNamed = (page: Page, name: string) =>

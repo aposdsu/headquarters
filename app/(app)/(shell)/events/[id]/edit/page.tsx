@@ -33,11 +33,11 @@ export default async function EditEventPage({
   }
   const [data, { files, photos }, { cancelAfterStart }, people] =
     await Promise.all([
-      loadFormData(db, access, event),
-      listEventFiles(db, event.id),
-      getChapterSettings(db),
-      withParticipants(db, [event.id]),
-    ]);
+    loadFormData(db, access, event),
+    listEventFiles(db, event.id),
+    getChapterSettings(db),
+    withParticipants(db, [event.id]),
+  ]);
   return (
     <EventForm
       {...data}
