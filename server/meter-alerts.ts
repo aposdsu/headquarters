@@ -12,12 +12,7 @@ import {
 import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import {
-  chapterSettings,
-  jobCalls,
-  members,
-  outbox,
-} from "./db/schema.ts";
+import { chapterSettings, jobCalls, members, outbox } from "./db/schema.ts";
 import {
   emailsSentOn,
   escapeHtml,

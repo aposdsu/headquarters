@@ -32,17 +32,25 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();
-  const [settings, recipients, owners, uploads, twoStep, mostPeople, noFolder] =
-    await Promise.all([
-      getChapterSettings(db),
-      getAlertRecipients(db),
-      ownerAddresses(db),
-      getUploadSettings(db),
-      getTwoStepSettings(db),
-      savedGroupLimit(db),
-      shownMeters(db),
-      noUploadFolder(db),
-    ]);
+  const [
+    settings,
+    recipients,
+    owners,
+    uploads,
+    twoStep,
+    mostPeople,
+    meters,
+    noFolder,
+  ] = await Promise.all([
+    getChapterSettings(db),
+    getAlertRecipients(db),
+    ownerAddresses(db),
+    getUploadSettings(db),
+    getTwoStepSettings(db),
+    savedGroupLimit(db),
+    shownMeters(db),
+    noUploadFolder(db),
+  ]);
   const theApp = "The app" as const;
   return [
     {
