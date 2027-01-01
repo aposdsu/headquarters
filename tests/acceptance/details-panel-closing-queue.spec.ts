@@ -24,11 +24,9 @@ needsDatabase();
 const main = (page: Page) => page.getByRole("main");
 const DIALOG = (page: Page) => page.getByRole("dialog");
 
-/** The Events to close section: the nearest box around its heading that holds links. */
+/** The Events to close region (named "Events to close <n>"), never all of Requirements. */
 const section = (page: Page) =>
-  page
-    .getByRole("heading", { name: /^Events to close/ })
-    .locator("xpath=ancestor::*[.//a][1]");
+  page.getByRole("region", { name: /^Events to close/ });
 
 async function closer() {
   const owner = await person(`Owner${tag()}`);

@@ -176,14 +176,12 @@ export async function order(
 }
 
 /**
- * The Events to close section of Requirements: the nearest box around its
- * heading that holds links. Tasks has a row per event too ("Close <event>"), so
+ * The Events to close section of Requirements: the region named
+ * "Events to close <n>". Tasks has a row per event too ("Close <event>"), so
  * its rows are found here and never by the whole page.
  */
 export const eventsToClose = (page: Page) =>
-  page
-    .getByRole("heading", { name: /^Events to close/ })
-    .locator("xpath=ancestor::*[.//a][1]");
+  page.getByRole("region", { name: /^Events to close/ });
 
 /** An Events to close row: one link whose text holds the whole line. */
 export const eventRow = (page: Page, title: string) =>
