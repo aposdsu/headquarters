@@ -51,6 +51,8 @@ export type PickableMember = {
   /** What `PickOne` calls it once chosen, where its second line no longer shows. */
   called?: string;
   initials: string;
+  /** Their photo link; null or left out shows initials. */
+  photoUrl?: string | null;
   /** The second line: "Fall 2025 · Active". */
   detail: string;
   /** For a picker of more than members: what it is. Members when left out. */
@@ -97,6 +99,7 @@ function PickAvatar({
     return (
       <MemberAvatar
         initials={m.initials}
+        photoUrl={m.photoUrl ?? null}
         size={small ? 24 : 32}
         className={small ? undefined : "lg:size-6 lg:text-xs"}
       />

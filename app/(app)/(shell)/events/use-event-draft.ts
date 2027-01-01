@@ -35,6 +35,10 @@ export function useEventDraft(
   });
   const latest = useRef(snapshot);
   const kept = useRef<string | null>(startSavedAt ? snapshot : null);
+  const [savedSnap, setSavedSnap] = useState<string | null>(
+    startSavedAt ? snapshot : null,
+  );
+  const [online, setOnline] = useState(true);
   const on = useRef(enabled);
   /** Stopped for good: the draft was made into an event or is being discarded. */
   const stopped = useRef(false);
@@ -74,6 +78,7 @@ export function useEventDraft(
       // The event was made meanwhile: there's no draft to keep.
       if (answer.data.saved) {
         kept.current = fields;
+        setSavedSnap(fields);
         setState({ savedAt: answer.data.savedAt!, now: "idle" });
       } else {
         on.current = false;
@@ -106,6 +111,16 @@ export function useEventDraft(
   }, [now, saveNow]);
 
   useEffect(() => {
+    const change = () => setOnline(navigator.onLine);
+    window.addEventListener("online", change);
+    window.addEventListener("offline", change);
+    return () => {
+      window.removeEventListener("online", change);
+      window.removeEventListener("offline", change);
+    };
+  }, []);
+
+  useEffect(() => {
     // The page may be gone before an answer, so nothing waits for one.
     const leave = () => {
       const fields = latest.current;
@@ -129,7 +144,11 @@ export function useEventDraft(
      * when it will: leaving then loses it.
      */
     atRisk:
-      enabled && (now === "retrying" || now === "offline" || now === "refused"),
+      enabled &&
+      (now === "retrying" ||
+        now === "offline" ||
+        now === "refused" ||
+        (!online && snapshot !== savedSnap)),
     /** Nothing more is saved, and a save already sent is waited for. */
     stop: async () => {
       stopped.current = true;

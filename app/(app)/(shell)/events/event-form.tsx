@@ -119,6 +119,10 @@ import {
   seriesSentence,
 } from "./repeat-fields";
 
+/** A description with no words, picture or table in it. */
+const noContent = (html: string) =>
+  !/<(img|table)\b/.test(html) && !html.replace(/<[^>]*>/g, "").trim();
+
 // The event form, after Google Calendar's: "New event" opens it empty with
 // sensible defaults, and "Edit event" opens it filled in. Desktop has two
 // columns under the full-width top (the title and the time line); phones
@@ -1785,7 +1789,7 @@ function FormBody({
 
   return (
     <Page
-      title={saved ? "Edit event" : "New event"}
+      title={saved ? "Edit event" : draft ? "Edit draft" : "New event"}
       width="list"
       sub={
         saved ? (
@@ -1803,7 +1807,7 @@ function FormBody({
         id="event-form"
         onSubmit={save}
         noValidate
-        className="pb-17.25 lg:pb-0"
+        className="pb-21 lg:pb-0"
       >
         {draft && (
           <Flash variant="info" icon={FilePen} className="mb-4">
@@ -2062,7 +2066,13 @@ function FormBody({
                     id="event-description"
                     label="Description"
                     initialHtml={descriptionStart.html}
-                    onChange={edit(setDescription)}
+                    onChange={(html) => {
+                      // The editor reports its empty state when it's focused,
+                      // which is no change.
+                      if (html === description) return;
+                      if (noContent(html) && noContent(description)) return;
+                      edit(setDescription)(html);
+                    }}
                     placeholder="What to bring, where to meet, who to ask."
                     uploadImage={uploadImage}
                     readPreview={linkPreview}

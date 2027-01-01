@@ -32,6 +32,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { PanelLink } from "@/components/ui/details-panel";
+import { openIn, panelTarget } from "./panel-target";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -113,8 +115,11 @@ export function NotificationRow({
   busy,
   arrived,
   onAction,
+  open,
 }: {
   item: NotificationItem;
+  /** Its record is open in the details panel. */
+  open: boolean;
   now: Date;
   timeZone: string;
   /** The one "Accept spot" that is green: the newest held spot. */
@@ -137,24 +142,40 @@ export function NotificationRow({
       <span key={i}>{part.text}</span>
     ),
   );
-  const sentence = item.href ? (
+  // The row shows the ring. The app's own focus style is outside Tailwind's
+  // layers, so it takes the "!" to turn it off here.
+  const linkClass = "after:absolute after:inset-0 focus-visible:outline-none!";
+  const sentence = !item.href ? (
+    <span>{text}</span>
+  ) : panelTarget(item.href) ? (
+    <PanelLink
+      row={item.id}
+      href={item.href}
+      panelHref={openIn(item.id)}
+      open={open}
+      className={linkClass}
+      onKeyUp={(e) => showWholeRing(e, "li")}
+    >
+      {text}
+    </PanelLink>
+  ) : (
     <Link
       href={item.href}
-      // The row shows the ring. The app's own focus style is outside
-      // Tailwind's layers, so it takes the "!" to turn it off here.
-      className="after:absolute after:inset-0 focus-visible:outline-none!"
+      className={linkClass}
       onKeyUp={(e) => showWholeRing(e, "li")}
     >
       {text}
     </Link>
-  ) : (
-    <span>{text}</span>
   );
   return (
     <li
       className={cn(
         "relative flex flex-wrap gap-2 border-t border-border-muted px-4 py-3 first:border-t-0",
-        item.isNew ? "bg-accent-muted" : "bg-canvas",
+        open
+          ? "bg-control-hover"
+          : item.isNew
+            ? "bg-accent-muted"
+            : "bg-canvas",
         item.href && "hover:bg-control-hover",
         // Only for the link: the buttons have rings of their own.
         "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-(--focus-ring)",

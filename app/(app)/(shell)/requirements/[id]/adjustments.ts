@@ -3,6 +3,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import type { Database } from "@/server/db";
 import { memberAccountTypes, members } from "@/server/db/schema";
 import { loadMemberNames } from "@/server/members/name";
+import { loadPhotoUrls } from "@/server/members/photos";
 import {
   chapterTypes,
   inChapter,
@@ -21,6 +22,7 @@ export type AdjustMember = {
   id: string;
   name: string;
   initials: string;
+  photoUrl: string | null;
   firstName: string;
   /** Their account type this term, for the picker's second line. */
   detail: string;
@@ -78,7 +80,10 @@ export async function loadAdjustable(
           .where(and(inArray(members.id, memberIds), isNull(members.removedAt)))
       ).map((m) => m.id)
     : [...typeOf.keys()];
-  const names = await loadMemberNames(db, ids);
+  const [names, photos] = await Promise.all([
+    loadMemberNames(db, ids),
+    loadPhotoUrls(db, ids, "small"),
+  ]);
   return [...names.values()]
     .map((m) => {
       const typeId = typeOf.get(m.id);
@@ -88,6 +93,7 @@ export async function loadAdjustable(
         id: m.id,
         name: m.name,
         initials: m.initials,
+        photoUrl: photos.get(m.id) ?? null,
         firstName: m.firstName,
         detail: (typeId && typeNames.get(typeId)) ?? "",
         base: target?.amount ?? null,

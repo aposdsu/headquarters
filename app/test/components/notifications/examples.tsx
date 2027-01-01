@@ -183,6 +183,7 @@ export function NotificationExamples() {
             item={row}
             now={now}
             timeZone="America/Los_Angeles"
+            open={false}
             primaryAction={i === 0}
             busy={false}
             arrived={false}

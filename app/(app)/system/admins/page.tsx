@@ -7,6 +7,7 @@ import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
 import { pickerMembers } from "@/server/groups";
 import { loadMemberNames } from "@/server/members/name";
+import { loadPhotoUrls } from "@/server/members/photos";
 import { permissionGivers } from "@/server/members/sign-in-guard";
 import { whoCanChangePermissions } from "@/server/permissions/last-admin";
 import { listAdmins } from "@/server/roles";
@@ -61,7 +62,10 @@ export default async function AdminsPage() {
   const holders = resets
     ? [...(await permissionGivers(db, await withTwoStep(db)))]
     : [];
-  const names = await loadMemberNames(db, holders);
+  const [names, photos] = await Promise.all([
+    loadMemberNames(db, holders),
+    loadPhotoUrls(db, holders, "small"),
+  ]);
   const offers = new Map(
     await Promise.all(
       holders.map(async (id) => [id, await twoStepResetOffer(db, id)] as const),
@@ -79,6 +83,7 @@ export default async function AdminsPage() {
         memberId,
         name,
         initials,
+        photoUrl: photos.get(memberId) ?? null,
         offer,
         from: await roleFrom(db, memberId),
       })),

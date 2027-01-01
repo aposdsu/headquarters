@@ -28,6 +28,8 @@ export type DraftRow = {
   /** "Thu, Mar 18 · 2:00 PM" when a date was set. */
   when: string | null;
   savedAt: string;
+  /** The calendar it's on; null on the main one or none. */
+  calendar: { name: string; color: string } | null;
 };
 
 const FIRST = 10;
@@ -51,10 +53,7 @@ export function DraftsDrawer({ rows }: { rows: DraftRow[] | null }) {
     <>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
-          <Button
-            aria-label={count ? `Drafts, ${count}` : "Drafts"}
-            className="max-md:size-9 max-md:px-0"
-          >
+          <Button className="max-md:size-9 max-md:px-0">
             <FilePen aria-hidden />
             <span className="max-md:sr-only">Drafts</span>
             {count > 0 && (
@@ -167,6 +166,21 @@ function DraftItem({
             .filter(Boolean)
             .join(" · ")}
         </p>
+        {row.calendar && (
+          <p
+            className={cn(
+              "flex items-center gap-1.5 text-fg-muted",
+              TYPE.small,
+            )}
+          >
+            <span
+              aria-hidden
+              className="size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: `var(--cal-${row.calendar.color})` }}
+            />
+            <span className="truncate">{row.calendar.name}</span>
+          </p>
+        )}
       </div>
       <div className="flex gap-2 [&>*]:flex-1">
         <Button
