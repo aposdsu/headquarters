@@ -94,10 +94,9 @@ export function systemAdminLinkMessage(
     to: { address: parsed.to },
     subject,
     text: `${greeting}\n\n${what}\n${parsed.url}\n\n${after}\n`,
-    html: [
-      `<p>${escapeHtml(greeting)}</p>`,
-      `<p>${escapeHtml(what)}</p>`,
-    ].join("\n"),
+    html: [`<p>${escapeHtml(greeting)}</p>`, `<p>${escapeHtml(what)}</p>`].join(
+      "\n",
+    ),
     after: `<p>${escapeHtml(after)}</p>`,
     action: { label, url: parsed.url },
     footer: `This email is about your ${app} system admin login, so it always comes.`,

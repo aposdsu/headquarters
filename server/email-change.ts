@@ -623,7 +623,7 @@ const OLD_ADDRESS_REASON =
 export function confirmEmail(
   input: Recipient & {
     /** The address they sign in with until they confirm. */
-    current: string;
+    current: string | null;
     /** The officer who asked; null when they asked themselves. */
     officer: string | null | undefined;
     /** Confirming disconnects Google sign-in. */
@@ -695,9 +695,7 @@ export function invitationMovedEmail(
 }
 
 /** The email to the old address, saying the change went through. */
-export function changedEmail(
-  input: Recipient & { newEmail: string },
-): Email {
+export function changedEmail(input: Recipient & { newEmail: string }): Email {
   const { app } = input;
   const lines = [
     `Hi ${input.firstName},`,

@@ -61,7 +61,9 @@ const UNSUBSCRIBE = {
 const preview = (email: Email) => renderEmail(CHAPTER, email);
 
 const day = (iso: string) => new Date(iso);
-const PLACE: EventLocation[] = [{ text: "Student Union, Room 204", note: null }];
+const PLACE: EventLocation[] = [
+  { text: "Student Union, Room 204", note: null },
+];
 const SAMPLE_EVENT = {
   id: "00000000-0000-4000-8000-000000000001",
   title: "Chapter meeting",
@@ -470,4 +472,3 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
       }),
   },
 ];
-
