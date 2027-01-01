@@ -112,7 +112,9 @@ function DeleteQuestion({ chat }: { chat: ChatView }) {
   return (
     <div className={cn("grid gap-2 pb-1", TYPE.body)}>
       <p>
-        {`Your copy of ${direct ? `your chat with ${name}` : `“${name}”`} is deleted, and you can't get it back. ${direct ? `${firstName(name)} keeps theirs` : "Everyone else keeps theirs"}.`}
+        {isYourself(chat)
+          ? "Your chat with yourself is deleted, and you can't get it back."
+          : `Your copy of ${direct ? `your chat with ${name}` : `“${name}”`} is deleted, and you can't get it back. ${direct ? `${firstName(name)} keeps theirs` : "Everyone else keeps theirs"}.`}
       </p>
       {chat.you.inChat && (
         <p>

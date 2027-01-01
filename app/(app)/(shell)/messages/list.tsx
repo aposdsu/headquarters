@@ -53,7 +53,7 @@ import {
 } from "./states";
 import { SwipeRow } from "./swipe-row";
 import { useStartChat } from "./use-start-chat";
-import { chatName, lastSays, listTime, messageSays } from "./words";
+import { chatName, isYourself, lastSays, listTime, messageSays } from "./words";
 
 // The list of chats: a header, a search, filters once they help, and a row for
 // each chat.
@@ -404,7 +404,7 @@ function ChatRow({ chat }: { chat: ChatView }) {
               >
                 {chatName(chat)}
               </span>
-              {chat.kind === "direct" && (
+              {chat.kind === "direct" && !isYourself(chat) && (
                 <SaysOnline memberId={chat.first[0]?.memberId} />
               )}{" "}
               <RowIcon icon={Pin} says="Pinned" on={you.pinnedAt !== null} />
