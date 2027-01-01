@@ -30,7 +30,7 @@ export function AddPersonButton({
       <Button variant="primary" onClick={onClick} className="max-md:hidden">
         {label}
       </Button>
-      <Button onClick={onClick} className="md:hidden">
+      <Button onClick={onClick} className="w-full md:hidden">
         <Plus aria-hidden />
         {label}
       </Button>
