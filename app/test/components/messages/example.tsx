@@ -111,7 +111,10 @@ async function load(
   const serviceFor = (me: (typeof EVERYONE)[number]) =>
     standInService(standIn, made.STAND_IN_SECRETS, {
       me,
-      people: EVERYONE.filter((person) => person !== me),
+      people:
+        moment === "no-one-else"
+          ? []
+          : EVERYONE.filter((person) => person !== me),
       chatIds,
     });
   const service = serviceFor(PEOPLE.ak);
