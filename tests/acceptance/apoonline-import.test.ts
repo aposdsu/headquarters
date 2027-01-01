@@ -775,7 +775,7 @@ describe("The apoonline-import switch", () => {
 });
 
 describe("Members who have left", () => {
-  it("Confirm importing the export again leaves a removed member and a deleted account exactly as they are, and does not import their rows", async () => {
+  it("Confirm importing the export again leaves a removed member and a deleted account exactly as they are, does not import the removed member's row, and imports the deleted account's row as a new person", async () => {
     const w = await world();
     const members = await load("@root/server/actions/members.ts");
     await w.insert(w.s.admins, { memberId: w.inviter.id });
@@ -804,7 +804,7 @@ describe("Members who have left", () => {
       new Date("2027-09-10T20:00:00Z"),
     );
     // The export again, with details HQ didn't have the first time.
-    const again = [removed!, rows[2]!].map((r) => ({
+    const again = [removed!, deleted!].map((r) => ({
       ...r,
       apoonline: {
         ...r.apoonline,
@@ -837,19 +837,35 @@ describe("Members who have left", () => {
     const counted = await w.counts();
 
     const p = await w.preview(again);
-    expect(p.data.ready).toBe(0);
-    expect(await w.importIt(again)).toMatchObject({
+    expect(p.data.ready).toBe(1);
+    // Sent as the preview showed them, as the page does.
+    const shown = again.map((r: any, i: number) => ({
+      ...r,
+      nameInHq: p.data.rows[i].nameInHq,
+      wouldImport: ["ready", "no-email"].includes(p.data.rows[i].result),
+    }));
+    const result = await w.importIt(shown);
+    expect(result, JSON.stringify(result)).toMatchObject({
       ok: true,
-      data: { imported: 0 },
+      data: { imported: 1 },
     });
 
+    // Both old records are untouched; nothing from the file was written to them.
     expect(await Promise.all(gone.map(everythingAbout))).toEqual(before);
+    // The removed member is left out; the deleted account's row came in as a
+    // new person, not as the old account.
     const after = await w.counts();
-    expect([after.members, after.invitations, after.outbox]).toEqual([
-      counted.members,
-      counted.invitations,
-      counted.outbox,
-    ]);
+    expect(after.members).toBe(counted.members + 1);
+    const email = deleted!.apoonline["Login Email"];
+    const [created] = await w.q(
+      "select id from members where lower(email) = lower($1) and id <> $2",
+      [email, gone[1]],
+    );
+    expect(
+      created,
+      "the deleted account's row should be a new person",
+    ).toBeDefined();
+    expect(created.id).not.toBe(gone[1]);
   });
 });
 

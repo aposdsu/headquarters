@@ -84,7 +84,6 @@ const NONE: Record<Exclude<Show, "all">, string> = {
   "not-sent": "Every invitation went out.",
   expired: "No invitations have expired.",
   "no-email": "Everyone has an email.",
-  // Placeholder copy for the designer.
   held: "No one is waiting to be invited.",
   "going-out": "No invitations are going out.",
   waiting: "None waiting.",
