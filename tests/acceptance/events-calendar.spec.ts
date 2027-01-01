@@ -5630,7 +5630,7 @@ test("Confirm in a window too narrow for both columns at their asked widths, the
     // columns are drawn at 296, so the rest of the row is the calendar.
     const calendarAt1700 = (await main(page).boundingBox())!.width;
     const taken = 1700 - (2 * (296 + 24) + calendarAt1700);
-    await wide(page, 1150 + Math.round(taken));
+    await wide(page, 1160 + Math.round(taken));
     await expect(filtersColumn(page)).toBeVisible();
     await expect(rightColumn(page)).toBeVisible();
     await expect
