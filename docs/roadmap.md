@@ -78,7 +78,7 @@ The order inside the milestone, so that each step stands on the one before:
    - The screen that shows where each permission comes from.
 5. **Members:**
    - Profiles and profile fields with who can see them, decided by the chapter or chosen by each member (client decision, 2026-12-06).
-   - The invitation list, the spreadsheet and APOonline imports, and records without an email (a member with no email can't sign in; an admin or exec member adds one on the profile or by importing HQ's own member export back, which updates members matched by their HQ ID, client decision 2026-12-17). The APOonline import fills the built-in fields taken from APOonline: nickname, maiden name, suffix, chapter ID number, and the two APOonline dates (client decision, 2026-12-10). The app keeps no APOonline ID, and an import holds its invitations until an officer sends them (client decision, 2026-12-31).
+   - The invitation list, the spreadsheet and APOonline imports, and records without an email (a member with no email can't sign in; an admin or exec member adds one on the profile or by importing HQ's own member export back, which updates members matched by their HQ ID, client decision 2026-12-17). The APOonline import fills the built-in fields taken from APOonline: nickname, maiden name, suffix, chapter ID number, APOonline ID and the two APOonline dates (client decision, 2026-12-10).
    - Invitation email from `notifications@app.aposdsu.org`, through the outbox and QStash, with bounces read back.
    - Onboarding.
    - Members changing their own sign-in email (after disconnecting Google sign-in), and officers changing it for them.
