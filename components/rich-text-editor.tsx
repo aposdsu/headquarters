@@ -40,6 +40,7 @@ import {
   ChipTooltip,
   chipKeyDown,
   insertChip,
+  keepChipsInLines,
   chipMouseDown,
   chipTypedText,
 } from "@/components/rich-text-merge-tag";
@@ -477,8 +478,16 @@ export function RichTextEditor({
             contentEditable
             suppressContentEditableWarning
             onInput={() => {
-              // A typed or pasted merge tag becomes a chip.
-              if (insert && area.current) chipTypedText(area.current, insert);
+              // A typed or pasted merge tag becomes a chip. Chrome ignores an
+              // edit made while a paste is still being handled, so it's made
+              // just after.
+              const el = area.current;
+              if (insert && el) {
+                queueMicrotask(() => {
+                  keepChipsInLines(el);
+                  if (chipTypedText(el, insert)) changed();
+                });
+              }
               links.interrupted();
               links.place();
               changed();
@@ -531,6 +540,7 @@ export function RichTextEditor({
                   sanitizeRichText(insert ? withoutChips(html, insert) : html),
                 ),
               );
+              if (insert && area.current) keepChipsInLines(area.current);
               changed();
             }}
             className={cn(

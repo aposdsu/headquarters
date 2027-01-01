@@ -42,9 +42,22 @@ export function insertChip(
 ): HTMLElement | null {
   const before = chipsIn(area);
   document.execCommand("insertHTML", false, chipHtml(tag));
+  keepChipsInLines(area);
   const added = [...chipsIn(area)].find((chip) => !before.has(chip)) ?? null;
   if (added) moveBeside(added, true);
   return added;
+}
+
+/**
+ * Chrome puts a chip inserted at a line's end, or brought back by Redo, after
+ * the line's paragraph rather than in it, so it's moved back to that line.
+ */
+export function keepChipsInLines(area: HTMLElement) {
+  for (const chip of chipsIn(area)) {
+    if (chip.parentElement !== area) continue;
+    const line = chip.previousElementSibling;
+    if (line && chip.previousSibling === line) line.append(chip);
+  }
 }
 
 /**
@@ -79,8 +92,10 @@ export function chipTypedText(area: HTMLElement, tag: MergeTag): boolean {
         ? caret.offset - end
         : null;
     const chip = insertChip(area, tag);
+    // Chrome refuses the edit when it can't make it, so it's never retried.
+    if (!chip) break;
     changed = true;
-    if (after !== null && chip) {
+    if (after !== null) {
       const next = chip.nextSibling;
       caret =
         after > 0 && next?.nodeType === Node.TEXT_NODE
