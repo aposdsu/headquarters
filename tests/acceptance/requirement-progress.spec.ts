@@ -710,3 +710,33 @@ test(
     await expect(credit).toContainText(note);
   },
 );
+
+test(
+  "Confirm on a phone a requirement's page lists its members before its totals, while a computer keeps the totals beside the table",
+  { tag: "@both" },
+  async ({ context, page }, testInfo) => {
+    const s = await setUp([{ minutes: 60 }]);
+    const [member] = s.members as [Person];
+    await signIn(context, SEEDED.exec);
+    await openProgress(page, s.id);
+
+    const row = (await rowOf(page, member).first().boundingBox())!;
+    const totals = (await totalsBox(page).boundingBox())!;
+    if (isPhone(page)) {
+      expect(row.y, "the list comes first").toBeLessThan(totals.y);
+      const list = MAIN(page).getByRole("table");
+      const at = (await list.boundingBox())!;
+      expect(
+        at.y + at.height,
+        "the totals sit under the list",
+      ).toBeLessThanOrEqual(totals.y + 1);
+    } else {
+      const table = (await MAIN(page).getByRole("table").boundingBox())!;
+      expect(
+        totals.x,
+        "the totals stay beside the table",
+      ).toBeGreaterThanOrEqual(table.x + table.width - 1);
+    }
+    await shot(page, testInfo, "requirement list before totals");
+  },
+);

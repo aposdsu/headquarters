@@ -217,7 +217,7 @@ it("lists only what's still owed from an earlier term, and still offers every ch
 it("gives an earlier term's file and Copy emails the members its list shows", async () => {
   const lines = await file(term.fall);
   expect(lines[0]).toBe(
-    "Member,Account type,Owes,Next due,Dues,Fees,Late fees,Payments,Changed dues",
+    "Member,Account type,Balance due,Next due,Dues,Fees,Late fees,Payments,Changed dues",
   );
   expect(lines.filter(Boolean)).toHaveLength(2);
   expect(lines[1]).toContain("Noah Williams,Active,95.00,2026-10-16,85.00");
