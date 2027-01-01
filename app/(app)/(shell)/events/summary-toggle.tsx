@@ -78,6 +78,7 @@ export function SummaryProvider({
     filters: filtersHidden,
   });
   const [widths, setWidths] = useState(initialWidths);
+  const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [room, setRoom] = useState<number | null>(null);
   const [filtersOn, setFiltersOn] = useState(0);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -106,9 +107,15 @@ export function SummaryProvider({
     setSummaryOpen(false);
   };
   const setWidth = (side: Side, width: number, keep: boolean) => {
-    const next = { ...widths, [side]: width };
+    const next = { ...widths, [side]: Math.round(width) };
     setWidths(next);
-    if (keep) void saveSidebars(saved(hidden.filters, next));
+    if (!keep) return;
+    // Held arrow keys save once they stop, not on every press.
+    clearTimeout(saving.current);
+    saving.current = setTimeout(
+      () => void saveSidebars(saved(hidden.filters, next)),
+      400,
+    );
   };
   return (
     <ColumnsContext
