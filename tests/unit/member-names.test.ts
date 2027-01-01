@@ -72,6 +72,7 @@ const HERE = [
   "server/progress-table.ts › loadProgressTable",
   "app/(app)/(shell)/settings/chapter/calendars/who-can-see.ts › audienceNames",
   "app/(app)/_shell/load.ts › loadShell",
+  "app/(app)/(shell)/settings/groups.ts › loadSettingsGroups",
   "app/(app)/system/admins/page.tsx › AdminsPage",
   "server/actions/calendars.ts › named",
   "server/actions/members.ts › markEmailWorking",

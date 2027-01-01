@@ -32,8 +32,8 @@ import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 // (/members/<id>/edit) a button "Add photo" (or "Change photo" once there is
 // one, and then "Remove photo"); choosing a file opens a dialog named
 // "Crop your photo" holding the photo (the first image in it), a slider, the
-// buttons "Zoom out" and "Zoom in", "Save photo", "Cancel" and "Choose another
-// photo". Saving shows the toast "Photo saved."; removing asks "Remove your
+// buttons "Zoom out" and "Zoom in", "Save photo" and "Cancel" (there is no
+// "Choose another photo": cancel, then press Add photo again). Saving shows the toast "Photo saved."; removing asks "Remove your
 // photo?" and shows "Photo removed.".
 //
 // The browser sends each copy straight to the fake storage (fake-r2-server.ts)
@@ -211,15 +211,13 @@ test("Confirm a member adds a photo from Edit profile: the crop opens with its c
   const dialog = cropDialog(page);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("slider")).toBeVisible();
-  for (const name of [
-    "Zoom out",
-    "Zoom in",
-    "Save photo",
-    "Cancel",
-    "Choose another photo",
-  ]) {
+  for (const name of ["Zoom out", "Zoom in", "Save photo", "Cancel"]) {
     await expect(dialog.getByRole("button", { name })).toBeVisible();
   }
+  // Choosing another photo is Cancel, then Add photo again.
+  await expect(
+    dialog.getByRole("button", { name: "Choose another photo" }),
+  ).toHaveCount(0);
   await expect(
     dialog.getByText(
       "Drag to move and zoom to fit. Members see what's inside the circle.",
@@ -413,7 +411,7 @@ test("Confirm Cancel closes the crop without saving or uploading anything, while
   expect(sent.keys).toHaveLength(0);
 });
 
-test("Confirm 'Choose another photo' reopens the chooser and the new choice replaces the one in the crop", async ({
+test("Confirm choosing a different photo is Cancel, then Add photo again, and the new choice opens its own crop", async ({
   context,
   page,
   browser,
@@ -425,16 +423,21 @@ test("Confirm 'Choose another photo' reopens the chooser and the new choice repl
   await choosePhoto(page, /^Add photo$/, await makePhoto(browser, 600, 600));
   const dialog = cropDialog(page);
   await expect(dialog).toBeVisible();
-
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    click(dialog.getByRole("button", { name: "Choose another photo" })),
-  ]);
-  await chooser.setFiles(await makePhoto(browser, 700, 500, { name: "b.jpg" }));
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("slider")).toBeVisible();
   await expect(
-    dialog.getByRole("button", { name: "Save photo" }),
+    dialog.getByRole("button", { name: "Choose another photo" }),
+  ).toHaveCount(0);
+
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toBeHidden();
+  await choosePhoto(
+    page,
+    /^Add photo$/,
+    await makePhoto(browser, 700, 500, { name: "b.jpg" }),
+  );
+  await expect(cropDialog(page)).toBeVisible();
+  await expect(cropDialog(page).getByRole("slider")).toBeVisible();
+  await expect(
+    cropDialog(page).getByRole("button", { name: "Save photo" }),
   ).toBeEnabled();
 });
 
@@ -460,16 +463,17 @@ test("Confirm a file that isn't a photo shows 'Choose a photo: a JPG, PNG, HEIC 
   const save = dialog.getByRole("button", { name: "Save photo" });
   if (await save.count()) await expect(save).toBeDisabled();
 
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    click(dialog.getByRole("button", { name: "Choose another photo" })),
-  ]);
-  await chooser.setFiles(await makePhoto(browser, 600, 600));
+  // Choosing again is Cancel, then Add photo.
+  await click(dialog.getByRole("button", { name: "Cancel" }));
+  await expect(dialog).toBeHidden();
+  await choosePhoto(page, /^Add photo$/, await makePhoto(browser, 600, 600));
   await expect(
-    dialog.getByText("Choose a photo: a JPG, PNG, HEIC or WebP file."),
+    cropDialog(page).getByText(
+      "Choose a photo: a JPG, PNG, HEIC or WebP file.",
+    ),
   ).toHaveCount(0);
   await expect(
-    dialog.getByRole("button", { name: "Save photo" }),
+    cropDialog(page).getByRole("button", { name: "Save photo" }),
   ).toBeEnabled();
   expect(sent.keys).toHaveLength(0);
 });
@@ -493,7 +497,8 @@ test("Confirm a photo over 20 MB shows 'That photo is 24 MB. Choose one up to 20
   ).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Choose another photo" }),
-  ).toBeVisible();
+  ).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
   const save = dialog.getByRole("button", { name: "Save photo" });
   if (await save.count()) await expect(save).toBeDisabled();
   await shot(page, testInfo, "photo-too-big");

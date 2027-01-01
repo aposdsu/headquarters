@@ -40,7 +40,10 @@ export const instant = false;
 export default async function SettingsPage() {
   const groups = await loadSettingsGroups();
   if (!groups.length) return <NoPermission />;
-  const First = PAGES[groups[0].slug];
+  // Edit profile opens another page, so it is never the one shown here.
+  const first = groups.find((g) => g.slug !== "edit-profile");
+  if (!first || first.slug === "edit-profile") return <NoPermission />;
+  const First = PAGES[first.slug];
   return (
     <>
       <SettingsList groups={groups} />
