@@ -1293,7 +1293,7 @@ function FilterBody({
       <div
         className={cn(
           "mt-2 border-t border-border-muted px-2 pt-2",
-          pinned && "sticky bottom-0 mt-auto bg-canvas pb-2",
+          pinned && "mt-auto pb-2",
         )}
       >
         <button
