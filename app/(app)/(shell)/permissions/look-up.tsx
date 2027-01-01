@@ -6,7 +6,7 @@ import { PickOne, type PickableMember } from "@/components/member-picker";
 /** Choosing a member opens where their permissions come from. */
 export function LookUpPerson({ people }: { people: PickableMember[] }) {
   const router = useRouter();
-  const label = "See where someone's permissions come from";
+  const label = "Find a member's permissions";
   return (
     <div className="mt-4">
       <p aria-hidden className="mb-1 font-semibold">
@@ -18,7 +18,7 @@ export function LookUpPerson({ people }: { people: PickableMember[] }) {
         value={null}
         onChange={(id) => id && router.push(`/members/${id}/permissions`)}
         label={label}
-        title="Look up a person"
+        title="Find a member"
         placeholder="Search members"
       />
     </div>

@@ -648,7 +648,7 @@ for (const choose of [false, true]) {
   });
 }
 
-test("Confirm removing the chapter's only admin opens the refusal dialog instead of the confirmation, with a Permissions link and Close", async ({
+test("Confirm removing the chapter's only admin opens the refusal dialog instead of the confirmation, with a Role assignments link and Close", async ({
   context,
   page,
 }, testInfo) => {
@@ -670,10 +670,12 @@ test("Confirm removing the chapter's only admin opens the refusal dialog instead
     ).toBeVisible();
     await expect(
       d.getByText(
-        "They're the chapter's only admin, and someone has to be able to change permissions. Make another member an admin in Permissions first.",
+        "They're the chapter's only admin, and someone has to be able to change permissions. Make another member an admin in Role assignments first.",
       ),
     ).toBeVisible();
-    await expect(d.getByRole("link", { name: "Permissions" })).toBeVisible();
+    await expect(
+      d.getByRole("link", { name: "Role assignments" }),
+    ).toBeVisible();
     await expect(
       d.getByRole("button", { name: "Remove from chapter" }),
     ).toHaveCount(0);

@@ -103,7 +103,8 @@ test.beforeEach(async ({}, testInfo) => {
   }
   await getDb().$client.query(
     `insert into role_permissions (role_id, permission)
-       values ($1, 'change-permissions'), ($1, 'manage-groups-and-positions')`,
+       values ($1, 'change-permissions'), ($1, 'manage-groups-and-positions'),
+         ($1, 'assign-roles')`,
     [roleId],
   );
 });
@@ -187,11 +188,11 @@ test("Confirm removing the grant that lets the only person change permissions sa
   page,
 }, testInfo) => {
   await signIn(context, chapter!.email);
-  await page.goto("/permissions?tab=grants");
+  await page.goto("/roles");
   const m = main(page);
   if (isPhone(page)) {
     await click(m.getByText(chapter!.role).first());
-    await click(page.getByRole("button", { name: /^Remove grant/ }));
+    await click(page.getByRole("button", { name: /^Remove assignment/ }));
   } else {
     await click(
       m
@@ -199,9 +200,9 @@ test("Confirm removing the grant that lets the only person change permissions sa
         .getByRole("button"),
     );
   }
-  await click(dialog(page).getByRole("button", { name: "Remove grant" }));
+  await click(dialog(page).getByRole("button", { name: "Remove assignment" }));
 
-  await expectRefusedInDialog(page, "Remove grant");
+  await expectRefusedInDialog(page, "Remove assignment");
   await shot(page, testInfo, "last-admin-remove-grant");
   expect(
     await stillThere("select 1 from grants where id = $1", [chapter!.grantId]),

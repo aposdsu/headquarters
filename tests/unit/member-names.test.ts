@@ -185,6 +185,7 @@ const AS_IT_HAPPENS = [
   "server/event-edits.ts › whatChanged",
   "server/late-fees.ts › addLateFees",
   "server/members/finish-deletions.ts › finishDeletions",
+  "server/notifications/admin-made.ts › tellAdminMade",
   "server/notifications/credit.ts › tellCreditChanged",
   "server/notifications/email.ts › createNotificationEmailHandler",
   "server/notifications/event-changed.ts › sendEventChangedNotices",

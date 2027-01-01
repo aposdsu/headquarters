@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -14,6 +14,10 @@ import { TYPE } from "@/components/ui/type";
 import { withUndo } from "@/components/ui/undo";
 import { cn, failedText, within15s } from "@/lib/utils";
 import { PERMISSIONS } from "@/server/permissions/list";
+import { GiveRole } from "../roles/give-role";
+import { RemoveGrant } from "../roles/grants-table";
+import { GrantSheet } from "../roles/roles-box";
+import { DESKTOP, useMedia } from "@/lib/use-media";
 import { addOverride, removeOverride } from "./actions";
 import { DetailBox } from "./box";
 
@@ -39,6 +43,8 @@ const labelOf = (name: string) =>
  */
 export function Permissions({
   positionId,
+  positionName,
+  canAssign,
   roles,
   overrides,
   hidden,
@@ -46,6 +52,9 @@ export function Permissions({
   linkRoles,
 }: {
   positionId: string;
+  positionName: string;
+  /** Whoever can assign roles gives them here and takes away the position's own. */
+  canAssign: boolean;
   roles: Reaching[];
   overrides: Override[];
   /** Permissions that aren't offered. */
@@ -55,6 +64,9 @@ export function Permissions({
   linkRoles: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const desktop = useMedia(DESKTOP, false);
+  const [removingGrant, setRemovingGrant] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<Reaching | null>(null);
   const [permission, setPermission] = useState("");
   const [effect, setEffect] = useState<Effect>("add");
   const [error, setError] = useState<string>();
@@ -157,9 +169,18 @@ export function Permissions({
                 </span>
               </>
             );
+            const sheeted = canAssign && r.from === "Position" && !desktop;
             return (
-              <li key={r.id}>
-                {linkRoles ? (
+              <li key={r.id} className="flex items-center">
+                {sheeted ? (
+                  <button
+                    type="button"
+                    onClick={() => setSheet(r)}
+                    className="flex min-h-12 flex-1 items-center gap-3 px-4 py-2 text-left focus-inside hover:bg-control-hover"
+                  >
+                    {words}
+                  </button>
+                ) : linkRoles ? (
                   <Link
                     href={`/permissions/roles/${r.roleId}`}
                     prefetch={false}
@@ -172,9 +193,42 @@ export function Permissions({
                     {words}
                   </div>
                 )}
+                {canAssign && r.from === "Position" && desktop && (
+                  <Button
+                    variant="invisible"
+                    size="icon"
+                    aria-label={`Remove ${r.roleName} from ${positionName}`}
+                    onClick={() => setRemovingGrant(r.id)}
+                    className="mr-2"
+                  >
+                    <X aria-hidden className="text-fg-muted" />
+                  </Button>
+                )}
               </li>
             );
           })}
+          {canAssign && (
+            <li>
+              <GiveRole
+                recipient={{
+                  kind: "position",
+                  id: positionId,
+                  name: positionName,
+                }}
+              >
+                {(open) => (
+                  <button
+                    type="button"
+                    onClick={open}
+                    className="flex min-h-11 w-full items-center gap-2 px-4 text-left text-link focus-inside hover:bg-control-hover"
+                  >
+                    <Plus aria-hidden className="size-4" />
+                    <span className="flex-1">Assign a role</span>
+                  </button>
+                )}
+              </GiveRole>
+            </li>
+          )}
           {overrides.map((o) => (
             <li key={o.id} className="flex min-h-12 items-center gap-3 px-4">
               <span className="min-w-0 flex-1">{labelOf(o.permission)}</span>
@@ -198,6 +252,19 @@ export function Permissions({
           ))}
         </ul>
       </DetailBox>
+      <GrantSheet
+        grant={sheet}
+        recipient={positionName}
+        onClose={() => setSheet(null)}
+        onRemove={(g) => {
+          setSheet(null);
+          setRemovingGrant(g.id);
+        }}
+      />
+      <RemoveGrant
+        grant={removingGrant ? { id: removingGrant, covers: null } : null}
+        onClose={() => setRemovingGrant(null)}
+      />
 
       <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
         <DialogContent

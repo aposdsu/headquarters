@@ -55,8 +55,8 @@ export function grantLine(
 ): string {
   if (holder.kind === "member") {
     return started
-      ? `Given to ${holder.name}`
-      : `Given to ${holder.name}. Roles given to one person start unticked.`;
+      ? `Assigned to ${holder.name}`
+      : `Assigned to ${holder.name}. Roles assigned to one person start unticked.`;
   }
   const kind = {
     group: "Group",

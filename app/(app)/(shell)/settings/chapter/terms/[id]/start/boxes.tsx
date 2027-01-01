@@ -264,7 +264,7 @@ export function GrantsBox({
 }) {
   if (!grants.length) return null;
   return (
-    <Box title="Roles given">
+    <Box title="Role assignments">
       {note && <Note>{note}</Note>}
       {byOutcome(grants, started !== null, (rows) =>
         rows.map((g) =>

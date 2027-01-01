@@ -192,6 +192,13 @@ export type ActionSpec<S extends z.ZodType, T> = {
    */
   permissionGiversCheck?: boolean | RefusalPlace;
   /**
+   * The work assigns roles, which "Assign roles" allows, so the refusal for
+   * someone who can't change permissions doesn't apply. The address check
+   * before permissions go to someone with no account, and keeping access in
+   * step, still do.
+   */
+  assignsRoles?: true;
+  /**
    * How it takes the lock that either check above needs, in place of
    * `lockLastAdminCheck`, when it can't wait for it without end. With `once`,
    * it also has to make a second send of the same wait until the first is done.
@@ -339,6 +346,7 @@ export function defineAction<S extends z.ZodType, T>(
           if (!spec.permissionGiversCheck) return work();
           return keepingWhoGivesPermissions(tx, access, work, {
             ...options,
+            assigns: spec.assignsRoles === true,
             place:
               spec.permissionGiversCheck === true
                 ? "save"
@@ -533,9 +541,9 @@ async function keepingWhoGivesPermissions<T>(
   tx: Database,
   access: Access,
   work: () => Promise<T>,
-  options: ActionOptions & { place: RefusalPlace },
+  options: ActionOptions & { place: RefusalPlace; assigns?: boolean },
 ): Promise<T> {
-  if (can(access, "change-permissions")) {
+  if (options.assigns || can(access, "change-permissions")) {
     return options.askFirst ? askingFirst(tx, work, options.checked) : work();
   }
   const before = await permissionGivings(tx);
