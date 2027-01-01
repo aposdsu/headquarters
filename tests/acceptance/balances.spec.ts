@@ -14,11 +14,7 @@ import { recordPayment } from "../../server/actions/dues.ts";
 import { createStoreItem, placeOrder } from "../../server/actions/store.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import {
-  balanceLink,
-  balanceRow,
-  balancesBox,
-} from "./balances-helpers";
+import { balanceLink, balanceRow, balancesBox } from "./balances-helpers";
 import {
   THIS_TERM,
   arrangeDues,
