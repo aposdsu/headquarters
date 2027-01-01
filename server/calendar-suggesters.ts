@@ -4,7 +4,7 @@ import { getChapterSettings } from "./chapter-settings.ts";
 import { listCalendars } from "./calendars.ts";
 import type { Database } from "./db/index.ts";
 import { calendarSuggesters } from "./db/schema.ts";
-import { loadChoices } from "./features/switches.ts";
+import { loadChoices, type Choice } from "./features/switches.ts";
 import { canEditCalendar, type Access } from "./permissions/check.ts";
 
 // Who can suggest events on a calendar: whole kinds of member (an account
@@ -26,14 +26,22 @@ export type CalendarSuggester = {
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** The account types, groups and positions that can be chosen, in the picker's order. */
-export async function loadSuggesterChoices(db: Database) {
+export type SuggesterChoice = Omit<Choice, "kind"> & {
+  kind: SuggesterKind;
+  line: string;
+  includes?: string;
+};
+
+export async function loadSuggesterChoices(
+  db: Database,
+): Promise<SuggesterChoice[]> {
   const { choices } = await loadChoices(db);
   const types = await typesInOrder(db);
   const reachOf = new Map(choices.map((c) => [c.id, c.reach]));
   /** A type reaches its own members and those of every type that builds on it. */
   const building = (id: string) =>
     types.filter((t) => !t.deleted && t.chain.includes(id));
-  return choices.flatMap((c) => {
+  return choices.flatMap((c): SuggesterChoice[] => {
     if (c.kind === "member") return [];
     const kind = c.kind as SuggesterKind;
     if (kind === "position") {
