@@ -1639,7 +1639,9 @@ test("Confirm on a small desktop where the filters and sign-ups columns give way
       await expect(
         page.getByRole("button", { name: `Show ${column()}` }),
       ).toBeVisible();
-      await expect(page.getByRole("button", { name: "Filter 2" })).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Filter 2" }),
+      ).toBeVisible();
       await expect(period(page)).toHaveText("September 2026");
       await page.evaluate(() => document.fonts.ready);
       await expect.poll(() => cutOff(page)).toBeLessThanOrEqual(0);
