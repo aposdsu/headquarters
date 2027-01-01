@@ -140,10 +140,10 @@ export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
     summary: `Recording your visits is ${records ? "on" : "off"}`,
   });
   // Not a group: it opens the member's own Edit profile page.
-  const me = (await loadMemberNames(db, [access.memberId])).get(
-    access.memberId,
-  );
-  if (me && on("roster")) {
+  const me = on("roster")
+    ? (await loadMemberNames(db, [access.memberId])).get(access.memberId)
+    : undefined;
+  if (me) {
     groups.push({
       slug: "edit-profile",
       section: "You",
