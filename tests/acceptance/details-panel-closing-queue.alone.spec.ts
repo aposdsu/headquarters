@@ -12,8 +12,8 @@ import {
 } from "./details-panel-closing-helpers";
 import { needsDatabase } from "./shell-helpers";
 
-// With the chapter's second approval on, a row in the closing queue's "Closed
-// events to approve" box opens its Close event page in the details panel on
+// With the chapter's second approval on, a row in Approvals' "Closed events" box
+// opens its Close event page in the details panel on
 // desktop, with Approve in the footer. The setting is chapter-wide, so this
 // runs alone and puts it back.
 
@@ -28,7 +28,7 @@ test.afterEach(async () => {
 });
 
 test(
-  "Confirm a Closed events to approve row opens its Close event page in the panel with Approve in the footer, and the count covers only that box",
+  "Confirm an Approvals Closed events row opens its Close event page in the panel with Approve in the footer, and the count covers only that box",
   { tag: "@desktop" },
   async ({ context, page }) => {
     const admin = await officer(`Settings${tag()}`, "change-chapter-settings");
@@ -52,7 +52,7 @@ test(
       await closeEventRow(e.id, closerOfIt.id, days);
       closed.push(e);
     }
-    // Still waiting to be closed: it is in the other box and not in the count.
+    // Still waiting to be closed: it is on Requirements, not in Approvals.
     await endedEvent({
       title: `Open ${t}`,
       endedDaysAgo: 2,
@@ -60,7 +60,7 @@ test(
     });
 
     await signIn(context, owner.email);
-    await page.goto("/closing-queue");
+    await page.goto("/approvals");
     const row = (title: string) =>
       page
         .getByRole("main")
@@ -68,7 +68,7 @@ test(
         .first();
     await row(closed[0]!.title).click();
 
-    await expect(page).toHaveURL(new RegExp(`event=${closed[0]!.id}`));
+    await expect(page).toHaveURL(new RegExp(`open=[^&]*${closed[0]!.id}`));
     const panel = page.getByRole("dialog");
     await expect(panel).toBeVisible();
     await expect(
@@ -81,7 +81,7 @@ test(
     ).toBeVisible();
     await panel.getByRole("button", { name: "Next" }).click();
     await expect(panel.getByText("2 of 2", { exact: true })).toBeVisible();
-    await expect(page).toHaveURL(new RegExp(`event=${closed[1]!.id}`));
+    await expect(page).toHaveURL(new RegExp(`open=[^&]*${closed[1]!.id}`));
     await page.keyboard.press("Escape");
     await expect(row(closed[1]!.title)).toBeFocused();
   },
