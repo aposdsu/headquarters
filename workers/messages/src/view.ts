@@ -322,8 +322,31 @@ export function peopleIn(sql: SqlStorage, chatId: string): PersonView[] {
   return people;
 }
 
-/** The first few people besides this one. Both of a one-to-one always count. */
+/**
+ * The first few people besides this one. Both of a one-to-one always count,
+ * and a chat with only yourself in it lists you.
+ */
 const firstPeople = (
+  sql: SqlStorage,
+  place: Visible,
+  kind: string,
+  saved: string | null,
+): PersonView[] => {
+  const others = othersOf(sql, place, kind, saved);
+  if (others.length > 0 || kind !== "direct") return others;
+  return sql
+    .exec<PersonRow>(
+      `SELECT member_id, name, admin, gone FROM seats
+       JOIN members ON members.id = member_id
+       WHERE chat_id = ? AND member_id = ?`,
+      place.chatId,
+      place.memberId,
+    )
+    .toArray()
+    .map(personFrom);
+};
+
+const othersOf = (
   sql: SqlStorage,
   { chatId, memberId }: Visible,
   kind: string,

@@ -5,6 +5,7 @@
 const ID = "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})";
 
 export type PanelTarget =
+  | { kind: "event"; id: string }
   | { kind: "task"; id: string }
   | { kind: "submission"; taskId: string; memberId: string }
   | { kind: "close"; eventId: string }
@@ -14,6 +15,7 @@ export type PanelTarget =
   | { kind: "report"; id: string };
 
 const PAGES: [RegExp, (m: string[]) => PanelTarget][] = [
+  [new RegExp(`^/events/${ID}$`, "i"), (m) => ({ kind: "event", id: m[1]! })],
   [new RegExp(`^/tasks/${ID}$`, "i"), (m) => ({ kind: "task", id: m[1]! })],
   [
     new RegExp(`^/tasks/${ID}/members/${ID}$`, "i"),

@@ -14,6 +14,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
+import { ActionBar } from "@/components/ui/details-panel";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { RadioGroup } from "@/components/ui/radio-group";
@@ -42,7 +43,7 @@ import { Status } from "./status-line";
 // the right column, the status and the main button in the action box at the
 // top, and the note's button with the other actions under the facts. Once the
 // event ends, a member on its list sends their attendance here, until the
-// event is closed.
+// event is closed. In the details panel the bar is the panel's footer.
 
 export type SignUpState =
   | { window: "open"; signedUp: boolean; full: boolean }
@@ -242,14 +243,14 @@ export function SignUpActions({
 
   // On phones and tablets the spots fact says it.
   const under = "under" in state && state.window !== "closed" && (
-    <span className="hidden lg:inline">{state.under}</span>
+    <span className="hidden page-lg:inline">{state.under}</span>
   );
   const leave = (order: string) => (
     <Button
       size="bar"
       busy={busy === "leave"}
       onClick={doLeave}
-      className={cn("lg:h-10 lg:w-full lg:font-medium", order)}
+      className={cn("page-lg:h-10 page-lg:w-full page-lg:font-medium", order)}
     >
       Leave waiting list
     </Button>
@@ -281,7 +282,7 @@ export function SignUpActions({
           className={buttonClass(
             "default",
             "bar",
-            "order-2 lg:h-10 lg:w-full lg:font-medium",
+            "order-2 page-lg:h-10 page-lg:w-full page-lg:font-medium",
           )}
         >
           Open closing
@@ -291,7 +292,7 @@ export function SignUpActions({
   } else if (state.window === "closed" && state.outcome) {
     const { label, line } = state.outcome;
     status = (
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 md:flex-row md:items-center md:gap-2 lg:flex-col lg:items-start lg:gap-1">
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 page-md:flex-row page-md:items-center page-md:gap-2 page-lg:flex-col page-lg:items-start page-lg:gap-1">
         <StatusLabel
           variant={label === null || label === "Attended" ? "done" : "default"}
         >
@@ -306,7 +307,7 @@ export function SignUpActions({
     );
   } else if (state.window === "closed") {
     status = (
-      <div className="flex min-w-0 flex-1 items-center gap-2 lg:flex-col lg:items-start lg:gap-1">
+      <div className="flex min-w-0 flex-1 items-center gap-2 page-lg:flex-col page-lg:items-start page-lg:gap-1">
         <StatusLabel variant="done">Closed</StatusLabel>
         {state.under && (
           <span className={cn("min-w-0 truncate text-fg-muted", TYPE.small)}>
@@ -337,7 +338,7 @@ export function SignUpActions({
         variant={sent ? "default" : "primary"}
         size="bar"
         onClick={() => setSheet(attendance)}
-        className="order-2 lg:h-10 lg:w-full lg:font-medium"
+        className="order-2 page-lg:h-10 page-lg:w-full page-lg:font-medium"
       >
         {sent && <Pencil aria-hidden />}
         {sent ? "Edit attendance" : "Submit attendance"}
@@ -359,7 +360,7 @@ export function SignUpActions({
           size="bar"
           busy={busy === "cancel"}
           onClick={() => (riders > 0 ? setConfirmCancel(true) : doCancel())}
-          className="order-2 lg:h-10 lg:w-full lg:font-medium"
+          className="order-2 page-lg:h-10 page-lg:w-full page-lg:font-medium"
         >
           {busy === "cancel" ? "Cancelling…" : "Cancel sign-up"}
         </Button>
@@ -368,7 +369,7 @@ export function SignUpActions({
   } else if (waitlist?.standing.kind === "held") {
     status = (
       // On phones and tablets the flash at the top of the page says it.
-      <div className="hidden lg:contents">
+      <div className="hidden page-lg:contents">
         <Status
           icon={<Clock aria-hidden className="text-attention-fg" />}
           under={waitlist.standing.acceptBy}
@@ -378,13 +379,13 @@ export function SignUpActions({
       </div>
     );
     main = (
-      <div className="contents lg:flex lg:flex-col lg:gap-2">
+      <div className="contents page-lg:flex page-lg:flex-col page-lg:gap-2">
         <Button
           variant="primary"
           size="bar"
           busy={busy === "accept"}
           onClick={doAccept}
-          className="flex-1 md:order-2 md:flex-none lg:order-1 lg:h-10 lg:w-full lg:font-medium"
+          className="flex-1 page-md:order-2 page-md:flex-none page-lg:order-1 page-lg:h-10 page-lg:w-full page-lg:font-medium"
         >
           Accept spot
         </Button>
@@ -392,7 +393,7 @@ export function SignUpActions({
           size="bar"
           busy={busy === "decline"}
           onClick={doDecline}
-          className="order-1 lg:order-2 lg:h-10 lg:w-full lg:font-medium"
+          className="order-1 page-lg:order-2 page-lg:h-10 page-lg:w-full page-lg:font-medium"
         >
           Decline
         </Button>
@@ -415,14 +416,14 @@ export function SignUpActions({
       <Status
         icon={<Clock aria-hidden className="text-attention-fg" />}
         under={
-          <span className="hidden lg:inline">
+          <span className="hidden page-lg:inline">
             {state.window === "not-open" && `${state.opens}. `}
             {how}
           </span>
         }
       >
-        <span className="lg:hidden">{`You're ${ordinal(place)} in line`}</span>
-        <span className="hidden lg:inline">
+        <span className="page-lg:hidden">{`You're ${ordinal(place)} in line`}</span>
+        <span className="hidden page-lg:inline">
           {`You're ${ordinal(place)} on the waiting list`}
         </span>
       </Status>
@@ -431,17 +432,17 @@ export function SignUpActions({
     main = !room ? (
       leave("order-2")
     ) : (
-      <div className="contents lg:flex lg:flex-col lg:gap-2">
+      <div className="contents page-lg:flex page-lg:flex-col page-lg:gap-2">
         <Button
           variant="primary"
           size="bar"
           busy={busy === "sign-up"}
           onClick={() => doSignUp()}
-          className="order-2 flex-1 md:flex-none lg:order-1 lg:h-10 lg:w-full lg:font-medium"
+          className="order-2 flex-1 page-md:flex-none page-lg:order-1 page-lg:h-10 page-lg:w-full page-lg:font-medium"
         >
           {busy === "sign-up" ? "Signing up…" : "Sign up"}
         </Button>
-        {leave("order-1 lg:order-2")}
+        {leave("order-1 page-lg:order-2")}
       </div>
     );
   } else if (state.window === "not-open") {
@@ -462,7 +463,7 @@ export function SignUpActions({
       <Button
         size="bar"
         onClick={() => setJoining(nextPlace)}
-        className="flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium"
+        className="flex-1 page-md:flex-none page-lg:h-10 page-lg:w-full page-lg:font-medium"
       >
         Join waiting list
       </Button>
@@ -482,7 +483,7 @@ export function SignUpActions({
         busy={busy === "sign-up"}
         onClick={() => doSignUp()}
         // Fills the phone's bar; last on a tablet's, as in a tablet dialog.
-        className="flex-1 md:order-2 md:flex-none lg:order-1 lg:h-10 lg:w-full lg:font-medium"
+        className="flex-1 page-md:order-2 page-md:flex-none page-lg:order-1 page-lg:h-10 page-lg:w-full page-lg:font-medium"
       >
         {busy === "sign-up" ? "Signing up…" : "Sign up"}
       </Button>
@@ -501,7 +502,7 @@ export function SignUpActions({
         className={buttonClass(
           "primary",
           "bar",
-          "flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium",
+          "flex-1 page-md:flex-none page-lg:h-10 page-lg:w-full page-lg:font-medium",
         )}
       >
         <QrCode aria-hidden />
@@ -516,7 +517,7 @@ export function SignUpActions({
         variant="primary"
         size="bar"
         onClick={() => setScanOpen(true)}
-        className="flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium"
+        className="flex-1 page-md:flex-none page-lg:h-10 page-lg:w-full page-lg:font-medium"
       >
         <QrCode aria-hidden />
         Check in
@@ -546,7 +547,7 @@ export function SignUpActions({
         className={buttonClass(
           "primary",
           "bar",
-          "order-2 flex-1 md:flex-none lg:h-10 lg:w-full lg:font-medium",
+          "order-2 flex-1 page-md:flex-none page-lg:h-10 page-lg:w-full page-lg:font-medium",
         )}
       >
         Close event
@@ -582,15 +583,12 @@ export function SignUpActions({
           }
         />
       </Dialog>
-      <div
-        data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents"
-      >
+      <ActionBar className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] page-md:bottom-0 page-md:left-24 page-md:justify-end page-md:px-6 page-lg:contents">
         {status ? (
           // The action box on desktop: the status, then its button.
-          <div className="contents lg:order-1 lg:flex lg:flex-col lg:gap-3 lg:rounded-md lg:border lg:border-border-default lg:bg-canvas lg:p-4">
+          <div className="contents page-lg:order-1 page-lg:flex page-lg:flex-col page-lg:gap-3 page-lg:rounded-md page-lg:border page-lg:border-border-default page-lg:bg-canvas page-lg:p-4">
             {twoButtons ? (
-              <div className="hidden md:contents">{status}</div>
+              <div className="hidden page-md:contents">{status}</div>
             ) : (
               status
             )}
@@ -605,17 +603,17 @@ export function SignUpActions({
             onClick={() => setNoteOpen(true)}
             aria-label={signedUp ? "Edit note" : undefined}
             className={cn(
-              "order-1 lg:order-3 lg:h-8 lg:w-full lg:px-3 lg:font-medium",
-              signedUp && "w-11 px-0 md:w-auto md:px-4",
+              "order-1 page-lg:order-3 page-lg:h-8 page-lg:w-full page-lg:px-3 page-lg:font-medium",
+              signedUp && "w-11 px-0 page-md:w-auto page-md:px-4",
             )}
           >
             <StickyNote aria-hidden />
-            <span className={cn(signedUp && "max-md:sr-only")}>
+            <span className={cn(signedUp && "max-page-md:sr-only")}>
               {signedUp ? "Edit note" : "Add a note"}
             </span>
           </Button>
         )}
-      </div>
+      </ActionBar>
       {scanOpen && checkIn?.kind === "scan" && (
         <Dialog open onOpenChange={setScanOpen}>
           <DialogContent

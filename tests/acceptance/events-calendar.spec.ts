@@ -691,7 +691,21 @@ async function expectButtonInHeader(
       .boundingBox())!;
     expect(box.y, "inside the header row").toBeLessThan(title.y + title.height);
     expect(box.y + box.height).toBeGreaterThan(title.y);
-    if (newEvent) {
+    const drafts = header
+      .getByRole("button", { name: /^Drafts/ })
+      .or(header.getByRole("link", { name: /^Drafts/ }));
+    const hasDrafts = (await drafts.count()) > 0;
+    if (hasDrafts) {
+      const d = (await drafts.first().boundingBox())!;
+      expect(d.x - (box.x + box.width), "8px before Drafts").toBeCloseTo(8, 0);
+      if (newEvent) {
+        const n = (await newButton.boundingBox())!;
+        expect(
+          n.x - (d.x + d.width),
+          "Drafts is 8px before New event",
+        ).toBeCloseTo(8, 0);
+      }
+    } else if (newEvent) {
       const next = (await newButton.boundingBox())!;
       expect(next.x - (box.x + box.width), "8px before New event").toBeCloseTo(
         8,

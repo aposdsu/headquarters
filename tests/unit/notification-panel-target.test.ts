@@ -6,6 +6,7 @@ const B = "9f8e7d6c-5b4a-4321-8fed-cba987654321";
 
 describe("which notifications open beside the list", () => {
   it("opens one record's page in the panel", () => {
+    expect(panelTarget(`/events/${A}`)).toEqual({ kind: "event", id: A });
     expect(panelTarget(`/tasks/${A}`)).toEqual({ kind: "task", id: A });
     expect(panelTarget(`/tasks/${A}/members/${B}`)).toEqual({
       kind: "submission",

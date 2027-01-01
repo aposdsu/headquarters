@@ -417,14 +417,7 @@ export default {
   "/system/settings/actions.saveAdvisor": systemAdmin(() => ({
     email: "advisor@example.test",
   })),
-  "/system/settings/actions.saveAlert": systemAdmin(() => ({
-    meter: "database-hours",
-    on: false,
-    first: 50,
-    second: null,
-    pace: false,
-    me: true,
-    advisor: false,
+  "/system/settings/actions.saveRecipients": systemAdmin(() => ({
     memberIds: [],
   })),
   "/system/settings/actions.saveMessages": systemAdmin(() => ({

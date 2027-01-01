@@ -15,9 +15,11 @@ export const metadata: Metadata = { title: `Sign in to ${staticAppName()}` };
 export default function SignInPage() {
   return (
     <AuthScreen
+      twoColumns
       heading={
         <>
-          Sign in to <SavedAppName />
+          Sign in to <br className="hidden lg:block" />
+          <SavedAppName />
         </>
       }
     >

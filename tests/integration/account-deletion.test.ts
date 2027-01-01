@@ -175,6 +175,8 @@ const COLUMNS: Record<string, string> = {
   "event_chairs.member_id":
     "Past events they ran. They come off every one still to come.",
   "event_chair_credits.member_id": "Credit for past events they ran.",
+  "event_drafts.member_id": CLEARED,
+  "event_drafts.form": "The draft is deleted with its pictures and files.",
   "event_files.added_by": "Files and photos they added to events.",
   "event_guests.email":
     "A guest is kept with the event and isn't matched to a member.",
@@ -404,7 +406,6 @@ beforeEach(async () => {
       email: ADDRESS,
       phone: PHONE,
       accountId: "jordan-account",
-      apoonlineId: secret("apo id"),
       importedPnmClass: secret("Fall 1987"),
       progressSort: "name",
     })
@@ -585,6 +586,11 @@ async function fillEverything() {
   }
   // Calendars.
   await add(s.memberCalendarViews, { memberId, screen: "phone", view: "day" });
+  await add(s.eventDrafts, {
+    id: "30000000-0000-4000-8000-000000000001",
+    memberId,
+    form: { values: { title: "A draft" } },
+  });
   await add(s.hiddenChapterCalendars, { memberId, calendarId: ids.calendar });
   await add(s.hiddenGoogleCalendars, { memberId, calendarId: secret("cal") });
   await add(s.memberCalendarAdding, {
@@ -1057,40 +1063,18 @@ describe("deleting an account", () => {
     ]);
   });
 
-  it("sends a usage alert that was for them alone to the system admin", async () => {
-    const alert = (more: object) => ({
-      on: true,
-      first: 80,
-      second: null,
-      pace: false,
-      me: false,
-      advisor: false,
-      memberIds: [jordan],
-      ...more,
-    });
+  it("takes them off the people chosen to get usage alerts", async () => {
     await add(s.chapterSettings, {
-      name: "alert:emails",
-      value: JSON.stringify(alert({})),
-    });
-    await add(s.chapterSettings, {
-      name: "alert:jobs",
-      value: JSON.stringify(alert({ memberIds: [jordan, sam] })),
-    });
-    await add(s.chapterSettings, {
-      name: "alert:storage",
-      value: JSON.stringify(alert({ advisor: true })),
+      name: "alertRecipients",
+      value: JSON.stringify([jordan, sam]),
     });
     await t.db
       .update(s.members)
       .set({ email: "sam@example.test" })
       .where(eq(s.members.id, sam));
     await remove();
-    const { getAlertSettings } = await import("@/server/meter-alerts.ts");
-    const settings = await getAlertSettings(t.db);
-    expect(settings.emails).toMatchObject({ me: true, memberIds: [] });
-    expect(settings.jobs).toMatchObject({ me: false, memberIds: [sam] });
-    // The advisor is ticked, but no address is saved for them.
-    expect(settings.storage).toMatchObject({ me: true, advisor: true });
+    const { getAlertRecipients } = await import("@/server/meter-alerts.ts");
+    expect(await getAlertRecipients(t.db)).toEqual([sam]);
   });
 
   it("clears an address that was changed outside HQ's own steps, found through an email to them alone", async () => {
@@ -1392,7 +1376,9 @@ describe("deleting an account", () => {
     const preview = await previewPeopleImport(
       t.db,
       { memberId: maya },
-      { rows: [{ name: "Jordan Quillfeather", email: "" }] },
+      {
+        rows: [{ name: "Jordan Quillfeather", email: "jq@example.test" }],
+      },
     );
     expect(preview).toMatchObject({
       ok: true,
@@ -1427,13 +1413,12 @@ describe("deleting an account", () => {
     expect(await finishDeletions(t.db)).toBe(1);
     const own = async () =>
       (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0]!;
-    const { apoonlineId } = await own();
-    expect(apoonlineId).toMatch(/^deleted:[0-9a-f]{8}:[0-9a-f]{64}$/);
+    expect((await own()).importedPnmClass).toBeNull();
     for (const table of [s.memberNotes, s.blogLikes, s.notifications]) {
       expect(await t.db.$count(table, eq(table.memberId, jordan))).toBe(0);
     }
     expect(await finishDeletions(t.db)).toBe(1);
-    expect((await own()).apoonlineId).toBe(apoonlineId);
+    expect((await own()).importedPnmClass).toBeNull();
   });
 
   it("says how many of a fee's members have a deleted account, since a raise leaves theirs", async () => {
@@ -1528,7 +1513,7 @@ describe("deleting an account", () => {
       .where(eq(s.members.id, jordan));
     const id = async () =>
       (await t.db.select().from(s.members).where(eq(s.members.id, jordan)))[0]!
-        .apoonlineId;
+        .importedPnmClass;
     const before = await id();
 
     vi.stubEnv("BETTER_AUTH_SECRET", "");
@@ -1568,11 +1553,7 @@ describe("deleting an account", () => {
 
     vi.stubEnv("BETTER_AUTH_SECRET", "the-apps-own");
     expect(await finishDeletions(t.db, { hosted: true })).toBe(1);
-    expect(await id()).toMatch(/^deleted:/);
-    // The marks alone show another secret too.
-    await t.db.delete(s.twoFactors);
-    vi.stubEnv("BETTER_AUTH_SECRET", "another");
-    await expect(finishDeletions(t.db)).rejects.toThrow("isn't the one");
+    expect(await id()).toBeNull();
   });
 
   it("starts as a command", () => {

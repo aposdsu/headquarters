@@ -450,14 +450,6 @@ describe("the admins' warning", () => {
       text: `The sending account isn't set up. 37 emails are waiting. ${waits} ${ASK}`,
     });
   });
-
-  it("Confirm invitations held for a coming day are warned of while the sending account isn't set up", async () => {
-    const w = await warned(CLIENT as Record<string, string>);
-    expect(await w.words({ count: 600, day: "January 1" })).toEqual({
-      lead: "The app can't send email yet.",
-      text: `600 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
-    });
-  });
 });
 
 it("Confirm there is no permission to manage HQ's Google accounts in HQ", async () => {

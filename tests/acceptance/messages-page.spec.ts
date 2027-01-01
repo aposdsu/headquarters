@@ -1802,3 +1802,85 @@ test("Confirm a message can be reported by keyboard, and Escape puts focus back"
   await page.keyboard.press("Enter");
   await expect(dialog(page)).toHaveAccessibleName("Report sent");
 });
+
+test("Confirm New message shows No members match only once what was typed matches nobody, even when there is no one else to message", async ({
+  page,
+}, testInfo) => {
+  // The stand-in's "no-one-else" moment leaves Alex Kim the only member, and
+  // Alex is always listed in New message as "Alex Kim (You)".
+  await open(page, { moment: "no-one-else" });
+  await click(button(page, "New message"));
+  await expect(memberSearch(page)).toBeVisible();
+  await expect(button(dialog(page), /^New group/)).toBeVisible();
+  const members = dialog(page).getByRole("list", { name: "Members" });
+  await expect(members.getByRole("button")).toHaveCount(1);
+  await expect(members.getByRole("button")).toContainText("Alex Kim (You)");
+  await expect(dialog(page).getByText(/No members match/)).toHaveCount(0);
+  await shot(page, testInfo, "messages-new-message-no-empty-search-text");
+
+  await memberSearch(page).fill("zzzz");
+  await expect(
+    dialog(page).getByText(/No members match .zzzz.\./),
+  ).toBeVisible();
+
+  await memberSearch(page).fill("");
+  await expect(dialog(page).getByText(/No members match/)).toHaveCount(0);
+  await memberSearch(page).fill("   ");
+  await expect(dialog(page).getByText(/No members match/)).toHaveCount(0);
+});
+
+test("Confirm the New message search field's whole focus ring shows, not cut off by the dialog's scrolling area", async ({
+  page,
+}, testInfo) => {
+  await open(page);
+  await click(button(page, "New message"));
+  const search = memberSearch(page);
+  await expect(search).toBeVisible();
+  await search.focus();
+  await expect(search).toBeFocused();
+
+  const fit = await search.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const outline =
+      style.outlineStyle === "none" ? 0 : parseFloat(style.outlineWidth) || 0;
+    const offset = outline ? parseFloat(style.outlineOffset) || 0 : 0;
+    // The ring is at least the 2px the design draws, whether it is an
+    // outline or a box shadow.
+    const reach = Math.max(2, outline + Math.max(offset, 0));
+    const ring = {
+      top: box.top - reach,
+      left: box.left - reach,
+      right: box.right + reach,
+      bottom: box.bottom + reach,
+    };
+    const clippers: {
+      top: number;
+      left: number;
+      right: number;
+      bottom: number;
+    }[] = [];
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (/(auto|scroll|hidden|clip)/.test(s.overflowX + s.overflowY)) {
+        const r = p.getBoundingClientRect();
+        clippers.push({
+          top: r.top,
+          left: r.left,
+          right: r.right,
+          bottom: r.bottom,
+        });
+      }
+      if (p.getAttribute("role") === "dialog") break;
+    }
+    return { ring, clippers };
+  });
+
+  for (const c of fit.clippers) {
+    expect(fit.ring.top).toBeGreaterThanOrEqual(c.top);
+    expect(fit.ring.left).toBeGreaterThanOrEqual(c.left);
+    expect(fit.ring.right).toBeLessThanOrEqual(c.right);
+    expect(fit.ring.bottom).toBeLessThanOrEqual(c.bottom);
+  }
+  await shot(page, testInfo, "messages-new-message-search-focus-ring");
+});

@@ -5,8 +5,10 @@ import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 
 // The sign-in, forgot-password and new-password screens share a 340px centred
-// column 48px from the top on `canvas`, the 48px logo mark, a 24/32 heading,
-// then the screen's own content, and the footer links.
+// column on `canvas` (48px from the top on phones, centred from 768px up), the
+// 48px logo mark, a 24/32 heading, the screen's own content, and the footer
+// links at the very bottom. The sign-in screen alone splits into two columns
+// from 1024px up.
 
 /** The `canvas-subtle` box the fields sit in, 16px below what's above it. */
 export const panelClass =
@@ -16,6 +18,7 @@ export function AuthScreen({
   heading,
   line,
   icon,
+  twoColumns,
   children,
 }: {
   heading: ReactNode;
@@ -23,44 +26,68 @@ export function AuthScreen({
   line?: ReactNode;
   /** A result's 48px icon, in place of the logo mark. */
   icon?: ReactNode;
+  /** From 1024px up, the heading on the left and the content on the right. */
+  twoColumns?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <main className="flex flex-1 flex-col items-center bg-canvas px-4 pt-12 pb-8">
-      <div className="w-full max-w-[340px]">
-        {icon ? (
-          <span className="mx-auto flex size-12 items-center justify-center [&_svg]:size-12">
-            {icon}
-          </span>
-        ) : (
-          <PageMark className="mx-auto block size-12" />
-        )}
-        <h1
-          id="page-title"
-          tabIndex={-1}
-          className="mt-4 text-center text-2xl leading-8 font-normal outline-none"
+    <main className="flex flex-1 flex-col bg-canvas">
+      <div className="flex items-start justify-center px-4 pt-12 md:flex-1 md:items-center md:py-6">
+        <div
+          className={cn(
+            "w-full max-w-[340px]",
+            twoColumns &&
+              "lg:grid lg:max-w-[1120px] lg:grid-cols-2 lg:gap-x-16",
+          )}
         >
-          {heading}
-        </h1>
-        {line && (
-          <p
-            role="status"
-            className={cn("mt-1 text-center text-fg-muted", TYPE.small)}
+          <div className="lg:flex lg:flex-col lg:justify-center">
+            {icon ? (
+              <span className="mx-auto flex size-12 items-center justify-center [&_svg]:size-12">
+                {icon}
+              </span>
+            ) : (
+              <PageMark className="mx-auto block size-12" />
+            )}
+            <h1
+              id="page-title"
+              tabIndex={-1}
+              className="mt-4 text-center text-2xl leading-8 font-normal outline-none"
+            >
+              {heading}
+            </h1>
+            {line && (
+              <p
+                role="status"
+                className={cn("mt-1 text-center text-fg-muted", TYPE.small)}
+              >
+                {line}
+              </p>
+            )}
+          </div>
+          <div
+            className={cn(
+              twoColumns && "lg:flex lg:flex-col lg:justify-center",
+            )}
           >
-            {line}
-          </p>
-        )}
-        {children}
-        <p className={cn("mt-6 text-center text-fg-muted", TYPE.small)}>
-          <Link href="/about" className="hover:underline">
-            About
-          </Link>
-          {" · "}
-          <Link href="/privacy" prefetch={false} className="hover:underline">
-            Privacy notice
-          </Link>
-        </p>
+            <div
+              className={cn(
+                twoColumns && "lg:mx-auto lg:w-full lg:max-w-[340px]",
+              )}
+            >
+              {children}
+            </div>
+          </div>
+        </div>
       </div>
+      <p className={cn("py-6 text-center text-fg-muted", TYPE.small)}>
+        <Link href="/about" className="hover:underline">
+          About
+        </Link>
+        {" · "}
+        <Link href="/privacy" prefetch={false} className="hover:underline">
+          Privacy notice
+        </Link>
+      </p>
     </main>
   );
 }

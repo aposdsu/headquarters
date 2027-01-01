@@ -33,7 +33,7 @@ const parse = (path: string) =>
 /** Places that still leave the photo out of a MemberAvatar. Empty once each loads it. */
 const NO_PHOTO_YET = [
   "app/(app)/(shell)/events/event-form.tsx",
-  "app/(app)/(shell)/events/[id]/page.tsx",
+  "app/(app)/(shell)/events/[id]/event-body.tsx",
   "app/(app)/(shell)/events/event-lifecycle.tsx",
   "app/(app)/(shell)/files/file-views.tsx",
   "app/(app)/(shell)/group-email/sent-list.tsx",

@@ -1,7 +1,21 @@
 // A group email's message: the checks the form and the send action share, and
 // the HTML each copy and the preview draw.
 
+import type { MergeTag } from "./merge-tags.ts";
+
 export const FIRST_NAME = "{first name}";
+
+/** How the editor and the email's page show it: a chip that says what it is. */
+export const FIRST_NAME_CHIP: MergeTag = {
+  text: FIRST_NAME,
+  chip: "First name",
+  explains: "Each member sees their own first name here.",
+  spoken: "First name, filled in for each member",
+  button: "Insert first name",
+};
+
+/** The merge tag in any capitals, as the editor turns it into a chip. */
+export const FIRST_NAMES = /\{first name\}/gi;
 
 /** The message's words, without its markup. */
 export const messageWords = (html: string) =>
@@ -13,7 +27,7 @@ export const messageWords = (html: string) =>
 /** The first word in braces HQ doesn't fill in, such as "{name}". */
 export function unknownBraces(html: string): string | null {
   for (const m of messageWords(html).matchAll(/\{[^{}]*\}/g)) {
-    if (m[0] !== FIRST_NAME) return m[0];
+    if (m[0].toLowerCase() !== FIRST_NAME) return m[0];
   }
   return null;
 }
@@ -23,7 +37,7 @@ export function messageProblem(html: string): string | null {
   if (!messageWords(html)) return "Write a message.";
   const unknown = unknownBraces(html);
   return unknown
-    ? `The app only fills in {first name}. Change or remove ${unknown}.`
+    ? `The app only fills in first names. Change or remove ${unknown}.`
     : null;
 }
 
@@ -56,7 +70,7 @@ export function emailHtml(body: string, firstName: string): string {
         (tag, name: string) => `${tag} style="${STYLES[name]}"`,
       )
       // A function, so a "$" in a name is never read as a replacement pattern.
-      .replaceAll(FIRST_NAME, () => escapeHtml(firstName))
+      .replaceAll(FIRST_NAMES, () => escapeHtml(firstName))
   );
 }
 

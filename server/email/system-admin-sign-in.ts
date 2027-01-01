@@ -7,7 +7,7 @@ import type { Database } from "../db/index.ts";
 import { systemAdmins } from "../db/schema.ts";
 import { queueSideEffect, type Handler } from "../jobs/outbox.ts";
 import { maskEmail } from "../../lib/sign-in.ts";
-import { escapeHtml, sendEmails } from "./send.ts";
+import { escapeHtml, sendEmails, type Email } from "./send.ts";
 
 // The emails telling a system admin what happened to their own sign-in: reset
 // or removed by another system admin, a new authenticator app, new backup
@@ -209,22 +209,29 @@ export function sendSystemAdminSignInEmail(
       settings.timeZone,
       "EEE, MMM d 'at' h:mm a",
     );
-    const { subject, lines } = systemAdminSignInEmail(parsed, app, when);
     await send({
       db,
       jobKey: jobKey(parsed.newsId),
-      emails: [
-        {
-          kind: SYSTEM_ADMIN_SIGN_IN_KIND,
-          to: { address: parsed.to },
-          subject,
-          text: `${lines.join("\n\n")}\n`,
-          html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("\n"),
-          footer: OTHERS.has(parsed.news)
-            ? undefined
-            : `This email is about your ${app} system admin login, so it always comes.`,
-        },
-      ],
+      emails: [systemAdminSignInMessage(parsed, app, when)],
     });
+  };
+}
+
+/** The whole email to a system admin about their own sign-in. */
+export function systemAdminSignInMessage(
+  parsed: Pick<Payload, "news" | "firstName" | "by" | "about" | "to">,
+  app: string,
+  when: string,
+): Email {
+  const { subject, lines } = systemAdminSignInEmail(parsed, app, when);
+  return {
+    kind: SYSTEM_ADMIN_SIGN_IN_KIND,
+    to: { address: parsed.to },
+    subject,
+    text: `${lines.join("\n\n")}\n`,
+    html: lines.map((line) => `<p>${escapeHtml(line)}</p>`).join("\n"),
+    footer: OTHERS.has(parsed.news)
+      ? undefined
+      : `This email is about your ${app} system admin login, so it always comes.`,
   };
 }

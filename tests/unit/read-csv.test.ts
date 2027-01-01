@@ -74,10 +74,10 @@ describe("matching columns", () => {
 
 describe("an APOonline export", () => {
   const text =
-    "﻿APOonline ID,Full Name,First Name,Last Name,Login Email,Contact Email,Campus Address Line 1,Account Type\n" +
-    "ao-1,Ada Lovelace,Ada,Lovelace,Hidden,ada@b.test,1 Campus Row,Alum\n" +
-    "ao-2,Grace Hopper,Grace,Hopper,grace@b.test,,,Active\n" +
-    "ao-3,Sys Tem,Sys,Tem,,,,Alum\n";
+    "﻿Full Name,First Name,Last Name,Login Email,Contact Email,Campus Address Line 1,Account Type,Date Registered\n" +
+    "Ada Lovelace,Ada,Lovelace,Hidden,ada@b.test,1 Campus Row,Alum,2015-01-04\n" +
+    "Grace Hopper,Grace,Hopper,grace@b.test,,,Active,2015-01-05\n" +
+    "Sys Tem,Sys,Tem,,,,Alum,2015-01-06\n";
 
   it("is recognised by its headings, with a byte order mark", () => {
     const sheet = sheetOf(text);
@@ -89,7 +89,6 @@ describe("an APOonline export", () => {
     const sheet = sheetOf(text);
     const mapping = guessMapping(sheet, true);
     expect(mapping).toEqual([
-      "APOonline ID",
       "skip",
       "First Name",
       "Last Name",
@@ -97,6 +96,7 @@ describe("an APOonline export", () => {
       "Contact Email",
       "skip",
       "Account Type",
+      "Date Registered",
     ]);
     expect(hasName(mapping)).toBe(true);
     expect(accountTypeValues(sheet, mapping)).toEqual(["Alum", "Active"]);
@@ -109,12 +109,12 @@ describe("an APOonline export", () => {
       name: "Ada Lovelace",
       email: "ada@b.test",
       apoonline: {
-        "APOonline ID": "ao-1",
         "First Name": "Ada",
         "Last Name": "Lovelace",
         "Login Email": "Hidden",
         "Contact Email": "ada@b.test",
         "Account Type": "Alum",
+        "Date Registered": "2015-01-04",
       },
     });
   });

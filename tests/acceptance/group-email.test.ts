@@ -631,9 +631,29 @@ describe("what each copy says and where replies go", SLOW, () => {
     );
     expect(
       (await errors({ audience, body: "<p>Hi {name},</p>" })).body,
-    ).toContain("The app only fills in {first name}. Change or remove {name}.");
+    ).toContain("The app only fills in first names. Change or remove {name}.");
     expect(await w.rows("select 1 from group_emails")).toHaveLength(0);
     expect(await w.rows("select 1 from outbox")).toHaveLength(0);
+  });
+
+  it("Confirm the first name merge tag passes in any capitals while another word in braces is still refused", async () => {
+    const w = await world();
+    const actives = await w.accountType("Active");
+    await w.member({ typeId: actives.id });
+    const audience = w.to({ accountTypeIds: [actives.id] });
+    const ok = await w.send({
+      audience,
+      body: "<p>Hi {First Name}, and {FIRST NAME}.</p>",
+    });
+    expect(ok.ok).toBe(true);
+    const refused = await w.send({
+      audience,
+      body: "<p>Hi {First Name}, {last name}.</p>",
+    });
+    expect(refused.ok).toBe(false);
+    expect((refused.fieldErrors as Record<string, string[]>).body).toContain(
+      "The app only fills in first names. Change or remove {last name}.",
+    );
   });
 
   it("Confirm sending writes one audit entry that names the email and never holds the message", async () => {

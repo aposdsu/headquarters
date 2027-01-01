@@ -84,7 +84,9 @@ async function postImages(tx: Database, postId: string, ids: string[]) {
         isNotNull(storedFiles.confirmedAt),
         isNull(storedFiles.deletedAt),
       ),
-    );
+    )
+    // Held, so the daily clean-up can't delete them while the save commits.
+    .for("share");
   return new Set(
     files.filter((f) => extensionFor(f.contentType)).map((f) => f.id),
   );

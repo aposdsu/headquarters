@@ -3,7 +3,7 @@ import { getDb } from "../../server/db/index.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { setAccess } from "../support/google-accounts";
-import { makeInviter, markSent, memberRow, tag } from "./invitations-helpers";
+import { makeInviter, memberRow, tag } from "./invitations-helpers";
 import {
   chooseFile,
   columnSelect,
@@ -18,6 +18,7 @@ import {
   next,
   openImport,
   previewRow,
+  queuedKindsFor,
   settledLabel,
   toPreview,
 } from "./people-import-helpers";
@@ -265,7 +266,7 @@ test("Confirm a preview that answers after the officer has gone Back, removed th
   await expectStep(page, 2, "Match columns");
 });
 
-test("Confirm the import's last step says HQ can't send email, and that the invitations go out once an admin fixes it", async ({
+test("Confirm with the sending account stopped an import still finishes, says they aren't invited yet, and sends nobody an email", async ({
   context,
   page,
 }, testInfo) => {
@@ -279,21 +280,20 @@ test("Confirm the import's last step says HQ can't send email, and that the invi
   await signIn(context, officer.email);
   try {
     await importThroughTheScreens(page, people);
+    await expect(page.getByText("2 people imported")).toBeVisible();
     await expect(
       page.getByText(
-        "Email isn't working. An admin needs to fix it. The invitations are sent once it's fixed.",
+        "They aren't invited yet. Send their invitations from Membership › Invitations.",
       ),
     ).toBeVisible();
-    await expect(
-      page.getByText("Invitations go out over the next few minutes."),
-    ).toHaveCount(0);
+    await expect(page.getByText(/Email isn't working/)).toHaveCount(0);
+    for (const { email } of people) {
+      const [made] = await memberRow(email);
+      expect(made).toBeTruthy();
+      expect(await queuedKindsFor(made!.id)).toEqual([]);
+    }
     await shot(page, testInfo, "people-imported-email-stopped");
   } finally {
     await setAccess(getDb(), "sending");
-    // Nothing is left waiting for the account.
-    for (const { email } of people) {
-      const [made] = await memberRow(email);
-      if (made) await markSent(made.id);
-    }
   }
 });

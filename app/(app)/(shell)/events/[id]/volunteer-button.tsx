@@ -17,7 +17,7 @@ export function VolunteerButton({ id, title }: { id: string; title: string }) {
   return (
     <Button
       busy={busy}
-      className="lg:w-full"
+      className="page-lg:w-full"
       onClick={async () => {
         if (busy) return;
         setBusy(true);
