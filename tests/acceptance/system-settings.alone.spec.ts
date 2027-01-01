@@ -1,7 +1,12 @@
 import type { Page, Request, TestInfo } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import pg from "pg";
 import { getDb } from "../../server/db";
-import { chapterSettings } from "../../server/db/schema";
+import {
+  chapterSettings,
+  featureSwitchAudience,
+  featureSwitches,
+} from "../../server/db/schema";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { checkAccessibility, expect, test } from "../support/test";
@@ -121,6 +126,41 @@ async function expectSummaryMatching(page: Page, summary: RegExp) {
     expect(text).toMatch(/· (Chapter files|No folder yet|\S.*)$/);
     expect(text).not.toMatch(/Photos 80|graphics 92/);
   });
+}
+
+/**
+ * Runs `body` with the shared files switch on for everyone, which is what
+ * shows the Shared files folder section, then puts the switch back. Takes the
+ * lock the Feature switches specs hold, so none of them sees it changed.
+ */
+async function withSharedFilesOn(body: () => Promise<void>) {
+  const lock = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  await lock.connect();
+  await lock.query("select pg_advisory_lock($1)", [40_000_140]);
+  const db = getDb();
+  const name = "shared-files";
+  const isIt = eq(featureSwitches.name, name);
+  const before = await db.select().from(featureSwitches).where(isIt);
+  const audience = await db
+    .select()
+    .from(featureSwitchAudience)
+    .where(eq(featureSwitchAudience.switchName, name));
+  try {
+    await db.delete(featureSwitches).where(isIt);
+    await db
+      .insert(featureSwitches)
+      .values({ name, state: "everyone", changedAt: new Date() });
+    await body();
+  } finally {
+    await db.delete(featureSwitches).where(isIt);
+    if (before.length) await db.insert(featureSwitches).values(before);
+    if (audience.length)
+      await db
+        .insert(featureSwitchAudience)
+        .values(audience)
+        .onConflictDoNothing();
+    await lock.end();
+  }
 }
 
 /** Runs `body` with no advisor email stored, then puts back what was there. */
@@ -396,33 +436,35 @@ test("Confirm Uploads has only Documents Maximum size (10 MB to start) and the S
 }, testInfo) => {
   const release = await holdUploadSettings();
   try {
-    await asSystemAdmin(page, async () => {
-      await page.goto(UPLOADS);
-      const main = page.getByRole("main");
-      await expect(main).toContainText(
-        "What members can upload, and where shared files go. Images are always shrunk on the member's phone first, so they need no setting.",
-      );
-      await expect(main).toContainText("Documents");
-      await expect(maximumSize(page)).toHaveValue("10");
-      await expect(main).toContainText(
-        "For PDFs and other files that aren't images. Anything bigger is refused, and the member is told why. Default: 10 MB, at most 100.",
-      );
-      await expect(main).toContainText("Shared files folder");
-      await expect(
-        main.getByRole("button", { name: "Choose folder…" }),
-      ).toBeVisible();
-      for (const gone of [/^Quality/, /^Longest side/, /^Images/]) {
+    await asSystemAdmin(page, () =>
+      withSharedFilesOn(async () => {
+        await page.goto(UPLOADS);
+        const main = page.getByRole("main");
+        await expect(main).toContainText(
+          "What members can upload, and where shared files go. Images are always shrunk on the member's phone first, so they need no setting.",
+        );
+        await expect(main).toContainText("Documents");
+        await expect(maximumSize(page)).toHaveValue("10");
+        await expect(main).toContainText(
+          "For PDFs and other files that aren't images. Anything bigger is refused, and the member is told why. Default: 10 MB, at most 100.",
+        );
+        await expect(main).toContainText("Shared files folder");
         await expect(
-          main
-            .getByRole("spinbutton", { name: gone })
-            .or(main.getByRole("textbox", { name: gone })),
-        ).toHaveCount(0);
-      }
-      await expect(main.getByText("Restore defaults")).toHaveCount(0);
-      await expect(main).not.toContainText("Photo quality");
-      await expect(main).not.toContainText("Longest side");
-      await proven(page, testInfo, "uploads");
-    });
+          main.getByRole("button", { name: "Choose folder…" }),
+        ).toBeVisible();
+        for (const gone of [/^Quality/, /^Longest side/, /^Images/]) {
+          await expect(
+            main
+              .getByRole("spinbutton", { name: gone })
+              .or(main.getByRole("textbox", { name: gone })),
+          ).toHaveCount(0);
+        }
+        await expect(main.getByText("Restore defaults")).toHaveCount(0);
+        await expect(main).not.toContainText("Photo quality");
+        await expect(main).not.toContainText("Longest side");
+        await proven(page, testInfo, "uploads");
+      }),
+    );
   } finally {
     await release();
   }
@@ -479,7 +521,9 @@ test("Confirm the Uploads row on a phone reads Documents up to 10 MB with the fo
   const release = await holdUploadSettings();
   try {
     await asSystemAdmin(page, () =>
-      expectSummaryMatching(page, /Documents up to 10 MB · (.+)/),
+      withSharedFilesOn(() =>
+        expectSummaryMatching(page, /Documents up to 10 MB · (.+)/),
+      ),
     );
   } finally {
     await release();
