@@ -44,7 +44,7 @@ test.use({ serviceWorkers: "block" });
 // - New email (level 1 heading "New email") has a "To" combobox (a picker that
 //   chooses several and offers account types by their plural names), a
 //   "Subject" text field, a "Message" rich-text box that starts with
-//   "Hi ", a "First name" tag and ",", an "Insert first name" button, and "Send" and "Preview"
+//   "Hi ", a first name merge tag (a "First name" chip) and ",", an "Insert first name" button, and "Send" and "Preview"
 //   buttons;
 // - Preview and Send open a dialog; the confirmation's green button is "Send
 //   email" and it has a "Cancel";
@@ -109,7 +109,7 @@ const subjectField = (page: Page) =>
   page.getByRole("textbox", { name: "Subject" });
 const messageBox = (page: Page) =>
   page.getByRole("textbox", { name: "Message" });
-/** The First name tags in a box: one piece, read as "First name, filled in for each member". */
+/** The first name merge tags in a box, shown as chips: one piece each, read as "First name, filled in for each member". */
 const nameTags = (scope: Page | Locator) =>
   scope.getByLabel("First name, filled in for each member");
 
@@ -210,7 +210,7 @@ test("Confirm a member without Email a group has no Group email in the menu and 
   await shot(page, testInfo, "group-email-no-permission");
 });
 
-test("Confirm New email starts with a greeting, shows the From and Replies go to boxes, and Insert first name puts the first name placeholder in", async ({
+test("Confirm New email starts with a greeting, shows the From and Replies go to boxes, and Insert first name puts the first name merge tag in", async ({
   page,
 }, testInfo) => {
   const sender = await makeSender();
@@ -225,7 +225,7 @@ test("Confirm New email starts with a greeting, shows the From and Replies go to
   await expect(main(page)).toContainText(
     "Saved filters are counted again when you send.",
   );
-  // The tag and its tooltip explain themselves, so no hint sits under the label.
+  // The chip and its tooltip explain themselves, so no hint sits under the label.
   await expect(main(page)).not.toContainText(
     "becomes each member's first name",
   );
@@ -240,7 +240,7 @@ test("Confirm New email starts with a greeting, shows the From and Replies go to
   await shot(page, testInfo, "group-email-new");
 });
 
-test("Confirm the First name tag explains itself with a tooltip when pointed at", async ({
+test("Confirm the first name merge tag, shown as a chip, explains itself with a tooltip when pointed at", async ({
   page,
 }) => {
   const sender = await makeSender();
@@ -253,14 +253,14 @@ test("Confirm the First name tag explains itself with a tooltip when pointed at"
   ).toBeVisible();
 });
 
-test("Confirm the First name tag is one piece: Delete beside it removes all of it, and the toolbar button puts it back", async ({
+test("Confirm the first name merge tag is one piece: Delete beside it removes all of it, and the toolbar button puts it back", async ({
   page,
 }) => {
   const sender = await makeSender();
   await startEmail(page, sender);
   await click(messageBox(page));
   await page.keyboard.press("Control+Home");
-  // "Hi " is three steps; the tag is next.
+  // "Hi " is three steps; the chip is next.
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Delete");
   await expect(nameTags(messageBox(page))).toHaveCount(0);
@@ -273,7 +273,7 @@ test("Confirm the First name tag is one piece: Delete beside it removes all of i
   await expect(nameTags(messageBox(page))).toHaveCount(0);
 });
 
-test("Confirm typing {first name} in any capitals, or pasting it, makes a First name tag", async ({
+test("Confirm typing {first name} in any capitals, or pasting it, makes a first name merge tag", async ({
   context,
   page,
 }) => {
@@ -387,7 +387,7 @@ test("Confirm Preview shows the email as a member will get it with the officer a
   await expect(dialog).toContainText(sender.email);
   await expect(dialog).toContainText(`Spring kickoff ${t}`);
   await expect(dialog).not.toContainText("{first name}");
-  // The tag is filled in with a real name, so it never reads "First name".
+  // The merge tag is filled in with a real name, so it never reads "First name".
   await expect(dialog).toContainText(/Hi \S+,/);
   await expect(dialog).not.toContainText("Hi First name");
   await expect(dialog).not.toContainText(/unsubscribe/i);
@@ -461,7 +461,7 @@ test("Confirm confirming Send queues the email once, opens its page as Sending w
   await expect(main(page)).toContainText(/Sending|Sent/);
   await expect(main(page)).toContainText(`Mailed${t}`);
   await expect(main(page)).toContainText(`Replies go to ${sender.email}`);
-  // The email's page shows the tag, not a name and not braces.
+  // The email's page shows the merge tag as a chip, not a name and not braces.
   await expect(nameTags(main(page))).toHaveCount(1);
   await expect(main(page)).not.toContainText("{first name}");
   const skipped = main(page).getByRole("heading", { name: "Skipped" });
