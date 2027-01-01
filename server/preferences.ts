@@ -81,6 +81,16 @@ export const preferences = {
   "dues-and-fees-totals": preference(z.enum(["shown", "hidden"]), "shown"),
   // The box of totals beside one requirement's Progress and Credit tabs.
   "requirement-totals": preference(z.enum(["shown", "hidden"]), "shown"),
+  // The Events page's filters sidebar (hidden or shown, and how wide) and how
+  // wide its sign-ups and free time sidebar is.
+  "events-sidebars": preference(
+    z.object({
+      filtersHidden: z.boolean(),
+      filtersWidth: z.number().int().min(240).max(360),
+      summaryWidth: z.number().int().min(240).max(360),
+    }),
+    { filtersHidden: false, filtersWidth: 296, summaryWidth: 296 },
+  ),
   "home-blocks": preference(
     homeBlocks,
     { order: [...HOME_BLOCK_IDS], hidden: [] },

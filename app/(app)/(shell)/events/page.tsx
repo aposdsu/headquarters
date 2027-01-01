@@ -6,16 +6,9 @@ import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { isCalendarDate } from "@/lib/calendar-steps";
 import { saysPhone } from "@/lib/device";
-import { COLUMN_NORMAL } from "@/lib/events-columns";
-import {
-  FILTERS_COOKIE,
-  FILTERS_WIDTH_COOKIE,
-  SHOW_COOKIE,
-  SUMMARY_COOKIE,
-  SUMMARY_WIDTH_COOKIE,
-  widthFrom,
-} from "@/lib/events-cookies";
+import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
 import { SkeletonRows } from "@/components/ui/skeleton";
+import { getPreference, preferenceFrom } from "@/server/preferences";
 import { getCalendarView } from "@/server/actions/calendar-view";
 import {
   daysBetween,
@@ -67,6 +60,9 @@ const SHOWS: Record<string, Show> = {
 export default async function EventsPage({ searchParams }: Props) {
   await connection();
   const [access, jar] = await Promise.all([getRequestAccess(), cookies()]);
+  const sidebars = access
+    ? await getPreference(getDb(), access, "events-sidebars")
+    : preferenceFrom("events-sidebars", undefined);
   const canCreate =
     !!access &&
     (editsACalendar(access) || can(access, "suggest-events")) &&
@@ -90,10 +86,10 @@ export default async function EventsPage({ searchParams }: Props) {
   return (
     <SummaryProvider
       hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}
-      filtersHidden={jar.get(FILTERS_COOKIE)?.value === "hidden"}
+      filtersHidden={sidebars.filtersHidden}
       widths={{
-        summary: widthFrom(jar.get(SUMMARY_WIDTH_COOKIE)?.value, COLUMN_NORMAL),
-        filters: widthFrom(jar.get(FILTERS_WIDTH_COOKIE)?.value, COLUMN_NORMAL),
+        summary: sidebars.summaryWidth,
+        filters: sidebars.filtersWidth,
       }}
     >
       <Page

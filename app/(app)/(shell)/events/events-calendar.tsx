@@ -596,7 +596,7 @@ export function EventsCalendar(props: Props) {
           >
             {panel(false, true)}
           </aside>
-          <ResizeEdge side="filters" label="Resize filters" />
+          <ResizeEdge side="filters" label="Resize filters sidebar" />
         </div>
       )}
       <div
@@ -833,7 +833,10 @@ export function EventsCalendar(props: Props) {
           style={{ width: fit.summary! }}
         >
           <SummaryColumn {...summaryProps} />
-          <ResizeEdge side="summary" label="Resize sign-ups and free time" />
+          <ResizeEdge
+            side="summary"
+            label="Resize sign-ups and free time sidebar"
+          />
         </div>
       )}
       {months && !phone && columns.summaryOpen && !columns.room.summary && (

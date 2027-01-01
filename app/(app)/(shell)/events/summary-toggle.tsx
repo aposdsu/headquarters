@@ -23,13 +23,8 @@ import {
   fitColumns,
   type ColumnsFit,
 } from "@/lib/events-columns";
-import {
-  FILTERS_COOKIE,
-  FILTERS_WIDTH_COOKIE,
-  SUMMARY_COOKIE,
-  SUMMARY_WIDTH_COOKIE,
-  setCookie,
-} from "@/lib/events-cookies";
+import { SUMMARY_COOKIE, setCookie } from "@/lib/events-cookies";
+import { saveSidebars } from "./actions";
 import { cn } from "@/lib/utils";
 
 // Desktop's two columns beside the calendar: the filters on the left and the
@@ -60,10 +55,11 @@ type Columns = {
 
 const ColumnsContext = createContext<Columns | null>(null);
 
-const COOKIES = {
-  filters: [FILTERS_COOKIE, FILTERS_WIDTH_COOKIE],
-  summary: [SUMMARY_COOKIE, SUMMARY_WIDTH_COOKIE],
-} as const;
+const saved = (filtersHidden: boolean, widths: Record<Side, number>) => ({
+  filtersHidden,
+  filtersWidth: widths.filters,
+  summaryWidth: widths.summary,
+});
 
 export function SummaryProvider({
   hidden: summaryHidden,
@@ -102,13 +98,17 @@ export function SummaryProvider({
     summary: !probe.summaryGaveWay,
   };
   const toggle = (side: Side) => {
-    setCookie(COOKIES[side][0], hidden[side] ? "shown" : "hidden");
-    setHidden({ ...hidden, [side]: !hidden[side] });
+    const next = { ...hidden, [side]: !hidden[side] };
+    if (side === "summary")
+      setCookie(SUMMARY_COOKIE, hidden.summary ? "shown" : "hidden");
+    else void saveSidebars(saved(next.filters, widths));
+    setHidden(next);
     setSummaryOpen(false);
   };
   const setWidth = (side: Side, width: number, keep: boolean) => {
-    setWidths((now) => ({ ...now, [side]: width }));
-    if (keep) setCookie(COOKIES[side][1], String(width));
+    const next = { ...widths, [side]: width };
+    setWidths(next);
+    if (keep) void saveSidebars(saved(hidden.filters, next));
   };
   return (
     <ColumnsContext
