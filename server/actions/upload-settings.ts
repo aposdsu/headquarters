@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { chapterSettings } from "../db/schema.ts";
-import { isUsableFolder, uploadSetup } from "../shared-files/uploads.ts";
+import {
+  FOLDER_NAME,
+  uploadSetup,
+  usableFolder,
+} from "../shared-files/uploads.ts";
 import { fieldEntries } from "../audit-changes.ts";
 import { getUploadSettings, storeDocumentCap } from "../storage/files.ts";
 import { defineSystemAction, InvalidInput } from "./define.ts";
@@ -56,8 +60,8 @@ export const chooseSharedFileUploadFolder = defineSystemAction({
     const { state } = await uploadSetup(tx);
     const usable =
       (state === "ready" || state === "no-folder") &&
-      (await isUsableFolder(tx, input.folderId));
-    if (usable !== true) {
+      (await usableFolder(tx, input.folderId));
+    if (typeof usable !== "object") {
       throw new InvalidInput(
         "folderId",
         "The app can't add files to that folder. Choose another one.",
@@ -67,10 +71,13 @@ export const chooseSharedFileUploadFolder = defineSystemAction({
       name: "sharedFileUploadFolderId" as const,
       value: input.folderId,
     };
-    await tx
-      .insert(chapterSettings)
-      .values(row)
-      .onConflictDoUpdate({ target: chapterSettings.name, set: row });
+    const folderName = { name: FOLDER_NAME, value: usable.name };
+    for (const saved of [row, folderName]) {
+      await tx
+        .insert(chapterSettings)
+        .values(saved)
+        .onConflictDoUpdate({ target: chapterSettings.name, set: saved });
+    }
   },
   audit: () => ({
     summary: "Chose the folder for shared file uploads",
