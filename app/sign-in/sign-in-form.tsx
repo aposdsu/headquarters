@@ -122,25 +122,29 @@ export function SignInForm() {
   return (
     <>
       <KeptFormsExpiry signedOut />
-      {(failed ?? googleRefused) ? (
-        <Flash variant="danger" className="mt-4">
-          {failed ?? (
-            <>
-              <p>Couldn&apos;t sign in with Google.</p>
-              <p>
-                Use your email and password, then connect Google in Settings. If
-                you don&apos;t have a password, Forgot password sets one.
-              </p>
-            </>
-          )}
-        </Flash>
-      ) : (
-        query?.get("password") === "set" && (
-          <Flash variant="success" className="mt-4">
-            Your password is set. Sign in with it now.
+      {/* From 768px up, room for a one-line message is always kept, so the
+          fields stay put when one shows. */}
+      <div className="md:mt-4 md:min-h-[calc(1.625rem+1lh)]">
+        {(failed ?? googleRefused) ? (
+          <Flash variant="danger" className="mt-4 md:mt-0">
+            {failed ?? (
+              <>
+                <p>Couldn&apos;t sign in with Google.</p>
+                <p>
+                  Use your email and password, then connect Google in Settings.
+                  If you don&apos;t have a password, Forgot password sets one.
+                </p>
+              </>
+            )}
           </Flash>
-        )
-      )}
+        ) : (
+          query?.get("password") === "set" && (
+            <Flash variant="success" className="mt-4 md:mt-0">
+              Your password is set. Sign in with it now.
+            </Flash>
+          )
+        )}
+      </div>
       <NeedsJavaScriptNote>
         This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScriptNote>
