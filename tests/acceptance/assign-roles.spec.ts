@@ -344,3 +344,39 @@ test(
     }
   },
 );
+
+test(
+  "Confirm the Assign a role dialog says it couldn't load the roles when they can't be read, and a Try again button loads them",
+  { tag: "@desktop" },
+  async ({ context, page }, testInfo) => {
+    const officer = await officerWith("assign-roles");
+    await signIn(context, officer.email);
+    const person = await makeMember({ lastName: `Dd${tag()}` });
+    await page.goto(`/members/${person.id}`);
+    const box = main(page).getByRole("region", { name: "Roles" });
+    await expect(box).toBeVisible();
+
+    // Every Server Action call fails to reach the server, as when the
+    // connection drops.
+    const fails = (route: import("@playwright/test").Route) =>
+      route.request().method() === "POST" &&
+      route.request().headers()["next-action"]
+        ? route.abort("failed")
+        : route.fallback();
+    await page.route("**/*", fails);
+
+    await click(box.getByRole("button", { name: "Assign a role" }));
+    await expect(
+      dialog(page).getByText("Couldn't load the roles. Try again."),
+    ).toBeVisible();
+    await expect(dialog(page).getByLabel("Role")).toHaveCount(0);
+    await shot(page, testInfo, "assign-roles-dialog-load-failed");
+
+    await page.unroute("**/*", fails);
+    await click(dialog(page).getByRole("button", { name: "Try again" }));
+    await expect(dialog(page).getByLabel("Role")).toBeVisible();
+    await expect(
+      dialog(page).getByText("Couldn't load the roles. Try again."),
+    ).toHaveCount(0);
+  },
+);
