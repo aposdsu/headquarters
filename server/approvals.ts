@@ -14,13 +14,8 @@ import { listSuggestions } from "./suggestions.ts";
 // page and its menu entry. Each kind shows only for someone who can approve
 // it, and only while its feature is on.
 
-export const APPROVAL_KINDS = [
-  "closed-events",
-  "suggested-events",
-  "blog-posts",
-  "form-answers",
-] as const;
-export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
+export type ApprovalKind =
+  "closed-events" | "suggested-events" | "blog-posts" | "form-answers";
 
 export type ClosedEventApproval = {
   id: string;
@@ -72,16 +67,6 @@ export type Approvals = {
   blogPosts: BlogPostApproval[];
   formAnswers: FormAnswersApproval[];
 };
-
-/** How many items wait in all, for the menu's counter. */
-export function approvalCount(a: Approvals): number {
-  return (
-    a.closedEvents.length +
-    a.suggestedEvents.length +
-    a.blogPosts.length +
-    a.formAnswers.length
-  );
-}
 
 /** Submitted answers to forms this member is named to approve, the oldest first. */
 async function listFormAnswers(
@@ -172,12 +157,7 @@ export async function listApprovals(
   if (events && (can(access, "close-events") || closedEvents.length > 0)) {
     result.kinds.push("closed-events");
   }
-  if (
-    events &&
-    (can(access, "edit-all-calendars") ||
-      editsACalendar(access) ||
-      suggestions.length)
-  ) {
+  if (events && (editsACalendar(access) || suggestions.length)) {
     result.kinds.push("suggested-events");
   }
   if (blog && can(access, "publish-blog-posts"))
