@@ -86,9 +86,7 @@ export function eventCancelledEmail(input: {
   const html = [
     `<p style="margin:0 0 16px">${escapeHtml(intro)}</p>`,
     ...(dates.length === 1
-      ? [
-          `<p style="margin:0 0 16px">${link(lines[0]!.url, "Open the event")}</p>`,
-        ]
+      ? []
       : [
           `<ul style="margin:0 0 16px;padding-left:20px">${lines
             .map((l) => `<li>${link(l.url, l.label)}</li>`)
@@ -107,6 +105,9 @@ export function eventCancelledEmail(input: {
     subject,
     text,
     html,
+    ...(dates.length === 1 && {
+      action: { label: "Open the event", url: lines[0]!.url },
+    }),
     footer: "You got this email because you were signed up for this event.",
   };
 }

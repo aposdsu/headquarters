@@ -13,7 +13,7 @@ import {
   shownFirstName,
 } from "../members/name.ts";
 import { NO_LINK_EMAIL } from "./password-reset.ts";
-import { escapeHtml, link, sendEmails } from "./send.ts";
+import { escapeHtml, sendEmails } from "./send.ts";
 
 // The email telling a member that Google sign-in was connected to their
 // account, or that they disconnected it, and what to do if it wasn't them.
@@ -79,11 +79,11 @@ export function sendGoogleSignInEmail(
           html: [
             escapeHtml(greeting),
             escapeHtml(what),
-            link(newPassword, "Reset your password"),
             escapeHtml(NO_LINK_EMAIL),
           ]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),
+          action: { label: "Reset your password", url: newPassword },
           footer: `This email is about your ${app} account, so it always comes.`,
         },
       ],

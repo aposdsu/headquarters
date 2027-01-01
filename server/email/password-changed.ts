@@ -20,7 +20,7 @@ import { hasGoogleSignIn } from "../email-change.ts";
 import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
 import type { HookContext } from "../sessions.ts";
 import { forgetResetLinks, NO_LINK_EMAIL } from "./password-reset.ts";
-import { escapeHtml, link, sendEmails } from "./send.ts";
+import { escapeHtml, sendEmails } from "./send.ts";
 
 // The email telling someone their password was changed, or that one was set for
 // an account that had none, and what to do if it wasn't them. It holds no
@@ -208,15 +208,13 @@ export function sendPasswordChangedEmail(
           html: [
             escapeHtml(greeting),
             escapeHtml(lines.what),
-            ...(lines.link
-              ? [
-                  link(lines.link, "Reset your password"),
-                  ...lines.after.map(escapeHtml),
-                ]
-              : []),
+            ...(lines.link ? lines.after.map(escapeHtml) : []),
           ]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),
+          ...(lines.link && {
+            action: { label: "Reset your password", url: lines.link },
+          }),
           footer: `This email is about your ${app} account, so it always comes.`,
         },
       ],

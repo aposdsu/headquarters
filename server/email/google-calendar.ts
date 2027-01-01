@@ -13,7 +13,7 @@ import {
   shownFirstName,
 } from "../members/name.ts";
 import { NO_LINK_EMAIL } from "./password-reset.ts";
-import { escapeHtml, link, sendEmails } from "./send.ts";
+import { escapeHtml, sendEmails } from "./send.ts";
 
 // The email telling a member that a Google Calendar was connected to their
 // account, every time it is, and what to do if it wasn't them.
@@ -88,12 +88,12 @@ export function sendGoogleCalendarEmail(
           html: [
             escapeHtml(greeting),
             escapeHtml(what),
-            link(newPassword, "Reset your password"),
             escapeHtml(NO_LINK_EMAIL),
             escapeHtml(disconnect),
           ]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),
+          action: { label: "Reset your password", url: newPassword },
           footer: `This email is about your ${app} account, so it always comes.`,
         },
       ],

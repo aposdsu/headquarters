@@ -2,7 +2,7 @@ import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { queueSideEffect, type Handler } from "../jobs/outbox.ts";
-import { escapeHtml, link, sendEmails } from "./send.ts";
+import { escapeHtml, sendEmails } from "./send.ts";
 
 // The two emails that carry a link to a system admin: one to a new address,
 // to prove it works before it's the one they sign in with, and one to set a
@@ -88,9 +88,9 @@ export function sendSystemAdminLinkEmail(
           html: [
             `<p>${escapeHtml(greeting)}</p>`,
             `<p>${escapeHtml(what)}</p>`,
-            `<p>${link(parsed.url, label)}</p>`,
             `<p>${escapeHtml(after)}</p>`,
           ].join("\n"),
+          action: { label, url: parsed.url },
           footer: `This email is about your ${app} system admin login, so it always comes.`,
         },
       ],

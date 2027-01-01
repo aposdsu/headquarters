@@ -14,7 +14,7 @@ import {
   signInMethods,
   verifications,
 } from "./db/schema.ts";
-import { escapeHtml, link, sendEmails, type Email } from "./email/send.ts";
+import { escapeHtml, sendEmails, type Email } from "./email/send.ts";
 import { SIGN_IN_PROVIDER } from "./google/sign-in.ts";
 import { invitationMayHaveReached } from "./invitations.ts";
 import { queueSideEffect, Waiting, type Handler } from "./jobs/outbox.ts";
@@ -433,7 +433,8 @@ export function sendConfirmEmail(send = sendEmails): Handler {
         to: { name: member.name, address: pending.email },
         subject: `Confirm your new email for ${app}`,
         text: `${lines.join("\n\n")}\n\nConfirm email: ${url}\n`,
-        html: `${paragraphs(lines)}\n<p>${link(url, "Confirm email")}</p>`,
+        html: paragraphs(lines),
+        action: { label: "Confirm email", url },
         footer: escapeHtml(after),
       };
       await send({ db, jobKey: key, emails: [email] });

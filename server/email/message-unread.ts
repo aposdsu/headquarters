@@ -27,7 +27,7 @@ import {
 import { whoWants } from "../notifications/preferences.ts";
 import { unsubscribeUrls } from "../notifications/unsubscribe.ts";
 import { emailLimit, isHolding } from "./limit.ts";
-import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
+import { escapeHtml, sendEmails, type Email } from "./send.ts";
 import { sendingState } from "./state.ts";
 
 // The morning email about messages nobody has opened yet, for members who turned
@@ -217,7 +217,7 @@ const NAMED = 10;
 function wordsOf(
   from: readonly string[],
   app: string,
-): Pick<Email, "subject" | "text" | "html"> {
+): Pick<Email, "subject" | "text" | "html" | "action"> {
   const url = appUrl("/messages");
   const one = from.length === 1;
   const subject = one
@@ -235,6 +235,7 @@ function wordsOf(
   return {
     subject,
     text: `${lines.join("\n")}\n\n${open}: ${url}`,
-    html: `<p style="margin:0 0 12px">${lines.map(escapeHtml).join("<br>")}</p><p style="margin:0 0 12px">${link(url, open)}</p>`,
+    html: `<p style="margin:0 0 12px">${lines.map(escapeHtml).join("<br>")}</p>`,
+    action: { label: open, url },
   };
 }

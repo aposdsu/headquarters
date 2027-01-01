@@ -211,6 +211,7 @@ export function weeklyEventsHandlers({
               `<p style="margin:0 0 12px"><a href="${escapeHtml(appUrl(`/events/${l.event.id}`))}" style="color:#0969DA;text-decoration:underline">${escapeHtml(l.text)}</a></p>`,
           )
           .join(""),
+        align: "left",
         unsubscribe: unsubscribeUrls(person.id, WEEKLY_EVENTS_KIND),
       });
     }

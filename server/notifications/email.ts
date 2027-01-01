@@ -132,7 +132,8 @@ export function notificationEmail(input: {
       details.length
         ? `<p style="margin:0 0 16px;font-size:13px;line-height:18px;color:#59636E">${details.map(escapeHtml).join("<br>")}</p>`
         : ""
-    }<p style="margin:0"><a href="${escapeHtml(open)}" style="color:#0969DA;text-decoration:underline">Open in ${escapeHtml(app)}</a></p>`,
+    }`,
+    action: { label: `Open in ${app}`, url: open },
     ...(setting && { unsubscribe: unsubscribeUrls(memberId, setting.id) }),
   };
 }

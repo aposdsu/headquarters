@@ -36,6 +36,13 @@ import {
   limitIn,
   releaseEmails,
 } from "./limit.ts";
+import {
+  escapeHtml,
+  link,
+  renderHtml,
+  renderText,
+  type Alignment,
+} from "./template.ts";
 import { takesTurns, waitForTurn } from "./pace.ts";
 import { refusedOneEmail, Refusals } from "./refusals.ts";
 
@@ -51,8 +58,18 @@ export type Email = {
   to: { name?: string; address: string };
   subject: string;
   text: string;
-  /** The message's HTML, already safe; the shared layout goes around it. */
+  /** The message's HTML, already safe; the shared template goes around it. */
   html: string;
+  /** The heading above the body. Defaults to the subject. */
+  heading?: string;
+  /** The inbox's preview line. Defaults to the start of the text. */
+  preheader?: string;
+  /** The main action, shown as a button with its plain link under it. Leave its link out of `html`. */
+  action?: { label: string; url: string };
+  /** A muted line between the button and its plain link, already safe HTML. */
+  note?: string;
+  /** How the body's paragraphs are aligned; "auto" centers up to three lines and left-aligns longer text. */
+  align?: Alignment;
   /** An officer's contact email for a group email. Automatic emails reply to the chapter's contact address. */
   replyTo?: string;
   /** For kinds a member can turn off: where the one-click unsubscribe goes. */
@@ -310,16 +327,35 @@ async function compose(
   if (!from) throw new Error("The app's sending account isn't set up.");
   const replyTo = email.replyTo ?? settings.contactEmail;
   const footer = footerFor(email);
+  const app = appName(settings);
   return new MailComposer({
     from: {
-      name: settings.senderName ?? appName(settings),
+      name: settings.senderName ?? app,
       address: from,
     },
     to: { name: email.to.name ?? "", address: email.to.address },
     ...(replyTo ? { replyTo } : {}),
     subject: email.subject,
-    text: footer ? `${email.text}\n\n--\n${footer.text}\n` : email.text,
-    html: layout(email.html, footer?.html),
+    text: renderText({
+      app,
+      chapter: settings.name,
+      text: email.text,
+      action: email.action,
+      footerText: footer?.text,
+    }),
+    html: renderHtml({
+      app,
+      chapter: settings.name,
+      subject: email.subject,
+      heading: email.heading,
+      preheader: email.preheader,
+      body: email.html,
+      text: email.text,
+      align: email.align,
+      action: email.action,
+      note: email.note,
+      footer: footer?.html,
+    }),
     headers: {
       ...(email.mark && { [email.mark.name]: email.mark.value }),
       // RFC 8058 one-click unsubscribe. URL parsing drops line breaks, so the
@@ -351,29 +387,4 @@ function footerFor(email: Email): { text: string; html: string } | null {
   };
 }
 
-// No logo and no background colors, so mail apps' own light and dark modes
-// work.
-const FONT = `-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif`;
-
-function layout(body: string, footer: string | undefined): string {
-  return `<!doctype html>
-<html><body style="margin:0">
-<div style="max-width:600px;font-family:${escapeHtml(FONT)};font-size:16px;line-height:24px;color:#1F2328">
-${body}
-${footer === undefined ? "" : `<p style="margin:32px 0 0;padding-top:16px;border-top:1px solid #D1D9E0;font-size:13px;line-height:18px;color:#59636E">${footer}</p>`}
-</div>
-</body></html>`;
-}
-
-/** A link in an email's HTML, in the shared layout's link style. */
-export function link(href: string, label: string): string {
-  return `<a href="${escapeHtml(href)}" style="color:#0969DA;text-decoration:underline">${escapeHtml(label)}</a>`;
-}
-
-export function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
+export { escapeHtml, link };

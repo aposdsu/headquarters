@@ -85,13 +85,13 @@ export function sendTwoStepResetEmail(
           html: [
             escapeHtml(greeting),
             escapeHtml(what),
-            link(signIn, `Sign in to ${app}`),
             escapeHtml(warning),
             link(newPassword, "Reset your password"),
             escapeHtml(NO_LINK_EMAIL),
           ]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),
+          action: { label: `Sign in to ${app}`, url: signIn },
           footer: `This email is about your ${app} account, so it always comes.`,
         },
       ],

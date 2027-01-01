@@ -22,7 +22,6 @@ import {
 import {
   emailsSentOn,
   escapeHtml,
-  link,
   sendEmails,
   type Email,
 } from "./email/send.ts";
@@ -220,10 +219,8 @@ export function alertMessage(app: string, about: string, lines: string[]) {
   return {
     subject: `${app} alert: ${about}`,
     text: [...lines, `Open the System page: ${url}`].join("\n\n"),
-    html: [
-      ...lines.map((line) => `<p>${escapeHtml(line)}</p>`),
-      `<p>${link(url, "Open the System page")}</p>`,
-    ].join("\n"),
+    html: [...lines.map((line) => `<p>${escapeHtml(line)}</p>`)].join("\n"),
+    action: { label: "Open the System page", url },
     footer: `You get this because the system admin chose you for this alert in ${app}'s settings.`,
   };
 }
