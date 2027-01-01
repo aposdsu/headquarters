@@ -356,7 +356,13 @@ export function PeopleList({
     )
     .sort((a, b) => a.name.localeCompare(b.name));
   if (found.length === 0) {
-    if (!search) return null;
+    if (!search)
+      return (
+        // Placeholder copy, for the designer.
+        <p role="status" className="py-6 text-center text-fg-muted">
+          No other members yet.
+        </p>
+      );
     return (
       <p role="status" className="py-6 text-center text-fg-muted">
         {`No members match "${search}".`}
