@@ -2180,7 +2180,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
       )[0] as any;
 
     const as = (m: { id: string }) => ({ memberId: m.id });
-    // An event with people on it needs a reason to be cancelled; tests that
+    // An event with participants needs a reason to be cancelled; tests that
     // aren't about the reason get one, unless they pass the message themselves.
     const cancel = (who: { id: string } | null, input: object) =>
       w.actions.cancelEvent(db, who && as(who), {
@@ -2698,7 +2698,14 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     const r = await w.describe_(w.creator, { id });
     expect(r).toEqual({
       ok: true,
-      data: { events: 1, members: 2, files: 2, googleCalendars: [] },
+      data: {
+        events: 1,
+        members: 2,
+        files: 2,
+        googleCalendars: [],
+        refusal:
+          "This event has participants, so it can't be deleted. Cancel it first.",
+      },
     });
     expect(await w.describe_(stranger, { id })).toEqual({
       ok: false,
@@ -2757,7 +2764,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
         .set({ closedAt: w.at("2027-03-03T13:00") })
         .where(eq(w.s.events.id, id));
     const credit = async (id: string) => {
-      const { events, members, files, googleCalendars, ...rest } = (
+      const { events, members, files, googleCalendars, refusal, ...rest } = (
         await w.describe_(w.creator, { id })
       ).data;
       expect({ events, members, files, googleCalendars }).toEqual({
@@ -2766,6 +2773,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
         files: 0,
         googleCalendars: [],
       });
+      void refusal;
       return rest;
     };
     const attend = [
@@ -2804,8 +2812,12 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     await w.signUp(ids[2]!, [a.id, b.id]);
     await w.addFile(ids[2]!);
 
-    const read = async (applyTo?: string) =>
-      (await w.describe_(w.creator, { id: ids[1], applyTo })).data;
+    const read = async (applyTo?: string) => {
+      const { refusal: _refusal, credit: _credit, ...counts } = (
+        await w.describe_(w.creator, { id: ids[1], applyTo })
+      ).data;
+      return counts;
+    };
     expect(await read()).toEqual({
       events: 1,
       members: 2,
@@ -2979,7 +2991,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     ).toHaveLength(0);
   });
 
-  it("Confirm deleting an event with someone on it that isn't cancelled is refused for each kind of person: a sign-up, a waiting list entry, a guest, a check-in and credit given, and nothing is deleted or sent", async () => {
+  it("Confirm deleting an event with participants that isn't cancelled is refused for each kind of person: a sign-up, a waiting list entry, a guest, a check-in and credit given, and nothing is deleted or sent", async () => {
     const w = await lifeWorld();
     const kinds = {
       signUp: (id: string, m: { id: string }) =>
@@ -3019,6 +3031,26 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect((await w.get(id)).cancelled).toBeNull();
     expect((await w.outboxRows()).length).toBe(0);
     expect((await w.cancel(w.creator, { id, message: "Rain" })).ok).toBe(true);
+  });
+
+  it("Confirm cancelling a started event with participants, with the chapter allowing it, still needs a reason, and nothing is cancelled without one", async () => {
+    const w = await lifeWorld();
+    const a = await w.person();
+    const id = (await w.create()).data.id as string;
+    await w.signUp(id, [a.id]);
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "cancelAfterStart", value: "true" });
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-03-03T12:00:00Z"),
+    );
+    for (const message of [undefined, "", "   "]) {
+      const refused = await w.cancel(w.creator, { id, message });
+      expect(refused.ok, JSON.stringify(refused)).toBe(false);
+    }
+    expect((await w.get(id)).cancelled).toBeNull();
+    expect((await w.cancel(w.creator, { id, message: "Rain" })).ok).toBe(true);
+    expect((await w.get(id)).cancelled).not.toBeNull();
   });
 
   it("Confirm, with the chapter allowing it, the organiser, an event's chair and anyone with Edit all calendars may delete it, and everyone else is refused with nothing changed", async () => {
@@ -3080,7 +3112,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
       .values({ eventId: ids[1], memberId: chair.id });
     const queued = async () =>
       Promise.all(ids.map(async (d) => (await w.syncRows(d!)).length));
-    // The dates have people on them, so they are cancelled before deleting.
+    // The dates have participants, so they are cancelled before deleting.
     expect((await w.cancel(w.creator, { id: ids[0], applyTo: "all" })).ok).toBe(
       true,
     );

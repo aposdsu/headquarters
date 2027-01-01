@@ -1694,7 +1694,7 @@ async function closedEventApproving(
 }
 
 test(
-  "Confirm an event that ended with people on it, closed giving credit or not, has no Delete event… in More actions and the server refuses deleting it",
+  "Confirm an event that ended with participants, closed giving credit or not, has no Delete event… in More actions and the server refuses deleting it",
   { tag: "@both" },
   async ({ context, page }, testInfo) => {
     const organiser = await officer(`Org${tag()}`);

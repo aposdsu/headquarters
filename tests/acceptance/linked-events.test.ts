@@ -194,7 +194,10 @@ async function world() {
   const unlink = (ev: { id: string }, who: { id: string } = organiser) =>
     eventActions.unlinkEvent(db, as(who), { eventId: ev.id });
   const cancel = (ev: { id: string }) =>
-    eventActions.cancelEvent(db, as(organiser), { id: ev.id });
+    eventActions.cancelEvent(db, as(organiser), {
+      id: ev.id,
+      message: "Rain.",
+    });
   const remove = (ev: { id: string }) =>
     eventActions.deleteEvent(db, as(organiser), { id: ev.id });
   const linkOf = async (ev: { id: string }) =>

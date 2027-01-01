@@ -2522,7 +2522,7 @@ test.describe("Cancelling and deleting an event", () => {
     going: { id: string; lastName: string; email: string }[];
   };
 
-  /** An event of the seeded executive board member, with people on its list. */
+  /** An event of the seeded executive board member, with participants on its list. */
   async function makeEventWith(
     options: {
       going?: number;
@@ -2603,7 +2603,7 @@ test.describe("Cancelling and deleting an event", () => {
   const dialogNamed = (page: Page, name: string) =>
     page.getByRole("dialog", { name });
 
-  /** Cancels the event with a reason first: an event with people on it can only be deleted once cancelled. */
+  /** Cancels the event with a reason first: an event with participants can only be deleted once cancelled. */
   async function cancelFirst(id: string) {
     const done = await (
       await lifecycle()
@@ -3042,7 +3042,7 @@ test.describe("Cancelling and deleting an event", () => {
     await expect(
       page.getByRole("button", { name: CANCEL, exact: true }),
     ).toBeVisible();
-    // With people on it and not cancelled, there is nothing to delete with.
+    // With participants and not cancelled, there is nothing to delete with.
     await expect(
       page.getByRole("button", { name: DELETE, exact: true }),
     ).toHaveCount(0);
