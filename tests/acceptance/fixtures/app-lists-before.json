@@ -126,8 +126,8 @@
     {
       "name": "roles-and-grants",
       "label": "Roles and grants",
-      "covers": "Permissions: roles, and giving them to people for a term",
-      "paths": ["/permissions"]
+      "covers": "Permissions (roles), and Role assignments: assigning them to people for a term",
+      "paths": ["/permissions", "/roles"]
     },
     {
       "name": "requirements",
@@ -398,8 +398,14 @@
           "icon": "clipboard-list",
           "anyOf": ["set-requirements", "add-credit-by-hand"],
           "orWith": [
-            { "anyOf": ["create-tasks"], "feature": "tasks" },
-            { "anyOf": ["approve-form-answers"], "feature": "form-builder" }
+            {
+              "anyOf": ["create-tasks"],
+              "feature": "tasks"
+            },
+            {
+              "anyOf": ["approve-form-answers"],
+              "feature": "form-builder"
+            }
           ],
           "feature": "requirements"
         },
@@ -470,6 +476,13 @@
           "icon": "network",
           "anyOf": ["manage-groups-and-positions"],
           "feature": "groups-and-positions"
+        },
+        {
+          "label": "Role assignments",
+          "href": "/roles",
+          "icon": "badge-check",
+          "anyOf": ["assign-roles"],
+          "feature": "roles-and-grants"
         }
       ]
     },
@@ -626,6 +639,11 @@
             "label": "Groups and positions",
             "href": "/groups",
             "icon": "network"
+          },
+          {
+            "label": "Role assignments",
+            "href": "/roles",
+            "icon": "badge-check"
           }
         ]
       },
@@ -768,6 +786,11 @@
             "label": "Groups and positions",
             "href": "/groups",
             "icon": "network"
+          },
+          {
+            "label": "Role assignments",
+            "href": "/roles",
+            "icon": "badge-check"
           }
         ]
       },
@@ -962,6 +985,11 @@
             "label": "Groups and positions",
             "href": "/groups",
             "icon": "network"
+          },
+          {
+            "label": "Role assignments",
+            "href": "/roles",
+            "icon": "badge-check"
           }
         ]
       },
@@ -1120,6 +1148,11 @@
             "label": "Groups and positions",
             "href": "/groups",
             "icon": "network"
+          },
+          {
+            "label": "Role assignments",
+            "href": "/roles",
+            "icon": "badge-check"
           }
         ]
       },
@@ -1349,6 +1382,15 @@
             "first": false,
             "alwaysShown": true,
             "phoneTab": false
+          },
+          {
+            "label": "Role assignments",
+            "href": "/roles",
+            "icon": "badge-check",
+            "shown": true,
+            "first": false,
+            "alwaysShown": true,
+            "phoneTab": false
           }
         ]
       }
@@ -1546,6 +1588,15 @@
             "first": false,
             "alwaysShown": true,
             "phoneTab": false
+          },
+          {
+            "label": "Role assignments",
+            "href": "/roles",
+            "icon": "badge-check",
+            "shown": true,
+            "first": false,
+            "alwaysShown": true,
+            "phoneTab": false
           }
         ]
       }
@@ -1730,6 +1781,15 @@
             "label": "Groups and positions",
             "href": "/groups",
             "icon": "network",
+            "shown": true,
+            "first": false,
+            "alwaysShown": true,
+            "phoneTab": false
+          },
+          {
+            "label": "Role assignments",
+            "href": "/roles",
+            "icon": "badge-check",
             "shown": true,
             "first": false,
             "alwaysShown": true,

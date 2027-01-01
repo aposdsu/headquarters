@@ -436,7 +436,7 @@ describe("last-admin protection in the other actions", () => {
 
   it("Confirm removing a grant, deleting a role or taking change-permissions out of a role is refused when it's the only way anyone can change permissions, and nothing changes", async () => {
     const w = await world();
-    const only = await w.grantedOnly("change-permissions");
+    const only = await w.grantedOnly("change-permissions", "assign-roles");
     const actor = { memberId: only.id };
     const before = await w.snapshot();
     const refusals = [
@@ -456,7 +456,7 @@ describe("last-admin protection in the other actions", () => {
   it("Confirm the same three changes work once an admin also exists", async () => {
     const w = await world();
     await w.admin();
-    const holder = await w.grantedOnly("change-permissions");
+    const holder = await w.grantedOnly("change-permissions", "assign-roles");
     const r = await w.roleActions.removeGrant(
       w.db,
       { memberId: holder.id },
