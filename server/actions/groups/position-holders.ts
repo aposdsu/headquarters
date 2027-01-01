@@ -18,7 +18,7 @@ import { lockPosition } from "../position-changes.ts";
 import { openTerms } from "../../position-terms.ts";
 import { loadMemberNames } from "../../members/name.ts";
 import { listed } from "../../../lib/included-types.ts";
-import { FEATURE, PERMISSION, audit, calledNow } from "./group-action-setup.ts";
+import { FEATURE, PERMISSION, audit, calledNow } from "./group-fields.ts";
 
 /** Refuses holders chosen from a page that no longer shows who holds a position. */
 function refuseChangedHolders(

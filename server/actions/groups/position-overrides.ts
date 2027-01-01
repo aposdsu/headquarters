@@ -4,7 +4,7 @@ import { z } from "zod";
 import { positionOverrides, positions } from "../../db/schema.ts";
 import { now } from "../../clock.ts";
 import { eq } from "drizzle-orm";
-import { calledNow } from "./group-action-setup.ts";
+import { calledNow } from "./group-fields.ts";
 import { livePosition } from "./manage-positions.ts";
 
 const permissionLabel = (name: string) =>

@@ -15,13 +15,7 @@ import { keepPastTerms } from "../../position-terms.ts";
 import type { Actor } from "../define.ts";
 import { getChapterSettings } from "../../chapter-settings.ts";
 import { heldEver } from "../../position-removal.ts";
-import {
-  FEATURE,
-  PERMISSION,
-  audit,
-  calledNow,
-  name,
-} from "./group-action-setup.ts";
+import { FEATURE, PERMISSION, audit, calledNow, name } from "./group-fields.ts";
 import { deleteUnheld, pastToo } from "./manage-groups.ts";
 
 /** The form sends a new id each time it opens, so sending it twice makes one position. */

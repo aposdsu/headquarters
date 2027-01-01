@@ -31,7 +31,7 @@ import {
   PERMISSION,
   audit,
   name,
-} from "./group-action-setup.ts";
+} from "./group-fields.ts";
 
 /** Renames a group. The example action that proves the pattern. */
 export const renameGroup = defineAction({

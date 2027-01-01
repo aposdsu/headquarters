@@ -1,3 +1,7 @@
+// What a tab knows about its member's chats, kept from what the messages
+// service sends. One for a tab, whatever shows it: the page now, the small
+// window later. It draws nothing, so it can be tested by itself.
+
 export {
   type Unsent,
   type SendExtras,
