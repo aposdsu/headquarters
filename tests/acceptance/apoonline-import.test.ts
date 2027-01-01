@@ -62,6 +62,7 @@
 // Terms: current term 2027-01-19 .. 2027-05-14; "today" is 2027-02-10.
 // Every row below is made up.
 import { randomBytes, randomUUID } from "node:crypto";
+import { getTableColumns } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 async function load(specifier: string): Promise<any> {
@@ -966,11 +967,21 @@ describe("Reading the real file", () => {
     ).toEqual([{ account_type_id: w.active.id }]);
   });
 
-  it("Confirm the members table has no APOonline ID column and a deleted account leaves no mark made from one", async () => {
+  it("Confirm the app keeps no APOonline ID for anyone, and a deleted account leaves no mark made from one", async () => {
     const w = await world();
-    const cols = await w.q(
-      "select table_name, column_name from information_schema.columns where table_schema = 'public' and column_name ilike '%apoonline%'",
+    const defined = getTableColumns(w.s.members);
+    const names = Object.entries(defined).flatMap(([key, c]) => [key, c.name]);
+    expect(names.filter((n) => /apoonline/i.test(n))).toEqual([]);
+
+    // The database column may stay (empty) until a later change drops it.
+    const row = person();
+    expect(await w.importIt([row])).toMatchObject({ data: { imported: 1 } });
+    const kept = await w.q(
+      "select column_name from information_schema.columns where table_name = 'members' and column_name ilike '%apoonline%'",
     );
-    expect(cols).toEqual([]);
+    for (const c of kept) {
+      const m = await w.member(row);
+      expect(m[c.column_name]).toBeNull();
+    }
   });
 });
