@@ -116,19 +116,6 @@ async function expectSummaryOn(page: Page, summary: string) {
   await expectSummary(page, summary);
 }
 
-async function expectSummaryMatching(page: Page, summary: RegExp) {
-  await atPhoneWidth(page, async () => {
-    await page.goto("/system/settings");
-    const text = await page
-      .getByRole("main")
-      .getByText(summary)
-      .first()
-      .innerText();
-    expect(text).toMatch(/· (Chapter files|No folder yet|\S.*)$/);
-    expect(text).not.toMatch(/Photos 80|graphics 92/);
-  });
-}
-
 /**
  * Runs `body` with the shared files switch on for everyone, which is what
  * shows the Shared file uploads section, then puts the switch back. Takes the
@@ -516,15 +503,31 @@ test("Confirm uploads prepare photos at the fixed quality 80, whatever the setti
   });
 });
 
-test("Confirm the Uploads row on a phone reads Documents up to 10 MB with the folder's name or No folder yet", async ({
+// The row's whole text, so an extra or missing part fails.
+async function uploadsRowText(page: Page) {
+  return atPhoneWidth(page, async () => {
+    await page.goto("/system/settings");
+    return (
+      await page
+        .getByRole("main")
+        .getByText(/Documents up to/)
+        .first()
+        .innerText()
+    ).replace(/\s+/g, " ");
+  });
+}
+
+test("Confirm the Uploads row on a phone reads Documents up to 10 MB · No folder yet while shared files are on and no folder is chosen", async ({
   page,
 }) => {
   const release = await holdUploadSettings();
   try {
     await asSystemAdmin(page, () =>
-      withSharedFilesOn(() =>
-        expectSummaryMatching(page, /Documents up to 10 MB · (.+)/),
-      ),
+      withSharedFilesOn(async () => {
+        expect(await uploadsRowText(page)).toBe(
+          "Documents up to 10 MB · No folder yet",
+        );
+      }),
     );
   } finally {
     await release();
