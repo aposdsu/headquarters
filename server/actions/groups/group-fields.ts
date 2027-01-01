@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Database } from "../../db/index.ts";
 import { loadPositionNames } from "../../position-names.ts";
 
-const PERMISSION = "manage-groups-and-positions";
+export const PERMISSION = "manage-groups-and-positions";
 export const FEATURE = "groups-and-positions";
 
 export const name = z
