@@ -171,7 +171,7 @@
     // and puts the first name merge tag at the cursor. Its buttons use data-rte-m, so the event form's description never hears them.
     var bar = '<div class="rte-bar" role="toolbar" aria-label="Formatting">' + MTOOLS.map(function (t) {
       return t === '|' ? '<span class="rte-sep" aria-hidden="true"></span>' : '<button type="button" class="btn icon ' + (d ? 'md' : 'lg') + ' rte-btn" data-rte-m="' + t[2] + '" aria-label="' + t[1] + '" title="' + t[1] + '">' + I(t[0], 16) + '</button>';
-    }).join('') + '<span class="rte-sep" aria-hidden="true"></span><button type="button" class="btn invisible ' + (d ? 'md' : 'lg') + ' rte-btn cm-fn" data-rte-m="fname" ">' + I('text-cursor-input', 16) + '<span class="lt">Insert first name</span></button></div>';
+    }).join('') + '<span class="rte-sep" aria-hidden="true"></span><button type="button" class="btn invisible ' + (d ? 'md' : 'lg') + ' rte-btn cm-fn" data-rte-m="fname">' + I('text-cursor-input', 16) + '<span class="lt">Insert first name</span></button></div>';
     var text = blank ? 'Hi {first name},\n\n' : st.braceErr ? MESSAGE.replace('\n\nAlex', '\n\nThanks, {name}') : MESSAGE;
     var message = '<div class="field"><div class="f-label"><span>Message</span></div>' +
       '<div class="rte cm-rte' + (st.braceErr ? ' error' : '') + '">' + bar + '<div class="rte-b" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message">' + msgHtml(text).replace('<p></p>', '<p><br></p>') + '</div></div>' + (st.braceErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>The app only fills in first names. Change or remove {name}.</span></div>' : '') + '</div>';
