@@ -152,7 +152,7 @@ export default async function RequirementsPage({
                     )}
                   >
                     Events to close
-                    {toClose !== "failed" && (
+                    {toClose !== "failed" && !toClose.all && (
                       <Counter>{toClose.rows.length}</Counter>
                     )}
                   </h2>
