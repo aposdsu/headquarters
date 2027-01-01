@@ -379,6 +379,7 @@ export function DeleteGroup({
         {impact && (
           <DialogContent
             title={`Delete ${group.name}?`}
+            footerWeight="equal"
             footer={
               <>
                 <DialogClose asChild>

@@ -9,7 +9,7 @@ import { Field, fieldClass, FieldError } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { cn } from "@/lib/utils";
 import { FormButtons } from "../../../(shell)/members/form-buttons";
-import { saveAdvisor, saveRecipients } from "../actions";
+import { saveAlerts } from "../actions";
 import { saveSettings } from "../save";
 
 // Who gets the usage alerts, and the advisor's email address, which the
@@ -39,19 +39,11 @@ function OpenAlertsForm({
     saving: busy,
   });
 
-  async function save() {
-    if (email !== savedEmail) {
-      const result = await saveAdvisor({ email });
-      if (!result.ok) return result;
-    }
-    return saveRecipients({ memberIds: chosen });
-  }
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    const result = await saveSettings(save());
+    const result = await saveSettings(saveAlerts({ memberIds: chosen, email }));
     setErrors(result.errors);
     setBusy(false);
     if (!result.ok) return;
