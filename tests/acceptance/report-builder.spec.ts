@@ -843,7 +843,7 @@ test("Confirm the ready-made Balances and Member details open in the report view
       exact: true,
     }),
   ).toBeVisible();
-  await expect(main(page).getByText("Balances")).toHaveCount(0);
+  await expect(main(page).getByText("Who owes what")).toHaveCount(0);
   await openReady("Balances");
   await openSettings(page);
   await click(page.getByRole("button", { name: /^Filter/ }));
