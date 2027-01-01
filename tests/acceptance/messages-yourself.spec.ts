@@ -50,9 +50,8 @@ test("Confirm New message lists my own name first, marked (You), and search find
 }, testInfo) => {
   await openNewMessage(page);
   const first = dialog(page)
-    .getByRole("button", { name: /^[A-Z]/ })
-    .or(dialog(page).getByRole("checkbox"))
-    .filter({ hasNotText: /^(New group|Whole chapter)/ })
+    .getByRole("list", { name: "Members" })
+    .getByRole("button")
     .first();
   await expect(first).toContainText(YOU);
   await shot(page, testInfo, "messages-yourself-listed");
@@ -68,7 +67,7 @@ test("Confirm choosing myself opens my chat, titled with my name and (You), with
 }, testInfo) => {
   await openOwnChat(page);
   await expect(
-    page.getByRole("heading", { name: YOU, exact: true }).first(),
+    page.getByRole("heading", { level: 2, name: /^Alex Kim \(You\)/ }).first(),
   ).toBeVisible();
   await expect(
     page.getByText("Message yourself", { exact: true }),
@@ -119,8 +118,13 @@ test("Confirm a photo or file I send to myself stays in my chat", async ({
   page,
 }, testInfo) => {
   await openOwnChat(page);
+  await click(button(page, "Add photos, a file, an event or a poll"));
   const chooser = page.waitForEvent("filechooser");
-  await click(button(page, /^(Attach|Add) /));
+  await click(
+    page
+      .getByRole("dialog", { name: "Add to your message" })
+      .getByRole("button", { name: "File", exact: true }),
+  );
   await (
     await chooser
   ).setFiles({
