@@ -421,8 +421,7 @@ export function ImportFlow({
         return;
       }
       chosenFile.current++;
-      const invited = imported - result.data.withoutEmail;
-      setDone({ imported, invited });
+      setDone({ imported, invited: imported });
       setChecked((c) => c ?? checked);
       // Nothing of the file stays once it's imported.
       dropPreview();
