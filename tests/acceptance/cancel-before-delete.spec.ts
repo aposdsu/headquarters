@@ -167,7 +167,13 @@ const moreActions = (page: Page) =>
   page.getByRole("button", { name: "More actions" }).filter({ visible: true });
 async function openFromPage(page: Page, id: string, item: string) {
   await page.goto(`/events/${id}`);
-  await click(moreActions(page).first());
+  const more = moreActions(page).first();
+  // On phones the button is disabled and busy while the dialog info loads.
+  await expect(more).toBeEnabled({ timeout: 60_000 });
+  await expect(more).not.toHaveAttribute("aria-busy", "true", {
+    timeout: 60_000,
+  });
+  await click(more);
   await click(page.getByRole("menuitem", { name: item }));
 }
 const toast = (page: Page, text: string) =>
@@ -230,6 +236,7 @@ test.describe("Cancel before delete", () => {
     await openFromPage(page, ev.id, CANCEL);
 
     const dialog = dialogNamed(page, "Cancel this event?");
+    await expect(dialog).toBeVisible({ timeout: 60_000 });
     await expect(dialog.getByLabel("Reason")).toBeVisible();
     await expect(dialog.getByText("Optional", { exact: true })).toBeVisible();
     await expect(dialog.getByText(REASON_NEEDED)).toHaveCount(0);
@@ -546,9 +553,9 @@ test.describe("Cancel before delete", () => {
     ).toBeVisible();
     await expect(deleteButton(dialog)).toHaveCount(0);
     await expect(
-      dialog
-        .getByRole("button", { name: "Close", exact: true })
-        .filter({ hasText: "Close" }),
+      // The dialog's corner X is also named "Close"; the text button is the
+      // last one in the dialog.
+      dialog.getByRole("button", { name: "Close", exact: true }).last(),
     ).toBeVisible();
     await shot(page, testInfo, "delete-refused-someone-signed-up");
     expect(await exists(ev.id)).toBe(true);
