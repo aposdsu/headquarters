@@ -87,6 +87,7 @@ export default async function SettingsExamplePage({
         member: {
           name: "Riley Nguyen",
           initials: "RN",
+          photoUrl: null,
           email: "riley.nguyen@example.test",
         },
         notifications: { count: 0 },

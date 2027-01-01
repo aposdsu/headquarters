@@ -342,7 +342,11 @@ export function ProgressTable({
                   >
                     <td className="sticky left-0 z-10 bg-canvas px-4 py-2">
                       <span className="flex items-center gap-2 max-md:w-32">
-                        <MemberAvatar initials={m.initials} size={24} />
+                        <MemberAvatar
+                          initials={m.initials}
+                          photoUrl={m.photoUrl}
+                          size={24}
+                        />
                         <span className="min-w-0">
                           {linked ? (
                             <Link

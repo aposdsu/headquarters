@@ -57,6 +57,7 @@ import {
 } from "./profile-fields.ts";
 import type { Permission } from "./permissions/list.ts";
 import { allIn, mapIn } from "./in-turn.ts";
+import { loadPhotoUrls } from "./members/photos.ts";
 
 // HQ's Search.
 // It reads, so it isn't an action: nothing changes and nothing goes in the
@@ -94,8 +95,8 @@ export type SearchRow = {
   href: string;
   /** The small text at the row's right end: a status, "Group", "Officer". */
   detail: string;
-  /** A destination's icon, or the member's initials for an avatar. */
-  icon: SearchIcon | { initials: string };
+  /** A destination's icon, or the member's avatar: their photo, or null for their initials. */
+  icon: SearchIcon | { initials: string; photoUrl: string | null };
 };
 
 export type SearchGroup = {
@@ -303,20 +304,27 @@ async function findMembers(
     access,
     rows.filter((r) => !r.nameMatches).map((r) => r.id),
   );
-  return rows
-    .filter((m) => m.nameMatches || seesEmail(m.id))
-    .map((m) => {
-      const shown = toMemberName(m);
-      return {
-        key: `member:${m.id}`,
-        label: shown.name,
-        href: `/members/${m.id}`,
-        detail: m.status ?? "",
-        icon: { initials: shown.initials },
-        words: [shown.name, shown.firstName, shown.lastName],
-        date: m.createdAt,
-      };
-    });
+  const found = rows.filter((m) => m.nameMatches || seesEmail(m.id));
+  const photos = await loadPhotoUrls(
+    db,
+    found.map((m) => m.id),
+    "small",
+  );
+  return found.map((m) => {
+    const shown = toMemberName(m);
+    return {
+      key: `member:${m.id}`,
+      label: shown.name,
+      href: `/members/${m.id}`,
+      detail: m.status ?? "",
+      icon: {
+        initials: shown.initials,
+        photoUrl: photos.get(m.id) ?? null,
+      },
+      words: [shown.name, shown.firstName, shown.lastName],
+      date: m.createdAt,
+    };
+  });
 }
 
 /** Whether the searcher may see each of these members' contact email. */

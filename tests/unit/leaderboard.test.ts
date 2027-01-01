@@ -14,6 +14,7 @@ const member = (
   memberId: name,
   name,
   initials: name.slice(0, 2),
+  photoUrl: null,
   pnmClass,
   classStart: pnmClass ? "2025-08-01" : "",
   credit,

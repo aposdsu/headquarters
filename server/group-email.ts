@@ -32,6 +32,7 @@ import { loadGoogleStatus } from "./google/status.ts";
 import { cannotWork, notSetUp } from "./google/warning.ts";
 import { filterMembers } from "./members/filter-members.ts";
 import { memberInitials, memberName, shownFirstName } from "./members/name.ts";
+import { loadPhotoUrls } from "./members/photos.ts";
 import { filterSchema, listSavedFilters } from "./members/saved-filters.ts";
 import { can, type Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
@@ -463,6 +464,7 @@ export type GroupEmailPage = SentEmail & {
     memberId: string;
     name: string;
     initials: string;
+    photoUrl: string | null;
     email: string | null;
     reason: SkipReason;
     /** Whether they could be emailed today. */
@@ -505,6 +507,11 @@ export async function getGroupEmail(
     .where(
       and(eq(groupEmailSkipped.groupEmailId, id), isNull(members.removedAt)),
     );
+  const photos = await loadPhotoUrls(
+    db,
+    skipped.map((m) => m.memberId),
+    "small",
+  );
   const { sending } = await loadGoogleStatus(db);
   const stopped = notSetUp(sending) || cannotWork(sending);
   const held = email.sending && !stopped ? await emailLimit(db) : null;
@@ -519,6 +526,7 @@ export async function getGroupEmail(
         memberId: m.memberId,
         name: memberName(m),
         initials: memberInitials(m),
+        photoUrl: photos.get(m.memberId) ?? null,
         email: m.email,
         reason: m.reason as SkipReason,
         now: emailToday(m),

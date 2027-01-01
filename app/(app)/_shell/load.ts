@@ -15,6 +15,7 @@ import {
 } from "@/server/chapter-settings";
 import { adminsWarning } from "@/server/admins-warning";
 import { getDb } from "@/server/db";
+import { loadPhotoUrls } from "@/server/members/photos";
 import {
   accounts,
   memberPreferences,
@@ -71,7 +72,13 @@ export type Shell = {
   announcements: boolean;
   /** Whether Search offers blog posts. */
   blog: boolean;
-  member: { name: string; initials: string; email: string };
+  member: {
+    name: string;
+    initials: string;
+    email: string;
+    /** A link to their profile photo, or null for their initials. */
+    photoUrl: string | null;
+  };
   /** The bell: how many notifications are new, or null with the feature off (no bell). */
   notifications: { count: number } | null;
   collapsed: boolean;
@@ -190,6 +197,10 @@ export async function loadShell(): Promise<Shell | null> {
       name: memberName(member),
       initials: memberInitials(member),
       email: member.email,
+      photoUrl:
+        (await loadPhotoUrls(db, [actor.memberId], "small")).get(
+          actor.memberId,
+        ) ?? null,
     },
     notifications: on.has("notifications")
       ? { count: await newCount(db, actor.memberId) }
@@ -228,7 +239,12 @@ export async function loadSystemShell(who: {
     bugReports: false,
     announcements: false,
     blog: false,
-    member: { name: who.name, initials: who.initials, email: who.email },
+    member: {
+      name: who.name,
+      initials: who.initials,
+      email: who.email,
+      photoUrl: null,
+    },
     notifications: null,
     collapsed: cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed",
     services: {

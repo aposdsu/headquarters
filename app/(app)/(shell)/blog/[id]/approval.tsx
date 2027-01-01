@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ActionBar, useInPanel } from "@/components/ui/details-panel";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { Flash } from "@/components/ui/flash";
@@ -18,6 +19,8 @@ import { dayAndTime } from "../when";
 /** In the bottom bar its label wraps rather than being cut. */
 const barButton =
   "max-lg:h-auto md:max-lg:h-auto max-lg:min-h-11 max-lg:px-4 max-lg:py-1 max-lg:font-semibold max-lg:whitespace-normal";
+/** The same in the details panel's footer, at every width. */
+const panelButton = "h-auto min-h-11 px-4 py-1 font-semibold whitespace-normal";
 
 /** A post that waits for approval: what a publisher may do, or its author's wait. */
 export function Approval({
@@ -31,6 +34,7 @@ export function Approval({
   timeZone: string;
 }) {
   const router = useRouter();
+  const inPanel = useInPanel();
   const [approving, setApproving] = useState(false);
   const [sending, setSending] = useState(false);
   useOnLeave(() => {
@@ -75,35 +79,44 @@ export function Approval({
     setApproving(false);
   }
 
+  const buttons = (
+    <>
+      <Button
+        variant="primary"
+        busy={approving}
+        onClick={() => void publish()}
+        className={
+          inPanel
+            ? cn(panelButton, "flex-1")
+            : cn(barButton, "max-lg:flex-1 md:max-lg:flex-none")
+        }
+      >
+        {approving ? "Publishing…" : "Approve and publish"}
+      </Button>
+      <Button
+        disabled={approving}
+        onClick={() => setSending(true)}
+        className={inPanel ? panelButton : barButton}
+      >
+        Send back…
+      </Button>
+    </>
+  );
   return (
     <>
       <Flash
         variant="attention"
         className="mb-4"
         action={
-          <div
-            data-bottom-bar
+          // In the details panel the buttons go to its footer.
+          <ActionBar
             className={cn(
               "flex gap-2 max-lg:flex-wrap lg:basis-full lg:pl-6",
               actionBar,
             )}
           >
-            <Button
-              variant="primary"
-              busy={approving}
-              onClick={() => void publish()}
-              className={cn(barButton, "max-lg:flex-1 md:max-lg:flex-none")}
-            >
-              {approving ? "Publishing…" : "Approve and publish"}
-            </Button>
-            <Button
-              disabled={approving}
-              onClick={() => setSending(true)}
-              className={barButton}
-            >
-              Send back…
-            </Button>
-          </div>
+            {buttons}
+          </ActionBar>
         }
       >
         <strong className="font-semibold">{name}</strong>{" "}
