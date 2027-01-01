@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { eventAttendanceDecisions, events } from "../../server/db/schema.ts";
+import {
+  calendarEditors,
+  eventAttendanceDecisions,
+  events,
+} from "../../server/db/schema.ts";
 import { makeMember } from "./roster-helpers";
 import { makeWriter, makePublisher, seedPost } from "./blog-helpers";
 import {
@@ -10,6 +14,7 @@ import {
   newAudience,
   sendAnswers,
 } from "./task-forms-helpers";
+import { seedCalendar } from "./calendar-sharing-helpers";
 import { suggestedEvent } from "./details-panel-closing-helpers";
 import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
 import {
@@ -414,5 +419,30 @@ test(
       page.getByRole("heading", { name: "Approvals", level: 1 }),
     ).toBeVisible();
     await expect(rowOf(page, `Trivia ${t} redirect`)).toBeVisible();
+  },
+);
+
+test(
+  "Confirm a member who edits a calendar but has no other approval permission and nothing waiting follows the menu's Approvals link to the page with its empty line, not a Not found page",
+  both,
+  async ({ browser }, testInfo) => {
+    const t = tag();
+    const editor = await person(`Calendar${t}`);
+    const calendar = await seedCalendar();
+    await getDb()
+      .insert(calendarEditors)
+      .values({ calendarId: calendar.id, memberId: editor.id });
+    const page = await openAs(browser, editor, "/");
+    const menu = await openMenu(page);
+    await click(menu.getByRole("link", { name: /^Approvals/ }).first());
+    await expect(page).toHaveURL(/\/approvals/);
+    await expect(
+      page.getByRole("heading", { name: "Approvals", level: 1 }),
+    ).toBeVisible();
+    await expect(
+      MAIN(page).getByText("Nothing waiting for your approval"),
+    ).toBeVisible();
+    await expect(page.getByText(/not found/i)).toHaveCount(0);
+    await shot(page, testInfo, "approvals-editor-empty");
   },
 );
