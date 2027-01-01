@@ -23,6 +23,7 @@ import {
   Shield,
   Upload,
   User,
+  UserPen,
   Users,
 } from "lucide-react";
 import Link from "next/link";
@@ -62,6 +63,7 @@ const GROUP_ICONS = {
   briefcase: Briefcase,
   newspaper: Newspaper,
   user: User,
+  "user-pen": UserPen,
 };
 
 /**
