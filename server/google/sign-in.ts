@@ -4,9 +4,8 @@ import { z } from "zod";
 import type { Database } from "../db/index.ts";
 import { accounts, members, signInMethods } from "../db/schema.ts";
 import { forcedSwitch, switchState } from "../features/check.ts";
-import { googleUrl } from "./urls.ts";
+import { googleFetch } from "./client.ts";
 import { EmailVerified } from "./verified.ts";
-import { outsideFetch } from "../mocks/outside.ts";
 
 // Signing in with Google: a member connects their own Google account from
 // Settings, and Google then signs them in. It goes through the external
@@ -22,7 +21,6 @@ export const SIGN_IN_SCOPES = ["openid", "email", "profile"];
 
 /** Google's published address for it, in its OpenID configuration. */
 export const USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
-const TIMEOUT_MS = 5_000;
 
 /** Better Auth's error code for a Google account with another address. */
 export const WRONG_ADDRESS = "email_does_not_match";
@@ -48,15 +46,12 @@ export async function googleSignInUser(
   accessToken: string,
   deps: { fetch?: typeof fetch; env?: Record<string, string | undefined> } = {},
 ) {
-  const response = await (deps.fetch ?? outsideFetch)(
-    googleUrl(USERINFO_URL, deps.env ?? process.env),
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    },
+  const response = await googleFetch(
+    { url: USERINFO_URL, token: accessToken },
+    deps,
   );
   if (!response.ok) return null;
-  const info = UserInfo.safeParse(await response.json());
+  const info = UserInfo.safeParse(response.json);
   if (!info.success) return null;
   const { sub, email, name, picture } = info.data;
 

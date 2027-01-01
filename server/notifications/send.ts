@@ -15,6 +15,7 @@ import type {
   TextPart,
 } from "./model.ts";
 import { whoWants } from "./preferences.ts";
+import { withNotificationsOn } from "./switch.ts";
 
 export { NOTIFICATION_CATEGORIES } from "./model.ts";
 
@@ -104,12 +105,20 @@ type Made = NewNotification & { id: string };
 /**
  * `sendNotification` for many, each with words of its own, in a few queries
  * however many there are. Answers the ones it made: a key sent before is left
- * out, with its push and email.
+ * out, with its push and email. A member the notifications switch is off for
+ * gets nothing, not even a row to show when it comes on.
  */
 export async function sendNotifications(
   tx: Database,
-  all: NewNotification[],
+  everyone: NewNotification[],
 ): Promise<Made[]> {
+  if (everyone.length === 0) return [];
+  const switchedOn = new Set(
+    await withNotificationsOn(tx, [
+      ...new Set(everyone.map((n) => n.memberId)),
+    ]),
+  );
+  const all = everyone.filter((n) => switchedOn.has(n.memberId));
   if (all.length === 0) return [];
   // Each row holds its member's, in the order every other change takes them.
   const inOrder = [...all].sort((a, b) => (a.memberId < b.memberId ? -1 : 1));
