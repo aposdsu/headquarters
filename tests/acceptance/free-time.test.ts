@@ -543,8 +543,7 @@ describe("Count as busy", () => {
       ],
     },
   ];
-  const actions = async () =>
-    load("@root/server/actions/google-calendar.ts");
+  const actions = async () => load("@root/server/actions/google-calendar.ts");
   const notBusy = async (
     w: Awaited<ReturnType<typeof world>>,
     m: { memberId: string },
@@ -585,7 +584,9 @@ describe("Count as busy", () => {
     expect(w.at(after.data.cells, "18:00:00", "20:00:00")).toEqual([0, 1]);
     expect(after.data.connected).toBe(1);
 
-    await (await actions()).setGoogleCalendarBusy(
+    await (
+      await actions()
+    ).setGoogleCalendarBusy(
       w.db,
       { memberId: m.memberId },
       { calendarId: CS, busy: true },
@@ -604,7 +605,9 @@ describe("Count as busy", () => {
     ).toEqual([0, 0]);
 
     // Showing it again changes nothing either.
-    await (await actions()).setGoogleCalendarShown(
+    await (
+      await actions()
+    ).setGoogleCalendarShown(
       w.db,
       { memberId: m.memberId },
       { calendarId: CS, shown: true },
@@ -643,9 +646,9 @@ describe("Count as busy", () => {
     ]);
     await w.refresh(m.memberId);
     const result = await w.free(await w.officer());
-    expect(
-      w.at(result.data.cells, "18:00:00", "20:00:00", "22:00:00"),
-    ).toEqual([1, 1, 0]);
+    expect(w.at(result.data.cells, "18:00:00", "20:00:00", "22:00:00")).toEqual(
+      [1, 1, 0],
+    );
   });
 });
 

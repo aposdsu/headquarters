@@ -1,5 +1,5 @@
 // Acceptance tests for the migration that splits "hidden" from "counts as busy"
-// for a member's Google calendars (#1036). Vitest + PGlite.
+// for a member's Google calendars. Vitest + PGlite.
 //
 // The migration is found by what it does, not by its number: the one file in
 // drizzle/ whose SQL inserts into not_busy_calendars from hidden_calendars.
@@ -91,9 +91,7 @@ describe("Calendars turned off before the split", () => {
         await client.query(
           `select member_id, calendar_id from ${table} order by member_id, calendar_id`,
         )
-      ).rows.map(
-        (r: Any) => `${r.member_id} ${r.calendar_id}`,
-      ) as string[];
+      ).rows.map((r: Any) => `${r.member_id} ${r.calendar_id}`) as string[];
     const hidden = await pairs("hidden_calendars");
     expect(hidden).toHaveLength(3);
     expect(await pairs("not_busy_calendars")).toEqual(hidden);
