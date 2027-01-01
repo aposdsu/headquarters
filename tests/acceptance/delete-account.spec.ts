@@ -774,7 +774,7 @@ test("Confirm a rider's page for an event that has ended says they're riding wit
   await shot(page, testInfo, "deleted-driver-on-carpools");
 });
 
-test("Confirm deleting the chapter's only admin opens the refusal dialog instead of the confirmation, with a Permissions link and Close", async ({
+test("Confirm deleting the chapter's only admin opens the refusal dialog instead of the confirmation, with a Role assignments link and Close", async ({
   context,
   page,
 }, testInfo) => {
@@ -796,11 +796,16 @@ test("Confirm deleting the chapter's only admin opens the refusal dialog instead
     ).toBeVisible();
     await expect(
       d.getByText(
-        "They're the chapter's only admin, and someone has to be able to change permissions. Make another member an admin in Permissions first.",
+        "They're the chapter's only admin, and someone has to be able to change permissions. Make another member an admin in Role assignments first.",
       ),
     ).toBeVisible();
-    await expect(d.getByRole("link", { name: "Permissions" })).toBeVisible();
-    await expectUnderlined(page, d.getByRole("link", { name: "Permissions" }));
+    await expect(
+      d.getByRole("link", { name: "Role assignments" }),
+    ).toBeVisible();
+    await expectUnderlined(
+      page,
+      d.getByRole("link", { name: "Role assignments" }),
+    );
     await expect(d.getByLabel(/^Type .* to confirm$/)).toHaveCount(0);
     await expect(
       d.getByRole("button", { name: "Delete account", exact: true }),
