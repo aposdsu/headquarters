@@ -117,7 +117,7 @@ export async function tellStartedUnreviewed(
     text: [
       { text: term.name, bold: true },
       {
-        text: " started without a review, so last term's officers carried on. Check who holds each position.",
+        text: " started without a review, so last term's officers carried over. Check who holds each position.",
       },
     ],
     href: `/groups/assign?term=${term.id}`,
