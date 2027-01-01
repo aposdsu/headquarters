@@ -29,11 +29,16 @@ export function readDraftForm(form: Record<string, unknown>): DraftForm | null {
 /** What the Drafts list shows of a draft's form. */
 export function draftSummary(form: Record<string, unknown>) {
   const values = form.values as
-    | { title?: string; start?: { date?: string; time?: number | null } }
+    | {
+        title?: string;
+        calendar?: string;
+        start?: { date?: string; time?: number | null };
+      }
     | undefined;
   return {
     title: values?.title?.trim() ?? "",
     date: values?.start?.date || null,
     time: values?.start?.time ?? null,
+    calendar: values?.calendar ?? null,
   };
 }
