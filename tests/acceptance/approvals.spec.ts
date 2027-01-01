@@ -1,10 +1,7 @@
 import { eq } from "drizzle-orm";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import {
-  eventAttendanceDecisions,
-  events,
-} from "../../server/db/schema.ts";
+import { eventAttendanceDecisions, events } from "../../server/db/schema.ts";
 import { makeMember } from "./roster-helpers";
 import { makeWriter, makePublisher, seedPost } from "./blog-helpers";
 import {
@@ -107,9 +104,9 @@ test(
     await expect(
       chairMenu.getByRole("link", { name: /^Approvals/ }),
     ).toHaveCount(0);
-    await expect(
-      chairMenu.getByText("Officer", { exact: true }),
-    ).toHaveCount(0);
+    await expect(chairMenu.getByText("Officer", { exact: true })).toHaveCount(
+      0,
+    );
   },
 );
 
@@ -328,7 +325,9 @@ test(
     const title = `Post ${t}`;
     await seedPost(writer, title, "submitted");
     const page = await approvalsAs(browser, publisher);
-    await expect(rowOf(page, title)).toContainText(`${writer.name} · submitted`);
+    await expect(rowOf(page, title)).toContainText(
+      `${writer.name} · submitted`,
+    );
     await shot(page, testInfo, "approvals-blog-posts");
 
     // A member who can't publish posts has no Blog posts kind.
@@ -358,7 +357,9 @@ test(
       officer: formOfficer,
       members: [a.member],
       approver,
-      questions: [{ kind: "short", label: "Emergency contact", required: true }],
+      questions: [
+        { kind: "short", label: "Emergency contact", required: true },
+      ],
     });
     await sendAnswers(task.id, a.member, {
       [task.questions[0]!.id]: "Aunt Bea",
@@ -391,7 +392,9 @@ test(
     await expect(
       MAIN(page).getByText("Nothing waiting for your approval"),
     ).toBeVisible();
-    await expect(MAIN(page).getByText(/you can approve show here\.$/)).toBeVisible();
+    await expect(
+      MAIN(page).getByText(/you can approve show here\.$/),
+    ).toBeVisible();
     await expect(page.getByRole("tab")).toHaveCount(0);
     await shot(page, testInfo, "approvals-empty");
   },

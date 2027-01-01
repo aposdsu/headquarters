@@ -1,7 +1,11 @@
 import { eq } from "drizzle-orm";
 import { test, expect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
-import { eventAttendance, eventSignUps, events } from "../../server/db/schema.ts";
+import {
+  eventAttendance,
+  eventSignUps,
+  events,
+} from "../../server/db/schema.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import { fromWallClock } from "../../server/events.ts";
@@ -139,7 +143,9 @@ test("Confirm each Events to close row shows when it ended, how long it has wait
   );
   // The last part only shows when someone sent attendance.
   await expect(eventRow(page, quiet.title)).toContainText("3 on the list");
-  await expect(eventRow(page, quiet.title)).not.toContainText("sent attendance");
+  await expect(eventRow(page, quiet.title)).not.toContainText(
+    "sent attendance",
+  );
 
   await click(eventRow(page, event.title));
   if (isPhone(page)) {
@@ -245,7 +251,9 @@ test("Confirm a chair sees the events they chair under Events to close, and nobo
 
   const strangerPage = await tasksAs(browser, stranger);
   await expect(eventRow(strangerPage, theirs.title)).toBeVisible();
-  await expect(eventsToClose(strangerPage).getByText(chaired.title)).toHaveCount(0);
+  await expect(
+    eventsToClose(strangerPage).getByText(chaired.title),
+  ).toHaveCount(0);
   await shot(strangerPage, testInfo, "events-to-close-only-yours");
 });
 
