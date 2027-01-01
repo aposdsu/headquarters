@@ -853,7 +853,7 @@ export async function loadCalendarView(
     }
   }
   const googleEvents = own.status === "ok" ? own.events : [];
-  // A calendar hidden in the Filter still makes clashes, but isn't listed.
+  // Clashes come from the calendars counted as busy, whether or not they're hidden in the Filter; hidden ones just aren't listed.
   const busyGoogleEvents = own.status === "ok" ? own.busyEvents : [];
 
   const copies = new Set<GoogleEvent>();
