@@ -121,6 +121,8 @@ test("Confirm on a phone Balances is a list with the totals under it, each row t
   const many = await member("Many");
   const two = await member("Two");
   const one = await member("One");
+  // Dues only, due far ahead: nothing overdue or due soon.
+  const later = await member("Later");
   const formal = `Formal ${t}`;
   await arrangeFee(treasurer, {
     name: formal,
@@ -156,14 +158,15 @@ test("Confirm on a phone Balances is a list with the totals under it, each row t
     "true",
   );
   const box = balancesBox(page);
-  await expect(box.getByRole("link")).toHaveCount(3);
+  await expect(box.getByRole("link")).toHaveCount(4);
   await expect(main(page).getByRole("table")).toHaveCount(0);
 
-  // Largest balance first: $145.00, $97.00, then $5.00.
+  // Largest balance first: $145.00, $97.00, $85.00, then $5.00.
   const rows = box.getByRole("link");
   await expect(rows.nth(0)).toHaveAccessibleName(many.name);
   await expect(rows.nth(1)).toHaveAccessibleName(two.name);
-  await expect(rows.nth(2)).toHaveAccessibleName(one.name);
+  await expect(rows.nth(2)).toHaveAccessibleName(later.name);
+  await expect(rows.nth(3)).toHaveAccessibleName(one.name);
 
   // Four things: the first two, oldest due first, then how many more.
   const first = balanceRow(page, many.name);
@@ -174,15 +177,15 @@ test("Confirm on a phone Balances is a list with the totals under it, each row t
   await expect(first).toContainText("and 2 more");
   await expect(first).not.toContainText(LATE);
   await expect(first).not.toContainText("Store order");
-  await expect(first).toContainText(`Due ${dayDate(DUES_DUE)}`);
+  // A late fee is always overdue, so the row says so.
+  const overdue = new RegExp(`Overdue\\s*${dayDate(DUES_DUE)}`);
+  await expect(first).toContainText(overdue);
   await expect(first).toContainText("$145.00");
   await expect(firstLink).toHaveAccessibleDescription(/\$145\.00/);
   await expect(firstLink).toHaveAccessibleDescription(
     new RegExp(escape(formal)),
   );
-  await expect(firstLink).toHaveAccessibleDescription(
-    new RegExp(escape(`Due ${dayDate(DUES_DUE)}`)),
-  );
+  await expect(firstLink).toHaveAccessibleDescription(overdue);
 
   // Two things are both named, and something past due says so.
   const second = balanceRow(page, two.name);
@@ -194,6 +197,11 @@ test("Confirm on a phone Balances is a list with the totals under it, each row t
   await expect(second).toContainText(
     new RegExp(`Overdue\\s*${dayDate("2020-01-15")}`),
   );
+
+  // With nothing overdue or due soon, the next due date reads "Due".
+  const ahead = balanceRow(page, later.name);
+  await expect(ahead).toContainText(new RegExp(`Due\\s*${dayDate(DUES_DUE)}`));
+  await expect(ahead).not.toContainText(/Overdue|Due soon/);
 
   // One thing is named alone: the amount beside it already says how much.
   const third = balanceRow(page, one.name);
@@ -207,7 +215,7 @@ test("Confirm on a phone Balances is a list with the totals under it, each row t
   const [row, nameAt, dueAt, amountAt] = [
     await boxAt(first),
     await boxAt(name),
-    await boxAt(first.getByText(`Due ${dayDate(DUES_DUE)}`)),
+    await boxAt(first.getByText(overdue)),
     await boxAt(first.getByText("$145.00", { exact: true })),
   ];
   expect(dueAt.y).toBeGreaterThanOrEqual(nameAt.y + nameAt.height - 1);
@@ -218,7 +226,7 @@ test("Confirm on a phone Balances is a list with the totals under it, each row t
   );
 
   // The total is the list's last row, and the totals' boxes are under the list.
-  await expect(box).toContainText(/Total\s*\$247\.00$/);
+  await expect(box).toContainText(/Total\s*\$332\.00$/);
   const list = await boxAt(box);
   expect((await boxAt(totals(page))).y).toBeGreaterThanOrEqual(
     list.y + list.height,
