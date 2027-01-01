@@ -91,7 +91,9 @@ describe("Calendars turned off before the split", () => {
         await client.query(
           `select member_id, calendar_id from ${table} order by member_id, calendar_id`,
         )
-      ).rows.map((r: Any) => `${r.member_id} ${r.calendar_id}`) as string[];
+      ).rows.map(
+        (r: Any) => `${r.member_id} ${r.calendar_id}`,
+      ) as string[];
     const hidden = await pairs("hidden_calendars");
     expect(hidden).toHaveLength(3);
     expect(await pairs("not_busy_calendars")).toEqual(hidden);

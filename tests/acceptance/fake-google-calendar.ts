@@ -132,7 +132,9 @@ export function createFakeGoogleCalendar() {
             ...(e.free ? { transparency: "transparent" } : {}),
             ...(e.declined
               ? {
-                  attendees: [{ self: true, responseStatus: "declined" }],
+                  attendees: [
+                    { self: true, responseStatus: "declined" },
+                  ],
                 }
               : {}),
           })),
