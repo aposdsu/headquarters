@@ -335,7 +335,13 @@ test("Confirm typing {First Name} after leaving a bulleted list with Enter twice
   await page.keyboard.press("Enter");
   await page.keyboard.type("Dear {First Name}");
 
-  const line = messageBox(page).locator("p").filter({ hasText: "Dear" });
+  // Chrome nests the list and the new line inside the empty paragraph they
+  // started in, so the outer paragraph holds "Dear" too: the line is the
+  // innermost paragraph that does.
+  const line = messageBox(page)
+    .locator("p")
+    .filter({ hasText: "Dear" })
+    .filter({ hasNot: page.locator("p") });
   await expect(line).toHaveCount(1);
   await expect(nameTags(line)).toHaveCount(1);
   // Not left on a line of its own.
