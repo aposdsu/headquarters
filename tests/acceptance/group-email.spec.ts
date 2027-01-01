@@ -110,8 +110,12 @@ const subjectField = (page: Page) =>
 const messageBox = (page: Page) =>
   page.getByRole("textbox", { name: "Message" });
 /** The first name merge tags in a box, shown as chips: one piece each, read as "First name, filled in for each member". */
+// Only the visible ones: after Send the New email page stays in the document,
+// hidden, with its own editor's chip inside.
 const nameTags = (scope: Page | Locator) =>
-  scope.getByLabel("First name, filled in for each member");
+  scope
+    .getByLabel("First name, filled in for each member")
+    .filter({ visible: true });
 
 async function startEmail(page: Page, officer: { email: string }) {
   await open(page, officer);
