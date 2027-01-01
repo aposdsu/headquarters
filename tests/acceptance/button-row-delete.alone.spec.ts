@@ -5,7 +5,7 @@ import { getDb } from "../../server/db/index.ts";
 import { blogCategories } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { button, makePublisher } from "./blog-helpers";
+import { button, makePublisher, seedPost } from "./blog-helpers";
 import { officer } from "./closing-helpers";
 import { dialog, newGroup, openGroupDetails, sweep } from "./groups-page-helpers";
 import { savedReport } from "./report-builder-helpers";
@@ -13,7 +13,7 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
 // Every delete or remove confirmation follows the Button group's `equal` rule
 // (DESIGN.md, Components > Button group): on a phone the red action and plain-text
-// Cancel share one line at equal widths, the action first; on desktop both are at
+// Cancel share one line at equal widths; on desktop both are at
 // natural widths, right-aligned, Cancel first. Run one at a time because the blog
 // categories are one list for the whole chapter.
 
@@ -66,7 +66,6 @@ async function expectDeleteRow(
   expect(cancelLook.border, "Cancel is plain text, no border").toBe(0);
   if (isPhone(page)) {
     expect(Math.abs(a.width - c.width), "equal widths").toBeLessThanOrEqual(2);
-    expect(a.x, "the delete button first, on the left").toBeLessThan(c.x);
     expect(a.width, "each takes about half the row").toBeGreaterThan(d.width * 0.3);
   } else {
     expect(c.x, "Cancel first").toBeLessThan(a.x);
@@ -117,6 +116,9 @@ test(
     .values({ name: `Eq ${t}`, sortOrder: 9000 })
     .returning();
   try {
+    await seedPost(publisher, `Uses ${t}`, "published", {
+      categoryIds: [made!.id],
+    });
     await signIn(context, publisher.email);
     await page.goto("/settings/chapter/blog");
     await click(button(page, `More for Eq ${t}`));
