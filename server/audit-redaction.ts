@@ -37,8 +37,7 @@ export type RedactionResult = {
   changed: number;
 };
 
-const literal = (words: string) =>
-  words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const literal = (words: string) => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * The address itself in any letter case, and never part of a longer one. A dot
