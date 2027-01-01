@@ -5493,7 +5493,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **Who does what**
 - **Every member who can sign in** can message any other, one to one or in a group, and can message themselves (Message yourself). No permission is needed. A group can hold everyone in the chapter, unless the system admin sets a lower limit (System admin › Settings › Messages).
-- **Only the people in a chat can read it.** Officers and admins can't, except for a message someone in it reports. A chat with yourself is read by you alone, and a report is impossible there. Being able to change a chat's settings doesn't let anyone read it.
+- **Only the people in a chat can read it.** Officers and admins can't, except for a message someone in it reports. A chat with yourself is read by you alone, and a report is impossible there. Nothing is sent for a message in it: no push, email, unread count or badge. Being able to change a chat's settings doesn't let anyone read it.
 - **The chapter's own chats** follow the app's groups, positions and account types. People with "Manage chapter chats" (the executive board and admins, to start) make them and say who can do what (The chapter's chats).
 - **The executive board and admins** open Message reports. That's fixed, not a permission that can be given on the Permissions page.
 - While the switch is on for some people only, New message finds only the people who have it.
@@ -5515,7 +5515,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Header:** "Messages", a `settings` icon button ("Message settings") and "New message" (`square-pen`; "New" on tablets and desktop). Then the field "Search chats and people".
 - **Message settings** is a sheet with two rows, to the app's own Privacy and Notifications settings.
 - **A row:** a 56px round photo, the name, the time at the right end, and the last message on one line in `fg-muted`. "You: " starts your own, and a group's starts with the sender's first name. A message with no words says what it holds: "Photo", "3 photos", the file's name, "Poll: Where should we eat?" or a link's title.
-- **Your chat with yourself:** the name is "Your Name (You)", with your own photo and no online dot. Its messages follow the same row rules. Deleting it follows the account-deletion rule like any chat of yours.
+- **Your chat with yourself:** the name is "Your Name (You)", with your own photo and no online dot. Its messages follow the same row rules. If your account is deleted, this chat is deleted 12 months later, like any chat of yours.
 - **A group's photo** is its first two people, overlapping, or the photo someone set. They don't change as people write.
 - **In place of the last message,** the first of these that's true: "typing…" ("Grace is typing…" in a group), "**Editing:** …", "**Draft:** …", "Not sent: …" in `danger-fg` with `circle-alert`, "Waiting to send: …", "Hannah mentioned you" in 600, "Hannah Park added you".
 - **Unread:** the name and message in 600 `fg-default`, and a badge with the number of new messages. A chat you marked unread yourself has a 10px dot instead. A muted chat's badge is gray: `fg-muted`, `border-field` in dark.
@@ -5665,8 +5665,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **New message** (a dialog; a sheet on phones)
 - Search members, over "New group" and everyone from A to Z, with their position or account type. Choosing a person opens the chat at once. Nothing is sent, and they see nothing, until the first message.
 - **New group:** a checkbox on each row, the chosen ones as chips on top, "Group name" (optional, up to 60 characters; its placeholder is the first names), and "Start group", from two people on (with one, "Choose at least one more person."). The others see the group once someone writes in it. **Only the members scroll:** the chosen people and the search stay at the top, and the group name and any note stay above the button, so ticking someone never moves the row under a finger and nothing said there scrolls away.
-- **Message yourself** (industry term, as in WhatsApp, Slack and Telegram): your own name is the first row of the Members list, under the chapter chat and "New group" rows, as "Your Name (You)" with your position or account type. Searching your name or "(You)" shows it as the first result. It shows only when choosing one person, never in New group or Add people. Choosing it opens your one chat with yourself, or starts it. Nobody is told. The dialog's help text says the same (Help text). When nobody else can be listed, the list is one muted row, "No other members." (Empty state), and your own name still shows above it.
-- **The same people have one chat** (Kingsley, 2026-12-22: "There should never be duplicate chats with the same people in it"). Choosing people who already share one, and yourself has one chat with yourself, says "You already have a chat with these people", and the button opens it. An event's chat doesn't count.
+- **Message yourself** (industry term, as in WhatsApp, Slack and Telegram): your own name is the first row of the Members list, under the chapter chat and "New group" rows, as "Your Name (You)" with your position or account type. Searching your name or "(You)" shows it as the first result. It shows only when choosing one person, never in New group or Add people. Choosing it opens your one chat with yourself, or starts it. Nobody is told. When nobody else can be listed, New group and Add people show one muted row, "No other members." (Empty state), and New message then lists only your own row.
+- **The same people have one chat** (Kingsley, 2026-12-22: "There should never be duplicate chats with the same people in it"). Choosing people who already share one says "You already have a chat with these people", and the button opens it. Choosing yourself just opens your one chat with yourself and never shows that note. An event's chat doesn't count.
 - **The main chat** (The chapter's chats) is the first row for the people in it, and opens it: its photo and its name, with "All current members" under it in small `fg-muted` (2026-12-23).
 - **"New chapter chat"** is under New group for people who can make one (The chapter's chats).
 - **Above the button:** "Maya Chen can't be added to this group.", whatever the reason, so it never says who blocked whom; "A group can have 40 people, you included." when a limit is set, with the other rows off once it's reached. Someone you blocked is off, with "You blocked Maya. Unblock them to add them."
@@ -5778,7 +5778,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - It uses a mouse as the desktop page does: Enter sends, "…" shows on hover, and there are no swipes.
 - It stays open from page to page in that tab. Escape goes back a step, then closes it. Closing keeps the chat and what was typed.
 - **Dialogs, sheets and the details panel of the page cover it.** Toasts sit above it. Pages keep 64px of space under their last row, so the bar never hides anything for good.
-- Nothing is sent for a message in your chat with yourself: no push, email, unread count or badge. It never opens by itself: a new message changes the badge and nothing else. The badge is hidden until the count is known.
+- It never opens by itself: a new message changes the badge and nothing else. The badge is hidden until the count is known.
 - A member can turn it off in Settings › Privacy.
 
 **Settings**
