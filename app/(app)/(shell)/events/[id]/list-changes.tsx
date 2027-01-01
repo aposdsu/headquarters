@@ -204,6 +204,7 @@ export function RowMenu({
         <DialogContent
           title={`Remove ${name} from the list?`}
           description="They're told. Their spot goes to the next person on the waiting list."
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

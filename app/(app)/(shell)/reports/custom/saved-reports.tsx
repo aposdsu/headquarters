@@ -258,6 +258,7 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
                   ? "Everyone with View reports loses it. This can't be undone."
                   : `${deleting.ownerName} saved it, and everyone with View reports loses it. This can't be undone.`
             }
+            footerWeight="equal"
             footer={
               <>
                 <Button onClick={() => setDeleting(null)}>Cancel</Button>

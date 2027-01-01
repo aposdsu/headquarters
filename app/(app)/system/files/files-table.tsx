@@ -777,6 +777,7 @@ function ConfirmDelete({
               ? `It disappears from ${one.belongsTo.label}. This can't be undone.`
               : "This can't be undone."
           }
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>
