@@ -299,7 +299,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | guests.setGuestAnswer | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
 | import-people.importPeople | Invite and import members |
 | import-people.previewPeopleImport | Invite and import members |
-| import-people.readInvitationsFrom | Everyone signed in |
 | invitations.cancelInvitation | Invite and import members |
 | invitations.changeInvitationEmail | Invite and import members |
 | invitations.inviteMember | Invite and import members |
