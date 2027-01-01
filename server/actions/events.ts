@@ -37,7 +37,7 @@ import {
   planSeries,
   repeatSchema,
 } from "../../lib/repeat.ts";
-import { sanitizeRichText } from "../../lib/rich-text.ts";
+import { richTextFileIds, sanitizeRichText } from "../../lib/rich-text.ts";
 import { scheduleAttendanceNotices } from "../attendance-notices.ts";
 import {
   allowOnPublic,
@@ -138,6 +138,7 @@ import {
   type Access,
 } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
+import { holdFiles } from "../storage/hold.ts";
 import { tellEditors } from "../suggestions.ts";
 import { termOnDay } from "../terms.ts";
 import { fillSpot, leaveForSignUpList } from "../waitlist.ts";
@@ -715,6 +716,27 @@ function checkInChoice(
   return { checkInOpens: opens, checkInCloses: closes };
 }
 
+/**
+ * Holds the images the description shows, so none is deleted as it saves. One
+ * that's been deleted can't be newly added; those the saved description
+ * already had stay as they are.
+ */
+async function holdDescriptionImages(
+  tx: Database,
+  description: string,
+  saved = "",
+) {
+  const before = new Set(richTextFileIds(saved));
+  const ids = richTextFileIds(sanitizeRichText(description));
+  const held = await holdFiles(tx, ids);
+  if (ids.some((id) => !held.has(id) && !before.has(id))) {
+    throw new InvalidInput(
+      "description",
+      "The image was deleted. Add it again.",
+    );
+  }
+}
+
 /** The event row's columns from the form's fields; `saved` is the event's check-in before the change. */
 function columns(
   timeZone: string,
@@ -899,6 +921,7 @@ export const createEvent = withCheckedLinks(
         input.attendCredit[0]?.requirementId,
       );
       const audience = await audiences(tx, input);
+      await holdDescriptionImages(tx, input.description);
       const rows = dates.map((date, i) => {
         const days = daysBetween(first, date);
         const dated = {
@@ -1185,6 +1208,7 @@ const changeEvent = withCheckedLinks(
       const organiserId =
         input.organiserId ?? event.organiserId ?? actor.memberId;
       const parts = await prepareParts(tx, input, organiserId, event);
+      await holdDescriptionImages(tx, input.description, event.descriptionHtml);
       const submitted = {
         ...columns(timeZone, input, organiserId, event),
         // To the letter, rather than read back from what the form shows.

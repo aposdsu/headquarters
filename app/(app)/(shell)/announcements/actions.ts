@@ -10,7 +10,11 @@ import {
   postScheduledAnnouncementNow,
   updateAnnouncement,
 } from "@/server/actions/announcements";
-import { confirmUpload, requestUpload } from "@/server/actions/files";
+import {
+  confirmUpload,
+  discardUpload,
+  requestUpload,
+} from "@/server/actions/files";
 import {
   announcementReach,
   type AnnouncementReach,
@@ -107,4 +111,9 @@ export async function startImageUpload(input: unknown) {
 /** Marks the image's upload as finished. */
 export async function finishImageUpload(input: unknown) {
   return confirmUpload(getDb(), await getRequestActor(), input);
+}
+
+/** Deletes an image uploaded for an announcement that was never saved. */
+export async function discardImageUpload(input: unknown) {
+  return discardUpload(getDb(), await getRequestActor(), input);
 }
