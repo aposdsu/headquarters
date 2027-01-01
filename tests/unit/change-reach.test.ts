@@ -117,6 +117,7 @@ describe("which browser specs can notice a change", () => {
     ["a helper only those use", "tests/support/db.ts"],
     ["a server file nothing uses", "server/unused.ts"],
     ["the docs", "docs/brief.md"],
+    ["an area's design doc", "design/events.md"],
     ["a spec that's gone", "tests/acceptance/old.spec.ts"],
     ["a server file that's gone", "server/old.ts"],
   ])("is none for %s", (_what, file) => {

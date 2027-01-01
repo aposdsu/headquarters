@@ -2,9 +2,9 @@
 
 ## Where each kind of test lives
 
-- **Unit tests**, component behaviour tests included, sit next to the code they test, with the same name and `.test.ts` or `.test.tsx` (`lib/mid-sentence.ts` and `lib/mid-sentence.test.ts`), so they move, split and are deleted with it. Vitest (`pnpm test`) finds them anywhere in `app/`, `components/`, `lib/` and `server/`. The ones still in `unit/` move next to their code in the same quiet window as that area's code, with `.github/e2e-map.json` updated to match. Nothing imports a test, so none is bundled, and a `.test.tsx` under `app/` is never a page or route: only `page` and `route` files are. `pnpm lists` leaves them out of the lists it builds from a folder's files.
+- **Unit tests**, component behaviour tests included, sit next to the code they test, with the same name and `.test.ts` or `.test.tsx` (`lib/mid-sentence.ts` and `lib/mid-sentence.test.ts`), so they move, split and are deleted with it. Vitest (`pnpm test`) finds them anywhere in `app/`, `components/`, `lib/` and `server/`. The ones still in `unit/` move next to their code in the same quiet window as that area's code. Nothing imports a test, so none is bundled, and a `.test.tsx` under `app/` is never a page or route: only `page` and `route` files are. `pnpm lists` leaves them out of the lists it builds from a folder's files.
 - **Integration tests** (the database or a service) stay in `integration/`, in subfolders by area. They use PGlite (`support/db.ts`).
-- **Browser (acceptance) tests** stay in `acceptance/`, in subfolders by area (for example `acceptance/events/`).
+- **Browser (acceptance) tests** stay in `acceptance/`, in subfolders by area (for example `acceptance/events/`). A move into a subfolder updates `.github/e2e-map.json` to match.
 - **Component screenshot tests** stay in `screenshots/`, below.
 - **Snapshot tests** (`toMatchSnapshot`) aren't used.
 
