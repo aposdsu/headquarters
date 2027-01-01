@@ -19,6 +19,7 @@ import {
   terms,
 } from "@/server/db/schema.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
+import { holdFiles } from "@/server/storage/hold.ts";
 import { sweepUnusedUploads } from "@/server/storage/sweep.ts";
 import { createFakeR2 } from "../acceptance/support/fake-r2.ts";
 import { createTestDb } from "../support/db.ts";
@@ -420,4 +421,25 @@ it("keeps an image only an earlier saved version of a post holds, so restoring i
   await w.kept(oldCover);
   await w.kept(newCover);
   await w.gone(unused);
+});
+
+it("holds the live files a save is about to use, and not one the sweep already deleted", async () => {
+  const w = await world();
+  const live = await w.file("description-image");
+  const unused = await w.file("description-image");
+  // A save that reaches the file after the sweep finds it gone.
+  expect(await sweepUnusedUploads(w.db)).toEqual({ deleted: 2 });
+  const later = await w.file("description-image", { createdAt: now() });
+  await w.db.transaction(async (tx) => {
+    expect(await holdFiles(tx, [live.id, unused.id, later.id])).toEqual(
+      new Set([later.id]),
+    );
+  });
+  // Used before the sweep, the file is kept, and a save finds it.
+  const used = await w.file("description-image");
+  await w.event(picture(used.id));
+  expect(await sweepUnusedUploads(w.db)).toEqual({ deleted: 0 });
+  await w.db.transaction(async (tx) => {
+    expect(await holdFiles(tx, [used.id])).toEqual(new Set([used.id]));
+  });
 });

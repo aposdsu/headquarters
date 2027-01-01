@@ -146,7 +146,9 @@ export async function usableUploads(
         eq(storedFiles.uploadedBy, owner.memberId),
         isNotNull(storedFiles.confirmedAt),
       ),
-    );
+    )
+    // Held, so the daily clean-up can't delete them while the answers save.
+    .for("share");
   return new Set(rows.map((r) => r.id));
 }
 

@@ -1,4 +1,4 @@
-import { and, isNotNull, isNull, lt } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt } from "drizzle-orm";
 import { recordAudit } from "../audit-record.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
@@ -67,8 +67,15 @@ export async function sweepUnusedUploads(
     // The check and the deletion share a transaction; a failure leaves the
     // file for the next day's sweep.
     const gone = await db.transaction(async (tx) => {
-      if (await isInUse(tx, file)) return false;
-      await removeStoredFile(tx, file, null, "Upload never used");
+      // The record is locked first, so a save that holds the file finishes
+      // before the check, and one that starts later finds it deleted.
+      const [held] = await tx
+        .select()
+        .from(storedFiles)
+        .where(and(eq(storedFiles.id, file.id), isNull(storedFiles.deletedAt)))
+        .for("update");
+      if (!held || (await isInUse(tx, held))) return false;
+      await removeStoredFile(tx, held, null, "Upload never used");
       await recordAudit(tx, "hq", {
         action: "files.delete",
         summary: "Deleted an upload that no saved page used",
