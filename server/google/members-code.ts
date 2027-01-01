@@ -50,5 +50,7 @@ export async function tradeMembersCode({
       `Google answered ${response.status} (${refusal.data?.error ?? "no code"}).`,
     );
   }
-  return getOAuth2Tokens(response.json);
+  return getOAuth2Tokens(
+    z.record(z.string(), z.unknown()).parse(response.json),
+  );
 }

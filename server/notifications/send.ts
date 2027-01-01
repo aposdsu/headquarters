@@ -65,19 +65,20 @@ export type NewNotification = {
 /**
  * Makes the notification, and queues its push and email, inside the caller's
  * transaction, so none exists unless the change commits. `created` is
- * false when the key was sent before, and nothing changes.
+ * false when the key was sent before, and nothing changes. With the
+ * notifications switch off for the member there is none: `id` is null.
  */
 export async function sendNotification(
   tx: Database,
   n: NewNotification,
-): Promise<{ id: string; created: boolean }> {
+): Promise<{ id: string | null; created: boolean }> {
   const [made] = await sendNotifications(tx, [n]);
   if (made) return { id: made.id, created: true };
   const [existing] = await tx
     .select({ id: notifications.id })
     .from(notifications)
     .where(eq(notifications.key, n.key));
-  return { id: existing.id, created: false };
+  return { id: existing?.id ?? null, created: false };
 }
 
 /**
