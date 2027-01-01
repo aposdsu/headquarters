@@ -119,6 +119,8 @@ export function notificationEmail(input: {
   /** Where "Open in" goes, such as a notification's own page. */
   path: string;
   app: string;
+  /** The turn-off links, when they're not made for this member. */
+  unsubscribe?: Email["unsubscribe"];
 }): Email {
   const { memberId, kind, to, subject, parts, app, details = [] } = input;
   const open = appUrl(input.path);
@@ -130,10 +132,13 @@ export function notificationEmail(input: {
     text: `${plainText(parts)}\n\n${details.map((d) => `${d}\n`).join("")}${details.length ? "\n" : ""}Open in ${app}: ${open}`,
     html: `<p style="margin:0 0 16px">${parts.map(html).join("")}</p>${
       details.length
-        ? `<p style="margin:0 0 16px;font-size:13px;line-height:18px;color:#59636E">${details.map(escapeHtml).join("<br>")}</p>`
+        ? `<p class="muted" style="font-size:13px;line-height:18px;color:#59636E">${details.map(escapeHtml).join("<br>")}</p>`
         : ""
-    }<p style="margin:0"><a href="${escapeHtml(open)}" style="color:#0969DA;text-decoration:underline">Open in ${escapeHtml(app)}</a></p>`,
-    ...(setting && { unsubscribe: unsubscribeUrls(memberId, setting.id) }),
+    }`,
+    action: { label: `Open in ${app}`, url: open },
+    ...(setting && {
+      unsubscribe: input.unsubscribe ?? unsubscribeUrls(memberId, setting.id),
+    }),
   };
 }
 

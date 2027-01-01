@@ -293,7 +293,8 @@ describe("Forcing a password reset", () => {
       `Pat ${officer.lastName} reset your APO App password, so your old one no longer works. Set a new one here:`,
     );
     expect(email.text).toContain("It works for 24 hours.");
-    expect(email.html).toContain("Set a new password");
+    expect(email.action.label).toBe("Set a new password");
+    expect(email.action.url).toBe(link);
     expect(email.html).toContain("so your old one no longer works");
     for (const body of [email.text, email.html]) {
       expect(body).not.toMatch(/ignore this email|stays the same|for 1 hour/);

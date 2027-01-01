@@ -6,7 +6,7 @@ import { groupEmails, members } from "../db/schema.ts";
 import type { GoogleDeps } from "../google/client.ts";
 import {
   emailHtml,
-  FIRST_NAME,
+  FIRST_NAMES,
   groupEmailFooter,
 } from "../../lib/group-email.ts";
 import { audienceLines, groupEmailKey } from "../group-email.ts";
@@ -81,7 +81,7 @@ export function groupEmailCopy(input: {
     to: { name: to.name, address: to.address },
     subject,
     html: emailHtml(body, to.firstName),
-    text: emailText(body).replaceAll(FIRST_NAME, () => to.firstName),
+    text: emailText(body).replaceAll(FIRST_NAMES, () => to.firstName),
     ...(sender?.email
       ? { replyTo: `"${sender.name.replace(/["\\]/g, "")}" <${sender.email}>` }
       : {}),

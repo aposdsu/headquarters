@@ -46,7 +46,7 @@ export function ShareEvent({
         <Button
           variant={variant}
           onClick={() => setOpen(true)}
-          className={cn("lg:w-full lg:justify-start", className)}
+          className={cn("page-lg:w-full page-lg:justify-start", className)}
         >
           <Share aria-hidden />
           Share
@@ -80,7 +80,7 @@ function Links({ links }: { links: EventLinks }) {
       )}
       {canSend && (
         <Button
-          className="w-full md:hidden"
+          className="w-full page-md:hidden"
           onClick={() => {
             // Closing the phone's share sheet rejects, and needs no answer.
             navigator

@@ -321,7 +321,7 @@ it("resets someone with Google only: signed out, Google disconnected, and the li
     subject: "Set a password for APO App",
     text: `Hi Jordan,\n\nAlex Kim reset how you sign in to APO App. Google sign-in was disconnected, so set a password to sign in with:\n${link}\n\nIt works for 24 hours. You can connect Google again afterwards, in Settings, under Account.\n`,
   });
-  expect(email!.html).toContain(">Set a password</a>");
+  expect(email!.action).toEqual({ label: "Set a password", url: String(link) });
   expect((await setPassword(tokenOf(link))).status).toBe(200);
   expect((await signIn()).status).toBe(200);
 });

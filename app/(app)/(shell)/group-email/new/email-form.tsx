@@ -1,6 +1,6 @@
 "use client";
 
-import { Braces, CircleAlert, Eye, Mail, Reply } from "lucide-react";
+import { CircleAlert, Eye, Mail, Reply, TextCursorInput } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -28,6 +28,7 @@ import { draftKey } from "@/lib/drafts";
 import {
   emailHtml,
   FIRST_NAME,
+  FIRST_NAME_CHIP,
   groupEmailFooter,
   messageProblem,
   NOBODY,
@@ -483,12 +484,7 @@ function Form({
         </Field>
 
         <div>
-          <Field
-            id="group-email-message"
-            label="Message"
-            hint="{first name} becomes each member's first name."
-            error={errors.body}
-          >
+          <Field id="group-email-message" label="Message" error={errors.body}>
             {(props) => (
               <RichTextEditor
                 key={editorKey}
@@ -502,13 +498,7 @@ function Form({
                   clearError("body");
                 }}
                 uploadImage={noUploads}
-                insert={{
-                  text: FIRST_NAME,
-                  label: "First name",
-                  ariaLabel: "Insert first name",
-                  tooltip: "Puts {first name} where the cursor is",
-                  icon: Braces,
-                }}
+                insert={{ ...FIRST_NAME_CHIP, icon: TextCursorInput }}
                 tall
               />
             )}
