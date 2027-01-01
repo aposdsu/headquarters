@@ -49,6 +49,18 @@ describe("the shared email template", () => {
     expect(html).not.toContain("justify");
   });
 
+  it("puts paragraphs that follow the button after its plain link", () => {
+    const url = "https://example.test/go";
+    const html = renderHtml({
+      ...base,
+      body: "<p>Before</p>",
+      action: { label: "Go", url },
+      after: "<p>Afterwards</p>",
+    });
+    expect(html.indexOf("Before")).toBeLessThan(html.indexOf("v:roundrect"));
+    expect(html.lastIndexOf(url)).toBeLessThan(html.indexOf("Afterwards"));
+  });
+
   it("escapes what it is given in the header and heading", () => {
     const html = renderHtml({ ...base, app: "<b>", body: "", heading: "<i>" });
     expect(html).not.toContain("<b>");

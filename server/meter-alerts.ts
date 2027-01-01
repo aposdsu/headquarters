@@ -147,6 +147,7 @@ const Payload = z.object({
       subject: z.string(),
       text: z.string(),
       html: z.string(),
+      action: z.object({ label: z.string(), url: z.string() }).optional(),
       footer: z.string().optional(),
     }),
   ),
@@ -167,6 +168,7 @@ export function alertEmailHandlers(
           subject: e.subject,
           text: e.text,
           html: e.html,
+          action: e.action,
           footer: e.footer,
         }));
         await sendEmails({ db, jobKey, emails: list }, deps.google);
