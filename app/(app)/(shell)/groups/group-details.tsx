@@ -89,13 +89,6 @@ export async function GroupDetails({
         startOpen={startOpen}
         leader={plain ? leader : undefined}
       />
-      {given && (
-        <RolesBox
-          key={group.id}
-          recipient={{ kind: "group", id: group.id, name: group.name }}
-          roles={given}
-        />
-      )}
       {chats && (
         <GroupChat
           key={group.id}
@@ -103,6 +96,13 @@ export async function GroupDetails({
           chats={chats.filter((chat) => chat.readOnlyUntil === null)}
           me={access.memberId}
           timeZone={timeZone}
+        />
+      )}
+      {given && (
+        <RolesBox
+          key={`roles-${group.id}`}
+          recipient={{ kind: "group", id: group.id, name: group.name }}
+          roles={given}
         />
       )}
       {plain && (
