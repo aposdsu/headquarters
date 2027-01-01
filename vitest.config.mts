@@ -38,7 +38,10 @@ export default defineConfig({
     // the ones it retried in the job's summary.
     retry: process.env.GITHUB_EVENT_NAME === "merge_group" ? 1 : 0,
     include: [
-      "tests/unit/**/*.test.ts",
+      // Unit tests sit next to the code they test, or in tests/unit until
+      // they're moved there. Playwright's *.spec.ts never match.
+      "{app,components,lib,server}/**/*.test.{ts,tsx}",
+      "tests/unit/**/*.test.{ts,tsx}",
       "tests/integration/**/*.test.ts",
       // Acceptance criteria with no screen (Playwright runs *.spec.ts).
       "tests/acceptance/**/*.test.ts",
