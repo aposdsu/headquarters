@@ -470,14 +470,17 @@ export function MoreActions({
         <DropdownMenuTrigger asChild>
           {/* The icon alone on phones, as wide as it is tall. */}
           <Button
-            className={cn("max-md:w-9 max-md:px-0", INVISIBLE_ON_DESKTOP)}
+            className={cn(
+              "max-page-md:w-9 max-page-md:px-0",
+              INVISIBLE_ON_DESKTOP,
+            )}
             busy={busy !== null}
           >
             <Ellipsis
               aria-hidden
-              className={cn(busy !== null && "max-md:hidden")}
+              className={cn(busy !== null && "max-page-md:hidden")}
             />
-            <span className="max-md:sr-only">More actions</span>
+            <span className="max-page-md:sr-only">More actions</span>
           </Button>
         </DropdownMenuTrigger>
         {/* On phones the button is near the left edge, so the menu is moved
@@ -486,14 +489,14 @@ export function MoreActions({
           {minutes && (
             <>
               <DropdownMenuItem
-                className="lg:hidden"
+                className="page-lg:hidden"
                 onSelect={() => setLinking(true)}
               >
                 <FileText aria-hidden />
                 Link minutes
               </DropdownMenuItem>
               {editable && !addsGuests && (
-                <div className="lg:hidden">
+                <div className="page-lg:hidden">
                   <DropdownMenuSeparator />
                 </div>
               )}

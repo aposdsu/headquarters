@@ -61,13 +61,20 @@ import {
 
 needsDatabase();
 
-// The app drops the year only for this year in the chapter's time zone.
+// The app drops the year only for the current year in the chapter's time zone.
 const HERE = Number(
   new Intl.DateTimeFormat("en-US", {
     timeZone: "America/Los_Angeles",
     year: "numeric",
   }).format(new Date()),
 );
+// Seeds sit in March/April, so before that date in the chapter's year they
+// would be in the future (and sort above entries made now). Use the latest
+// such year that keeps every seed at least ten days in the past.
+const YEAR = Date.now() > Date.UTC(HERE, 3, 23) ? HERE : HERE - 1;
+// The app adds the year to a time only when it isn't the current one.
+const withYear = (text: string) =>
+  YEAR === HERE ? text : text.replace(/^(\w+ \d+),/, `$1, ${YEAR},`);
 
 const COLUMNS = {
   all: ["Time", "Status", "Kind", "Person", "Action", "Record", "Detail"],
@@ -219,12 +226,12 @@ test("Confirm the Status filter's Problems is Open, Failed and Locked out togeth
     await seedSignIn({
       adminId: ana.id,
       status: "signed-in",
-      at: `${HERE}-04-10T10:00:00Z`,
+      at: `${YEAR}-04-10T10:00:00Z`,
     });
     await seedSignIn({
       adminId: ben.id,
       status: "wrong-code",
-      at: `${HERE}-04-12T10:00:00Z`,
+      at: `${YEAR}-04-12T10:00:00Z`,
     });
     await signInAsSystemAdmin(context);
 
@@ -308,16 +315,20 @@ test("Confirm the same error is one line with its count, first seen and last see
   await seedError({
     message: `Flood ${t}`,
     times: 4812,
-    firstSeen: `${HERE}-04-10T10:00:00Z`,
-    lastSeen: `${HERE}-04-12T16:41:00Z`,
+    firstSeen: `${YEAR}-04-10T10:00:00Z`,
+    lastSeen: `${YEAR}-04-12T16:41:00Z`,
   });
   await signInAsSystemAdmin(context);
   await openNarrowed(page, "errors", t);
   const row = rowsOf(page, `Flood ${t}`);
   await expect(row).toHaveCount(1);
   expect(await cellOf(page, row, "Times")).toMatch(/^4,?812$/);
-  expect(await cellOf(page, row, "First seen")).toBe("Apr 10, 3:00 AM");
-  expect(await cellOf(page, row, "Last seen")).toBe("Apr 12, 9:41 AM");
+  expect(await cellOf(page, row, "First seen")).toBe(
+    withYear("Apr 10, 3:00 AM"),
+  );
+  expect(await cellOf(page, row, "Last seen")).toBe(
+    withYear("Apr 12, 9:41 AM"),
+  );
   await shot(page, testInfo, "logs-error-counted");
 });
 
