@@ -17,7 +17,6 @@ import { expect, test } from "../support/test";
 import {
   balanceLink,
   balanceRow,
-  balanceRows,
   balancesBox,
 } from "./balances-helpers";
 import {
@@ -257,6 +256,19 @@ test("Confirm on a phone tapping a row on Balances opens that member's account",
   await shot(page, testInfo, "a row opens the account");
 });
 
+// How many pixels the box's content reaches past it. Only the box and what is in
+// it count: the page's tabs bleed to the screen edges on purpose.
+const overflowInside = (box: Locator) =>
+  box.evaluate((el) => {
+    const edges = el.getBoundingClientRect();
+    let most = el.scrollWidth - el.clientWidth;
+    for (const child of el.querySelectorAll("*")) {
+      const { left, right, width } = child.getBoundingClientRect();
+      if (width) most = Math.max(most, right - edges.right, edges.left - left);
+    }
+    return Math.floor(most);
+  });
+
 test("Confirm on a phone Balances cuts nothing off and never scrolls sideways at 390px, at 320px and with text at 200%", async ({
   context,
   page,
@@ -281,9 +293,7 @@ test("Confirm on a phone Balances cuts nothing off and never scrolls sideways at
     await expect(box.getByRole("link"), what).toHaveCount(2);
     await expect(main(page).getByRole("table"), what).toHaveCount(0);
     expect.soft(await sidewaysScroll(page), what).toBeLessThanOrEqual(0);
-    expect
-      .soft(await overflowOfBoxes(balanceRows(page).first()), what)
-      .toBeLessThanOrEqual(0);
+    expect.soft(await overflowInside(box), what).toBeLessThanOrEqual(0);
     expect.soft(await cutShort(box), `${what}: cut off`).toEqual([]);
     await shot(page, testInfo, `balances ${what}`);
   };
