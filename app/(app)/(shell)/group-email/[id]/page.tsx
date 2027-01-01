@@ -1,7 +1,6 @@
 import { Reply, Send, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { RICH_TEXT } from "@/components/rich-text-style";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -19,6 +18,7 @@ import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../_shell/page-frame";
 import { Box, DetailGrid, MutedRow, plural } from "../../groups/parts";
 import { Fact } from "../parts";
+import { Message } from "./message";
 import { RefreshWhileSending } from "./refresh";
 
 // One group email: who it went to, how far sending has got, the message as
@@ -184,15 +184,7 @@ export default async function GroupEmailDetailPage({
           <>
             <section>
               <h2 className={cn(TYPE.sectionTitle, "mb-2")}>Message</h2>
-              <div
-                className={cn(
-                  "rounded-md border border-border-default bg-canvas p-4",
-                  RICH_TEXT,
-                )}
-                dangerouslySetInnerHTML={{
-                  __html: sanitizeRichText(email.body),
-                }}
-              />
+              <Message html={sanitizeRichText(email.body)} />
             </section>
             {email.skipped.length > 0 && (
               <Box title="Skipped" count={email.skipped.length}>
