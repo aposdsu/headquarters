@@ -1,5 +1,6 @@
 import { groupsOf } from "../group-members.ts";
-import { and, asc, desc, eq, gte, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
+import { termIncludes } from "../terms.ts";
 import { bySystemAdmin } from "../../lib/system-admin-name.ts";
 import { withoutActor } from "../audit-kinds.ts";
 import { actorKindOf } from "../audit-log.ts";
@@ -171,7 +172,7 @@ const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
  */
 export async function loadChoices(db: Database) {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+  const termToday = termIncludes(today);
   const [allGroups, allPositions, types, held, typed, roster] = await allIn(
     db,
     [

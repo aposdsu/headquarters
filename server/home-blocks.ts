@@ -1,9 +1,8 @@
-import { and, eq, gte, lte } from "drizzle-orm";
+import { termDatesForToday } from "./terms.ts";
 import { termWeek } from "../lib/term-dates.ts";
 import { getChapterSettings } from "./chapter-settings.ts";
 import { chapterToday } from "./chapter-time.ts";
 import type { Database } from "./db/index.ts";
-import { terms } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import { HOME_BLOCKS, type HomeBlockId } from "./home-block-list.ts";
 import { ALWAYS_SHOWN } from "./menu.ts";
@@ -88,19 +87,9 @@ export async function homeTermLine(db: Database): Promise<{
   name: string;
   week: { number: number; of: number } | null;
 } | null> {
+  const term = await termDatesForToday(db);
+  if (!term) return null;
+  if (!term.includesToday) return { name: term.name, week: null };
   const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const [dated] = await db
-    .select({
-      name: terms.name,
-      startsOn: terms.startsOn,
-      endsOn: terms.endsOn,
-    })
-    .from(terms)
-    .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
-  if (dated) return { name: dated.name, week: termWeek(dated, today) };
-  const [current] = await db
-    .select({ name: terms.name })
-    .from(terms)
-    .where(eq(terms.isCurrent, true));
-  return current ? { name: current.name, week: null } : null;
+  return { name: term.name, week: termWeek(term, today) };
 }
