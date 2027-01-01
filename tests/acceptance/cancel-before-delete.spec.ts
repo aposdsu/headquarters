@@ -168,7 +168,7 @@ async function makeSeries() {
 }
 
 const cancelledAt = async (id: string) =>
-  ((await getEvent(db(), id)) as any)?.cancelled ?? null;
+  (await getEvent(db(), id))?.cancelled ?? null;
 const exists = async (id: string) => (await getEvent(db(), id)) !== null;
 
 const dialogNamed = (page: Page, name: string) =>
@@ -653,8 +653,9 @@ test.describe("Cancel before delete", () => {
       .select({ id: calendars.id })
       .from(calendars)
       .where(eq(calendars.id, calendar.data.id));
-    // Either the calendar refuses to go, or it goes and the event is kept.
-    expect(deleted.ok || gone.length === 1, JSON.stringify(deleted)).toBe(true);
+    // With nowhere to move its events, the calendar refuses to go.
+    expect(deleted.ok, JSON.stringify(deleted)).toBe(false);
+    expect(gone).toHaveLength(1);
     expect(await exists(ev.id)).toBe(true);
     const signUps = await db()
       .select()
