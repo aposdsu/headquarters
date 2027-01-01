@@ -1896,10 +1896,14 @@ function MonthView({
   const least = phone ? PHONE_WEEK : LEAST_WEEK;
   const grid = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
+  const [across, setAcross] = useState(0);
   useLayoutEffect(() => {
     const el = grid.current;
     if (!el) return;
-    const measure = () => setScrolls(el.scrollHeight > el.clientHeight + 1);
+    const measure = () => {
+      setScrolls(el.scrollHeight > el.clientHeight + 1);
+      setAcross(el.clientWidth);
+    };
     const resized = new ResizeObserver(measure);
     resized.observe(el);
     return () => resized.disconnect();
@@ -1911,11 +1915,17 @@ function MonthView({
     : 0;
   // Where it was last put, to tell the member's own scrolling from that.
   const put = useRef(0);
+  const opened = useRef("");
   // Not a layout effect: the calendar's height is set in its parent's, which
   // runs after this component's, and until then there's nothing to scroll.
   useEffect(() => {
     const el = grid.current;
     if (!el) return;
+    // A sidebar giving way changes the width and so the weeks' heights: the
+    // month is put again, unless the member has scrolled it since.
+    const again = opened.current === month;
+    opened.current = month;
+    if (again && Math.abs(el.scrollTop - put.current) > 1) return;
     el.scrollTop = 0;
     const week = el.children[shownWeek];
     if (week) {
@@ -1929,7 +1939,7 @@ function MonthView({
     }
     put.current = el.scrollTop;
     // `least` too: a phone's weeks get shorter once it's known to be one.
-  }, [month, shownWeek, small, least]);
+  }, [month, shownWeek, small, least, across]);
   return (
     <div
       role="grid"
