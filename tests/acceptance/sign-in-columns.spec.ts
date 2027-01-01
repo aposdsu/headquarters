@@ -2,10 +2,10 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "../support/test";
 import { needsDatabase } from "./shell-helpers";
 
-// #1039: the sign-in page's two columns on a computer, and the single centred
-// column of the other pages in its layout.
+// The sign-in page's two columns on a computer, and the single centred column
+// of the other pages in its layout.
 //
-// What the tests measure comes from DESIGN.md (Sign-in page, Layout):
+// What the tests measure:
 // - from 1024px up, "/" has the logo, heading and line in the left half and the
 //   email, password and buttons in the right half; the halves are equal and the
 //   grid is at most 1120px wide, so on a very wide screen they stay close;
@@ -89,6 +89,16 @@ const about = (page: Page) =>
 const privacy = (page: Page) =>
   page.getByRole("link", { name: "Privacy notice", exact: true });
 
+/** The two links sit together in one element, so they read as one footer. */
+async function expectLinksTogether(page: Page) {
+  const together = await about(page).evaluate(
+    (a) =>
+      !!a.parentElement &&
+      a.parentElement.contains(document.querySelector("a[href='/privacy']")),
+  );
+  expect(together).toBe(true);
+}
+
 const footerBox = async (page: Page) => {
   const a = (await about(page).boundingBox())!;
   const b = (await privacy(page).boundingBox())!;
@@ -98,6 +108,7 @@ const footerBox = async (page: Page) => {
 
 /** The page doesn't scroll and the footer's links end at the window's bottom edge. */
 async function expectFooterAtVeryBottom(page: Page, height: number) {
+  await expectLinksTogether(page);
   const footer = await footerBox(page);
   expect(footer.y + footer.height).toBeGreaterThan(height - 40);
   expect(footer.y + footer.height).toBeLessThanOrEqual(height + 1);
@@ -149,8 +160,11 @@ for (const [width, height] of [
     expect(
       Math.abs(width / 2 - centreX(left) - (centreX(right) - width / 2)),
     ).toBeLessThanOrEqual(3);
-    // Close together: the grid is at most 1120px, so the centres are at most 592px apart (half 528 plus the 64px gap).
-    expect(centreX(right) - centreX(left)).toBeLessThanOrEqual(600);
+    // Close together: the grid is at most 1120px wide (two halves of 528px and
+    // the 64px gap), so everything shown spans at most 1120px, and the two
+    // columns' centres are at most 592px apart (a half plus the gap).
+    expect(right.right - left.left).toBeLessThanOrEqual(1120);
+    expect(centreX(right) - centreX(left)).toBeLessThanOrEqual(592 + 2);
     expect(centreX(right) - centreX(left)).toBeGreaterThan(300);
     // Each centred up and down above the footer.
     expect(Math.abs(centreY(left) - footer.y / 2)).toBeLessThanOrEqual(32);
@@ -210,16 +224,43 @@ test("Confirm on a phone the sign-in page looks as it does now: the column start
   await expect(page.getByRole("heading", HEADING)).toBeVisible();
   const c = await content(page);
   expect(Math.abs(c.top - 48)).toBeLessThanOrEqual(2);
-  const panel = (await page.getByLabel("Email").boundingBox())!;
-  expect(panel.x).toBeGreaterThanOrEqual(16);
-  expect(panel.x + panel.width).toBeLessThanOrEqual(
-    page.viewportSize()!.width - 16,
-  );
+  // The column is the full width minus 32px, up to its 340px maximum; the
+  // Google button fills it.
+  const width = page.viewportSize()!.width;
+  const google = (await page
+    .getByRole("button", { name: /Google/ })
+    .boundingBox())!;
   expect(
-    Math.abs(centreX(c) - page.viewportSize()!.width / 2),
-  ).toBeLessThanOrEqual(3);
+    Math.abs(google.width - Math.min(340, width - 32)),
+  ).toBeLessThanOrEqual(1);
+  expect(Math.abs(google.x + google.width / 2 - width / 2)).toBeLessThanOrEqual(
+    1,
+  );
   await page.screenshot({ path: testInfo.outputPath("phone.png") });
 });
+
+for (const [name, path] of [
+  ["sign-in page", "/"],
+  ["Forgot password page", "/forgot-password"],
+] as const) {
+  test(`Confirm on a tall phone the ${name} footer sits 24px under the content, not at the bottom of the window`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    await page.goto(path);
+    await expect(about(page)).toBeVisible();
+    await expectLinksTogether(page);
+    // The content ends at its lowest text or its lowest button.
+    let bottom = (await content(page)).bottom;
+    for (const button of await page.getByRole("button").all()) {
+      const box = await button.boundingBox();
+      if (box) bottom = Math.max(bottom, box.y + box.height);
+    }
+    const footer = await footerBox(page);
+    expect(Math.abs(footer.y - bottom - 24)).toBeLessThanOrEqual(2);
+    expect(footer.y + footer.height).toBeLessThan(900 - 100);
+  });
+}
 
 test("Confirm About and Privacy notice are at the very bottom of the sign-in page at 768px, 1023px, 1280px and 2200px @desktop", async ({
   page,
@@ -273,7 +314,7 @@ test("Confirm an error message doesn't move the sign-in fields @desktop", async 
         .getByRole("button", { name: "Sign in", exact: true })
         .boundingBox(),
     };
-    await page.getByLabel("Email").fill("nobody-1039@example.test");
+    await page.getByLabel("Email").fill("nobody@example.test");
     await page
       .getByLabel("Password", { exact: true })
       .fill("not-the-right-password-at-all");
