@@ -60,7 +60,7 @@ const ColumnsContext = createContext<Columns | null>(null);
 type Saved = Parameters<typeof saveSidebars>[0];
 
 /** Saves the sidebars' state, and says so when it couldn't be. */
-const keep = async (value: Saved) => {
+const saveChoices = async (value: Saved) => {
   try {
     const result = await saveSidebars(value);
     if (!result.ok) throw new Error("refused");
@@ -117,7 +117,7 @@ export function SummaryProvider({
     clearTimeout(saving.current);
     if (side === "summary")
       setCookie(SUMMARY_COOKIE, hidden.summary ? "shown" : "hidden");
-    else void keep(saved(next.filters, widths));
+    else void saveChoices(saved(next.filters, widths));
     setHidden(next);
     setSummaryOpen(false);
   };
@@ -128,7 +128,7 @@ export function SummaryProvider({
     // Held arrow keys save once they stop, not on every press.
     clearTimeout(saving.current);
     saving.current = setTimeout(
-      () => void keep(saved(hidden.filters, next)),
+      () => void saveChoices(saved(hidden.filters, next)),
       400,
     );
   };
