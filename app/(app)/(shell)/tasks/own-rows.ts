@@ -1,8 +1,14 @@
+import { formatChapterTime } from "@/server/chapter-time";
+import { now } from "@/server/clock";
+import { listEventsToClose } from "@/server/closing";
+import { isOn } from "@/server/features/check";
+import { can } from "@/server/permissions/check";
+import type { EventToCloseRow } from "./events-to-close";
 import { viewOwnTasks } from "@/server/actions/tasks";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import { loadPositionNames } from "@/server/position-names";
-import { getRequestActor } from "@/server/request";
+import { getRequestAccess, getRequestActor } from "@/server/request";
 import { loadTransition } from "@/server/transitions";
 import { rowLine } from "./[id]/transition";
 import type { TaskRowView } from "./task-list";
@@ -47,5 +53,49 @@ export async function ownTaskRows(): Promise<Record<
     todo: view(result.data.todo),
     done: view(result.data.done),
     closed: view(result.data.closed),
+  };
+}
+
+const DAY = 24 * 60 * 60_000;
+
+/**
+ * The events this member can close, the one that ended longest ago first, or
+ * null while events are off for them. `all` is whether they can close any
+ * event, so Mine and All split the list.
+ */
+export async function ownEventsToClose(): Promise<{
+  rows: EventToCloseRow[];
+  all: boolean;
+} | null> {
+  const db = getDb();
+  const access = await getRequestAccess();
+  if (!access || !(await isOn(db, "events", access))) return null;
+  const [{ toClose }, { timeZone }] = await Promise.all([
+    listEventsToClose(db, access),
+    getChapterSettings(db),
+  ]);
+  const today = now().getTime();
+  return {
+    all: can(access, "close-events"),
+    rows: toClose.map((e) => {
+      const waited = today - e.endsAt.getTime();
+      return {
+        id: e.id,
+        title: e.title,
+        mine: e.mine,
+        // An event that ends at midnight ended the day before.
+        ended: formatChapterTime(
+          new Date(e.endsAt.getTime() - 1),
+          timeZone,
+          "EEE, MMM d",
+        ),
+        waitedDays: Math.floor(waited / DAY),
+        // The chapter's goal is to close within a week.
+        overdue: waited > 7 * DAY,
+        onList: e.onList,
+        sentAttendance: e.sentAttendance,
+        credit: e.credit,
+      };
+    }),
   };
 }
