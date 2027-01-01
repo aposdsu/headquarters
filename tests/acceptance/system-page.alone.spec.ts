@@ -494,6 +494,39 @@ test("Confirm finishing sign-in from a Los Angeles browser on a copy with no sav
   );
 });
 
+test("Confirm after a first sign-in from a Los Angeles browser Get started ends with the saved time zone, with no link", async ({
+  browser,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(120_000);
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      withSavedTimeZone(null, () =>
+        withSetupFinished(false, async () => {
+          const { page, context, admin } = await finishSignInFromLosAngeles(
+            browser,
+            testInfo.project.use.baseURL,
+          );
+          try {
+            await expect.poll(savedTimeZone).toBe("America/Los_Angeles");
+            await page.goto("/system");
+            const line = getStarted(page).getByText(/^Time zone:/);
+            await expect(line).toHaveText(
+              "Time zone: Pacific time, from your browser. An admin can change it in Settings \u203a Chapter \u203a General.",
+            );
+            await expect(line.getByRole("link")).toHaveCount(0);
+            await shot(page, testInfo, "get-started-time-zone");
+          } finally {
+            await context.close();
+            await removeSystemAdminRow(admin.id);
+          }
+        }),
+      ),
+    ),
+  );
+});
+
 test("Confirm finishing sign-in from a Los Angeles browser never overwrites a time zone already saved", async ({
   browser,
   shared,

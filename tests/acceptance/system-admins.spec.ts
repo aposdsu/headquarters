@@ -369,6 +369,42 @@ async function pictureOf(row: Locator) {
   });
 }
 
+test("Confirm on a phone Add an admin and Add a system admin are full width, as wide as the content, with their name showing", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The phone's own button");
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    for (const [url, name] of [
+      [ADMINS, ADD_ADMIN],
+      [PAGE, ADD_BUTTON],
+    ]) {
+      await page.goto(url);
+      const button = page.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      await expect(button).toContainText(name);
+      const content = page.getByRole("main").locator("section").first();
+      await expect(content).toBeVisible();
+      const b = await button.boundingBox();
+      const c = await content.boundingBox();
+      expect(b && c, `${name} and the content are drawn`).toBeTruthy();
+      expect(b!.width, `${name} is as wide as the content`).toBeGreaterThan(
+        c!.width - 2,
+      );
+      expect(b!.width).toBeLessThan(c!.width + 2);
+      await shot(
+        page,
+        testInfo,
+        `full-width-${name.toLowerCase().replace(/\W+/g, "-")}`,
+      );
+    }
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
 test("Confirm Add a system admin is the page's main button in the same place and style as Add an admin on Admins, and the email form isn't on the page until it's pressed", async ({
   page,
   context,
