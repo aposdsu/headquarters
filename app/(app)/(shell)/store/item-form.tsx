@@ -614,7 +614,7 @@ function Form({
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent
           title={`Delete ${saved?.name ?? name}?`}
-          description="Nobody has ordered it. This can't be undone."
+          description="This can't be undone."
           footer={
             <>
               <DialogClose asChild>

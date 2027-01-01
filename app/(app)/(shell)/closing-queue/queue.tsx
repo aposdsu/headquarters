@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { RequirementLabel } from "@/components/requirement-label";
+import { DetailsPanel, PanelLink } from "@/components/ui/details-panel";
 import { Counter } from "@/components/ui/label";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
@@ -42,6 +42,17 @@ type Suggested = {
 };
 
 const closePage = (id: string) => `/events/${id}/close`;
+/** The closing queue with this event open in the details panel. */
+const openIn = (id: string) => `/closing-queue?event=${id}`;
+
+/** The event open in the details panel, from the address. */
+export type OpenEvent = {
+  id: string;
+  title: string;
+  /** Its own page: the Close event page, or a suggestion's event page. */
+  fullPage: string;
+  body: ReactNode;
+};
 const days = (n: number) =>
   n === 0 ? "under a day" : `${n} ${n === 1 ? "day" : "days"}`;
 
@@ -92,28 +103,38 @@ function Box({
   );
 }
 
-/** A link row: the title, its line in muted text, then its labels. */
+/**
+ * A link row: the title, its line in muted text, then its labels. It opens
+ * the event in the details panel on tablet and desktop.
+ */
 function LinkRow({
+  id,
   href,
   title,
   line,
   labels,
+  openId,
 }: {
+  id: string;
   href: string;
   title: string;
   line: string;
   labels: ReactNode;
+  openId?: string;
 }) {
   return (
     <li>
-      <Link
+      <PanelLink
+        row={id}
         href={href}
+        panelHref={openIn(id)}
+        open={id === openId}
         className="flex flex-col gap-1 px-4 py-3 focus-inside hover:bg-control-hover"
       >
         <span className="font-semibold">{title}</span>
         <span className={cn("text-fg-muted", TYPE.small)}>{line}</span>
         {labels}
-      </Link>
+      </PanelLink>
     </li>
   );
 }
@@ -124,9 +145,11 @@ const number = "px-4 py-2 text-right tabular-nums";
 function WaitingToClose({
   rows,
   untitled,
+  openId,
 }: {
   rows: ToClose[];
   untitled: boolean;
+  openId?: string;
 }) {
   if (rows.length === 0) {
     return (
@@ -144,6 +167,8 @@ function WaitingToClose({
         {rows.map((e) => (
           <LinkRow
             key={e.id}
+            id={e.id}
+            openId={openId}
             href={closePage(e.id)}
             title={e.title}
             line={[
@@ -175,15 +200,21 @@ function WaitingToClose({
           {rows.map((e) => (
             <tr
               key={e.id}
-              className="relative h-11 border-t border-border-muted hover:bg-control-hover"
+              className={cn(
+                "relative h-11 border-t border-border-muted hover:bg-control-hover",
+                e.id === openId && "bg-control-hover",
+              )}
             >
               <td className={cell}>
-                <Link
+                <PanelLink
+                  row={e.id}
                   href={closePage(e.id)}
+                  panelHref={openIn(e.id)}
+                  open={e.id === openId}
                   className="font-semibold after:absolute after:inset-0"
                 >
                   {e.title}
-                </Link>
+                </PanelLink>
               </td>
               <td className={cn(cell, "whitespace-nowrap")}>{e.ended}</td>
               <td className={cn(number, "whitespace-nowrap")}>
@@ -216,6 +247,7 @@ export function ClosingQueue({
   suggestions,
   toClose,
   toApprove,
+  panel,
 }: {
   /** Suggested events this member can approve. */
   suggestions: Suggested[];
@@ -223,9 +255,20 @@ export function ClosingQueue({
   tabs: boolean;
   toClose: ToClose[];
   toApprove: ToApprove[];
+  panel?: OpenEvent | null;
 }) {
-  const [tab, setTab] = useState<"mine" | "all">("mine");
+  const openId = panel?.id;
   const mine = toClose.filter((e) => e.mine);
+  // A shared link to someone else's event opens All, where it is.
+  const [tab, setTab] = useState<"mine" | "all">(() =>
+    openId && toClose.some((e) => e.id === openId && !e.mine) ? "all" : "mine",
+  );
+  const waiting = tabs && tab === "mine" ? mine : toClose;
+  // Up and Down and the position stay within the open row's box.
+  const box = [suggestions, toApprove, waiting].find((rows) =>
+    rows.some((e) => e.id === openId),
+  );
+  const at = box ? box.findIndex((e) => e.id === openId) : -1;
   return (
     <div className="flex flex-col gap-6">
       {suggestions.length > 0 && (
@@ -234,6 +277,8 @@ export function ClosingQueue({
             {suggestions.map((e) => (
               <LinkRow
                 key={e.id}
+                id={e.id}
+                openId={openId}
                 href={`/events/${e.id}`}
                 title={e.title}
                 line={e.line}
@@ -249,6 +294,8 @@ export function ClosingQueue({
             {toApprove.map((e) => (
               <LinkRow
                 key={e.id}
+                id={e.id}
+                openId={openId}
                 href={closePage(e.id)}
                 title={e.title}
                 line={`Closed ${e.closed} by ${e.closedBy} · ${e.approved} approved, ${e.rejected} rejected`}
@@ -271,11 +318,21 @@ export function ClosingQueue({
             className="mb-4 border-b border-border-default"
           />
         )}
-        <WaitingToClose
-          rows={tabs && tab === "mine" ? mine : toClose}
-          untitled={tabs}
-        />
+        <WaitingToClose rows={waiting} untitled={tabs} openId={openId} />
       </div>
+      {panel && (
+        <DetailsPanel
+          row={panel.id}
+          title={panel.title}
+          fullPage={panel.fullPage}
+          position={box ? `${at + 1} of ${box.length}` : ""}
+          previous={box && at > 0 ? openIn(box[at - 1]!.id) : null}
+          next={box && at < box.length - 1 ? openIn(box[at + 1]!.id) : null}
+          close="/closing-queue"
+        >
+          {panel.body}
+        </DetailsPanel>
+      )}
     </div>
   );
 }

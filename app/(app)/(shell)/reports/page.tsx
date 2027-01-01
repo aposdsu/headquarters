@@ -121,7 +121,7 @@ export default async function ReportsPage({ searchParams }: Props) {
             rows={[
               { name: "Members", figure: count(members.owing) },
               { name: "On pace", figure: count(members.onPace) },
-              { name: "Met everything", figure: count(members.met) },
+              { name: "All met", figure: count(members.met) },
               ...(members.notStarted > 0
                 ? [{ name: "Not started", figure: count(members.notStarted) }]
                 : []),
@@ -153,7 +153,7 @@ export default async function ReportsPage({ searchParams }: Props) {
                   TYPE.body,
                 )}
               >
-                See who
+                View members
                 <ChevronRight aria-hidden className="size-4 text-fg-muted" />
               </Link>
             </TotalsBox>

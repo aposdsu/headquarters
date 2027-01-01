@@ -62,7 +62,7 @@ const SHOW_LABEL: Record<Show, string> = { ...STATUS_LABEL, all: "All" };
 const EMPTY: Record<Show, string> = {
   "not-paid": "No orders waiting to be paid.",
   paid: "No paid orders waiting to be picked up.",
-  "picked-up": "No orders have been picked up yet.",
+  "picked-up": "No picked-up orders.",
   all: "No orders yet.",
 };
 
@@ -477,18 +477,13 @@ export function OrdersTable({
                   >
                     {shown.length} of {orders.length}
                   </span>
-                  {shown.length < orders.length ? (
-                    <Button onClick={() => setPhoneShown((n) => n + STEP)}>
-                      {orders.length - shown.length > STEP
-                        ? `Show ${STEP} more`
-                        : `Show the last ${orders.length - shown.length}`}
-                    </Button>
-                  ) : (
-                    <span
-                      className={cn("text-fg-muted tabular-nums", TYPE.small)}
+                  {shown.length < orders.length && (
+                    <Button
+                      aria-label={`Show more orders, ${shown.length} of ${orders.length} shown`}
+                      onClick={() => setPhoneShown((n) => n + STEP)}
                     >
-                      That&rsquo;s all {orders.length}.
-                    </span>
+                      Show more
+                    </Button>
                   )}
                 </div>
               )
@@ -500,7 +495,7 @@ export function OrdersTable({
           open
           onOpenChange={(open) => !open && setCancelling(null)}
           title={`Cancel ${cancelling.memberName}'s order ${cancelling.number}?`}
-          description={`It's removed from the orders, and ${cancelling.memberName} won't owe its ${money(cancelling.totalCents)}.`}
+          description={`${cancelling.memberName} will no longer owe ${money(cancelling.totalCents)}.`}
           done={() =>
             setSelected((s) => s.filter((id) => id !== cancelling.id))
           }

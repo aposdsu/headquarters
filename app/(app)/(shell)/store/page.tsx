@@ -82,7 +82,7 @@ export default async function StorePage({ searchParams }: Props) {
         )}
         <section className="flex flex-col items-center gap-2 rounded-md border border-border-default bg-canvas p-8 text-center">
           <ShoppingBag aria-hidden className="size-6 text-fg-muted" />
-          <h2 className={TYPE.sectionTitle}>Nothing in the store yet.</h2>
+          <h2 className={TYPE.sectionTitle}>No items.</h2>
         </section>
       </>
     );
