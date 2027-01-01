@@ -621,6 +621,7 @@ function RemoveDialog({
         <DialogContent
           title={`Remove ${link.name} from the menu?`}
           description="Members stop seeing it in their menu."
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

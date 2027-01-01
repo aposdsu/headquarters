@@ -92,6 +92,7 @@ export function RemoveFileDialog({
         <DialogContent
           title={photo ? "Remove this photo?" : `Remove ${file.name}?`}
           description="It's deleted for everyone."
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

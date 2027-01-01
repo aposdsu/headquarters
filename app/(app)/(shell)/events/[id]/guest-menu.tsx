@@ -129,6 +129,7 @@ export function GuestMenu({
               ? "Google tells them they're no longer invited."
               : "They come off the list."
           }
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

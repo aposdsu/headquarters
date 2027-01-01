@@ -294,6 +294,7 @@ export function CancelQuestion({
           title={DISCARD.title}
           description={lostWords(count)}
           changed={false}
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

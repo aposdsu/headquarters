@@ -124,6 +124,7 @@ export function RemoveCalendar({
         <DialogContent
           title={`Remove ${name} from the app?`}
           description="Its events leave everyone's calendar in the app. Nothing changes in Google."
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

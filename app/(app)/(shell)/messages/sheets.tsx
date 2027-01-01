@@ -77,6 +77,7 @@ export function Sheets({
           <DialogContent
             title={extra?.title ?? ""}
             footer={extra?.footer ?? null}
+            footerWeight={extra?.footerWeight}
           >
             {extra?.body}
           </DialogContent>
