@@ -385,13 +385,13 @@ export function WhoOwes({
                             <td className="px-4 py-2 text-right align-top">
                               <Cents cents={r.owedCents} strong />
                             </td>
-                            <td className="px-4 py-2 align-top whitespace-nowrap">
+                            <td className="px-4 py-2 align-top">
                               <NextDue row={r} today={today} />
                             </td>
                             <td className="px-4 py-2 align-top">
                               <Description items={r.items} />
                             </td>
-                            <td className="px-4 py-2 align-top whitespace-nowrap">
+                            <td className="px-4 py-2 align-top">
                               {r.status ?? (
                                 <span className="text-fg-muted">–</span>
                               )}
@@ -468,7 +468,7 @@ function NextDue({ row: r, today }: { row: WhoOwesRow; today: string }) {
   const label = r.overdue ? "Overdue" : dueLabel(r.nextDue, today);
   if (!r.nextDue) return <span className="text-fg-muted">–</span>;
   return (
-    <span className="flex items-center gap-2">
+    <span className="flex flex-wrap items-center gap-x-2">
       {dayDate(r.nextDue)}
       {label && (
         <StatusLabel variant={label === "Overdue" ? "danger" : "attention"}>
