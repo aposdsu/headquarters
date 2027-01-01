@@ -1160,7 +1160,11 @@ describe.each(BOUND_FOR)("an event bound for %s", (kind) => {
 
   it("still tells its guests it's off when it was cancelled before the calendar could be made", async () => {
     const { id, since } = await boundFor(kind);
-    const r = await cancelEvent(t.db, actor, { id, applyTo: "this" });
+    const r = await cancelEvent(t.db, actor, {
+      id,
+      applyTo: "this",
+      message: "Called off",
+    });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     onMakes(() => answer(403, "forbidden"));
 

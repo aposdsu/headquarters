@@ -197,7 +197,10 @@ async function world() {
     expect(r.ok, JSON.stringify(r)).toBe(true);
   };
   const cancel = async (id: string) => {
-    const r = await events.cancelEvent(db, as(organiser), { id });
+    const r = await events.cancelEvent(db, as(organiser), {
+      id,
+      message: "Rain.",
+    });
     expect(r.ok, JSON.stringify(r)).toBe(true);
   };
   const signUp = (eventId: string, ...people: Person[]) =>
@@ -501,7 +504,9 @@ describe("Notifications about events", { timeout: 120_000 }, () => {
 
     for (const m of [a, quiet, noAddress]) {
       const n = await only(w, m);
-      expect(sentence(n)).toBe("Beach cleanup on Tue, Mar 2 is cancelled.");
+      expect(sentence(n)).toBe(
+        "Beach cleanup on Tue, Mar 2 is cancelled.\nReason: Rain.",
+      );
       expect(bold(n)).toEqual(["Beach cleanup"]);
       expect(n).toMatchObject({
         kind: "event-cancelled",
@@ -841,6 +846,16 @@ describe(
       expect(await added(), "once the set is complete").toHaveLength(1);
 
       w.clock.pinClock(w.at("2027-03-03T09:00"));
+      // It has started and has participants, so it is cancelled first.
+      await w.insert(w.s.chapterSettings, {
+        name: "cancelAfterStart",
+        value: "true",
+      });
+      const called = await w.events.cancelEvent(w.db, w.as(w.organiser), {
+        id: ids[2],
+        message: "Rain.",
+      });
+      expect(called.ok, JSON.stringify(called)).toBe(true);
       const deleted = await w.events.deleteEvent(w.db, w.as(w.organiser), {
         id: ids[2],
         applyTo: "this",

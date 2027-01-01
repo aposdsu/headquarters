@@ -1096,7 +1096,7 @@ test("Confirm every view marks a cancelled event and offers no sign-up for it", 
       const done = await cancelEvent(
         getDb(),
         { memberId: await execMemberId() },
-        { id: e.id, applyTo: "this" },
+        { id: e.id, applyTo: "this", message: "Rain." },
       );
       expect(done.ok, JSON.stringify(done)).toBe(true);
     }
@@ -3006,7 +3006,7 @@ test("Confirm a requirement's events list only what the member can still sign up
   await cancelEvent(
     getDb(),
     { memberId: await execMemberId() },
-    { id: cancelled.id },
+    { id: cancelled.id, message: "Rain." },
   );
   await saveCalendarView(
     getDb(),
@@ -3256,7 +3256,7 @@ async function notOpenYet(month: string) {
   await cancelEvent(
     getDb(),
     { memberId: await execMemberId() },
-    { id: cancelled.id },
+    { id: cancelled.id, message: "Rain." },
   );
   return {
     member,
