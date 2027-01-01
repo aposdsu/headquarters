@@ -32,7 +32,7 @@ export function AuthScreen({
 }) {
   return (
     <main className="flex flex-1 flex-col bg-canvas">
-      <div className="flex flex-1 items-start justify-center px-4 pt-12 md:items-center md:py-6">
+      <div className="flex items-start justify-center px-4 pt-12 md:flex-1 md:items-center md:py-6">
         <div
           className={cn(
             "w-full max-w-[340px]",
