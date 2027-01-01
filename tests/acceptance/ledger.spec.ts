@@ -1210,7 +1210,7 @@ test("Confirm a 320px phone shows every amount on a budget's Spending, the ledge
     await page.goto("/money");
     await page.getByRole("searchbox", { name: /Search members/ }).fill(t);
     await expectAmountInBox(
-      rows.filter({ hasText: last }),
+      main(page).getByRole("listitem").filter({ hasText: last }),
       "$2,500.00",
       "what the member owes",
     );
