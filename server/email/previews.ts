@@ -51,7 +51,7 @@ const MEMBER = {
 };
 const OFFICER = "Priya Raman";
 const SYSTEM_ADMIN_ADDRESS = "admin@example.com";
-const WHEN = "Tue, Mar 2 at 7:30 PM";
+const WHEN = "Mon, Mar 4 at 7:30 PM";
 const LINK = "https://app.example.com/open/sample-link";
 const UNSUBSCRIBE = {
   url: "https://app.example.com/unsubscribe/sample",
@@ -395,14 +395,14 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
       preview(
         notificationEmail({
           memberId: SAMPLE_EVENT.id,
-          kind: "events",
+          kind: "event-reminder",
           to: { name: MEMBER.name, address: MEMBER.address },
           subject: "Chapter meeting starts soon",
           parts: [
             { text: "Chapter meeting", bold: true },
             { text: " starts in one hour." },
           ],
-          details: ["Tue, Mar 2 · 7:30 PM", "Student Union, Room 204"],
+          details: ["Mon, Mar 4 · 7:30 PM", "Student Union, Room 204"],
           path: "/notifications",
           app: APP,
           unsubscribe: UNSUBSCRIBE,
@@ -420,11 +420,11 @@ export const EMAIL_PREVIEWS: EmailPreview[] = [
           to: { name: MEMBER.name, address: MEMBER.address },
           lines: [
             {
-              text: "Signed up · Tue, Mar 2 · 7:30 PM · Chapter meeting",
+              text: "Signed up · Mon, Mar 4 · 7:30 PM · Chapter meeting",
               url: "https://app.example.com/events/sample-1",
             },
             {
-              text: "Sat, Mar 6 · 9:00 AM · Food drive · 6 spots left",
+              text: "Sat, Mar 9 · 9:00 AM · Food drive · 6 spots left",
               url: "https://app.example.com/events/sample-2",
             },
           ],
