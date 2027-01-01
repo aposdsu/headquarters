@@ -207,7 +207,7 @@ export function GiveRoleDialog({
           {!options && loadFailed && (
             <>
               <Flash variant="danger">
-                Couldn't load the roles. Try again.
+                Couldn&apos;t load the roles. Try again.
               </Flash>
               <Button
                 className="mt-3"
