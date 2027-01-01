@@ -489,7 +489,6 @@
   "app/api/error-check": ["error-check"],
   "app/api/event-minutes": ["event-minutes"],
   "app/api/google-sign-in": ["google-sign-in"],
-  "app/api/invitations-from": ["member-update", "people-import"],
   "app/api/jobs": [],
   "app/api/link-preview": ["link-previews"],
   "app/api/messages": ["message-event-cards", "messages-live"],
