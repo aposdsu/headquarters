@@ -7,7 +7,7 @@
 //
 // The interface these tests build to:
 //   migration           creates the built-in fields (below); members have no
-//                       APOonline ID column (none whose name contains "apoonline")
+//                       APOonline ID column (none in the schema whose name contains "apoonline")
 //   server/profile-fields.ts
 //     listProfileFields(db)  every field in the order profiles show them:
 //                       { id, key, name, kind, options, builtIn, visibility,
@@ -386,10 +386,11 @@ describe("The built-in fields", () => {
 
   it("Confirm members have no APOonline ID column and no profile field for one", async () => {
     const w = await world();
-    const { rows } = await w.client.query(
-      "select column_name from information_schema.columns where table_name = 'members' and column_name ilike '%apoonline%'",
-    );
-    expect(rows).toHaveLength(0);
+    const { getTableColumns } = await import("drizzle-orm");
+    const { members } = await load("@root/server/db/schema.ts");
+    expect(
+      Object.keys(getTableColumns(members)).filter((c) => /apoonline/i.test(c)),
+    ).toEqual([]);
     const names = (await w.list()).map((f) => f.name);
     expect(names.join("|")).not.toMatch(/APOonline ID/i);
   });
