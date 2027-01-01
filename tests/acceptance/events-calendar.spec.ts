@@ -63,6 +63,7 @@ import {
   expectFilterCount,
   filterButton,
   filterEntry,
+  filtersSidebar,
   main,
   makeCalendar,
   makeCalendarEvent,
@@ -166,10 +167,12 @@ const messagesBar = (page: Page) =>
 
 /** What the calendar may reach down to: the bar's top, or the screen's bottom. */
 async function bottomEdge(page: Page) {
+  // Events has no bar at the bottom; its Messages button is in the sidebar at
+  // the top, and isn't an edge to end above.
   const bar = messagesBar(page);
-  return (await bar.count())
-    ? { bar: true, y: (await bar.boundingBox())!.y }
-    : { bar: false, y: page.viewportSize()!.height };
+  const height = page.viewportSize()!.height;
+  const y = (await bar.count()) ? (await bar.boundingBox())!.y : height;
+  return y > height / 2 ? { bar: true, y } : { bar: false, y: height };
 }
 
 /**
@@ -265,7 +268,9 @@ test("Confirm the toolbar is one aligned row of equal-height controls on a large
     await open(page, "month");
     const names = isPhone(page)
       ? ["Previous", "Next", "Today", "View and filter"]
-      : ["Today", "Previous", "Next", "Filter"];
+      : ["Today", "Previous", "Next"];
+    // A computer has the filters sidebar where a phone has its button.
+    if (!isPhone(page)) await expect(filtersSidebar(page)).toBeVisible();
     for (const name of names)
       await expect(
         page
@@ -592,8 +597,10 @@ test("Confirm a large screen has a column of Your sign-ups and Fits your free ti
       .where(eq(members.email, g.email));
     for (const e of made)
       await signUpForEvent(getDb(), { memberId: me!.id }, { id: e.id });
+    // At the default window the right column gives way to a popover.
+    await wide(page);
     await open(page, "month");
-    const column = page.getByRole("complementary");
+    const column = rightColumn(page);
     await expect(
       column.getByRole("heading", { name: /^Your sign-ups/ }),
     ).toContainText("6");
@@ -628,11 +635,12 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
   test.skip(onPhone(), "Phones have no column and no button");
   const { context, page } = await asNewMember(browser, "Hide column");
   try {
+    await wide(page);
     await open(page, "month");
-    await expect(page.getByRole("complementary")).toBeVisible();
+    await expect(rightColumn(page)).toBeVisible();
     await clickUntil(
       page.getByRole("button", { name: `Hide ${column()}` }),
-      () => expect(page.getByRole("complementary")).toHaveCount(0),
+      () => expect(rightColumn(page)).toHaveCount(0),
     );
     await expect(
       page.getByRole("button", { name: `Show ${column()}` }),
@@ -641,10 +649,10 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
     await expect(
       page.getByRole("button", { name: `Show ${column()}` }),
     ).toBeVisible();
-    await expect(page.getByRole("complementary")).toHaveCount(0);
+    await expect(rightColumn(page)).toHaveCount(0);
     await clickUntil(
       page.getByRole("button", { name: `Show ${column()}` }),
-      () => expect(page.getByRole("complementary")).toBeVisible(),
+      () => expect(rightColumn(page)).toBeVisible(),
     );
   } finally {
     await closeContext(context);
@@ -711,6 +719,7 @@ test("Confirm Hide sign-ups and free time is in the page header 8px before New e
   test.skip(onPhone(), "Phones have no column and no button");
   const { context, page } = await signedInPage(browser, SEEDED.exec);
   try {
+    await wide(page);
     await open(page, "month");
     await expect(
       page.getByRole("heading", { name: /^Your sign-ups/ }),
@@ -728,11 +737,12 @@ test("Confirm Show sign-ups and free time is in the page header too when the col
   test.skip(onPhone(), "Phones have no column and no button");
   const { context, page } = await asNewMember(browser, "Show in header");
   try {
+    await wide(page);
     await open(page, "month");
     await expectButtonInHeader(page, `Hide ${column()}`, false);
     await clickUntil(
       page.getByRole("button", { name: `Hide ${column()}` }),
-      () => expect(page.getByRole("complementary")).toHaveCount(0),
+      () => expect(rightColumn(page)).toHaveCount(0),
     );
     await expectButtonInHeader(page, `Show ${column()}`, false);
     await shot(page, testInfo, "show-button-in-header");
@@ -1597,8 +1607,15 @@ test("Confirm at tablet width the toolbar fits one row with the month or the wee
       await page.setViewportSize({ width: 1280, height: 800 });
       await expect(period(page)).toHaveText(title);
       await expect.poll(yearWidth).toBeGreaterThan(1);
+      // A computer has the filters sidebar, not the Filter button the row holds.
+      await expect(filtersSidebar(page)).toBeVisible();
       await expect
-        .poll(async () => (await toolbar(page)).views.height)
+        .poll(
+          async () =>
+            (await main(page)
+              .getByRole("radiogroup", { name: "View" })
+              .boundingBox())!.height,
+        )
         .toBeCloseTo(32, 0);
     }
   } finally {
@@ -1606,7 +1623,7 @@ test("Confirm at tablet width the toolbar fits one row with the month or the wee
   }
 });
 
-test("Confirm on a small desktop with the sidebar and sign-ups column showing, the toolbar keeps the month in full and nothing overlaps", async ({
+test("Confirm on a small desktop where the filters and sign-ups columns give way, the toolbar keeps the month in full and nothing overlaps", async ({
   browser,
 }, testInfo) => {
   const { context, page } = await withTwoFilters(browser, "SmallDesk");
@@ -1617,9 +1634,12 @@ test("Confirm on a small desktop with the sidebar and sign-ups column showing, t
       await expect(
         page.getByRole("button", { name: "Collapse sidebar" }),
       ).toBeVisible();
+      // Neither column fits beside the calendar at 1024px: the Filter button is
+      // back and the sign-ups button reads Show.
       await expect(
-        page.getByRole("button", { name: `Hide ${column()}` }),
+        page.getByRole("button", { name: `Show ${column()}` }),
       ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Filter 2" })).toBeVisible();
       await expect(period(page)).toHaveText("September 2026");
       await page.evaluate(() => document.fonts.ready);
       await expect.poll(() => cutOff(page)).toBeLessThanOrEqual(0);
@@ -2048,6 +2068,11 @@ for (const { how, width, height } of [
       const aside = page.getByRole("complementary", {
         name: "Your sign-ups and free time",
       });
+      // At 1024px the column gives way to a popover (the 2100px screen holds it).
+      if (!(await aside.count())) {
+        await shot(page, testInfo, `large-text-week-${how}-${width}-no-column`);
+        return;
+      }
       // Nobody has signed this member up for anything, and the box says so.
       const none = aside.getByText("No upcoming sign-ups.");
       await none.scrollIntoViewIfNeeded();
@@ -2119,6 +2144,8 @@ test("Confirm at normal text size the hour gutter is 52px (36px on a phone), an 
   await makeCalendarEvent();
   const { context, page } = await asNewMember(browser, "Normal");
   try {
+    // The side column needs a wider window than the default to have its room.
+    if (!isPhone(page)) await wide(page);
     await open(page, isPhone(page) ? "day" : "week", `${testMonth()}-12`);
     const three = main(page).getByText("3 AM", { exact: true });
     await expect(three).toBeAttached();
@@ -2152,7 +2179,8 @@ test("Confirm with the page's text at 200% on a 1024px screen the Events title i
     const page = await context.newPage();
     await open(page, "month", `${testMonth()}-01`);
     const title = page.getByRole("heading", { level: 1, name: "Events" });
-    const hide = `Hide ${column()}`;
+    // At 1024px the right column has given way, so its button reads Show.
+    const hide = `Show ${column()}`;
     const actions = [
       [hide, page.getByRole("button", { name: hide })],
       ["New event", page.getByRole("link", { name: "New event" })],
@@ -2531,7 +2559,9 @@ test("Confirm Month's weekday row shows first letters when the names don't fit a
     await expect(headers).toHaveCount(7);
     await enlarge(page, "page");
     for (const { width, shows } of [
-      { width: 1024, shows: days.map((d) => d[0]!) },
+      // At 1024px neither column is beside the calendar, so it is wide enough
+      // for the names at twice the size, and the seven change together.
+      { width: 1024, shows: days },
       { width: 2400, shows: days },
     ]) {
       await page.setViewportSize({ width, height: 800 });
@@ -3114,7 +3144,7 @@ test("Confirm a requirement the member doesn't owe, or an unknown one, shows pla
         page.getByRole("link", { name: /^Remove filter: gives credit/ }),
       ).toHaveCount(0);
       await expect(
-        page.getByRole("main").getByText(theirs.name).filter({ visible: true }),
+        main(page).getByText(theirs.name).filter({ visible: true }),
       ).toHaveCount(0);
     }
   } finally {

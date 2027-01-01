@@ -211,6 +211,7 @@ export async function expectFilterCount(
   count: number,
   options?: { timeout?: number },
 ) {
+  await expect(filterEntry(page)).toBeVisible(options);
   if (!isPhone(page) && (await sidebarShowing(page))) {
     await expect(filtersSidebar(page)).toBeVisible(options);
     return;
@@ -234,6 +235,8 @@ export async function expectFilterCount(
  * sheet on phones behind the Filter button.
  */
 export async function openFilter(page: Page): Promise<Locator> {
+  // Until the page has drawn either, "the sidebar isn't showing" is not yet true.
+  await expect(filterEntry(page)).toBeVisible();
   if (!isPhone(page) && (await sidebarShowing(page))) {
     const sidebar = filtersSidebar(page);
     await expect(sidebar).toBeVisible();
