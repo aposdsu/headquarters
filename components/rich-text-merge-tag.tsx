@@ -48,17 +48,27 @@ export function insertChip(
   return added;
 }
 
+/** A line of text, or a list or table holding lines. */
+const LINE = "p, h1, h2, h3, h4, h5, h6, li, td, th, blockquote, pre, div";
+const HOLDS_LINES = "ul, ol, table, thead, tbody, tfoot, tr";
+
 /**
  * Chrome puts a chip inserted at a line's end, or brought back by Redo, after
- * the line's paragraph rather than in it, so it's moved back to that line.
+ * the line rather than in it, so it's moved back to the end of that line: the
+ * last item of a list, or the last cell of a table.
  */
 export function keepChipsInLines(area: HTMLElement) {
   for (const chip of chipsIn(area)) {
-    // Outside a line: beside a paragraph, a list's item or a row's cell.
-    const parent = chip.parentElement;
-    if (parent !== area && !parent?.matches("ul, ol, tr")) continue;
-    const line = chip.previousElementSibling;
-    if (line && chip.previousSibling === line) line.append(chip);
+    let line = chip.previousSibling;
+    if (!(line instanceof HTMLElement)) continue;
+    if (!line.matches(`${LINE}, ${HOLDS_LINES}`)) continue;
+    while (
+      line.matches(HOLDS_LINES) &&
+      line.lastElementChild instanceof HTMLElement
+    ) {
+      line = line.lastElementChild;
+    }
+    line.append(chip);
   }
 }
 

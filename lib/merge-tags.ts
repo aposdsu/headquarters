@@ -34,9 +34,9 @@ export const escapeRegExp = (value: string) =>
 
 /** The chip's HTML; in the editor it can't be typed into. */
 export function chipHtml(tag: MergeTag, { editable = true } = {}): string {
-  return `<span ${CHIP}="" role="img" aria-label="${escapeHtml(tag.spoken)}"${
+  return `<mark ${CHIP}="" role="img" aria-label="${escapeHtml(tag.spoken)}"${
     editable ? ' contenteditable="false"' : ' tabindex="0"'
-  } class="${CHIP_CLASS}">${escapeHtml(tag.chip)}</span>`;
+  } class="${CHIP_CLASS}">${escapeHtml(tag.chip)}</mark>`;
 }
 
 /** Each `{first name}` outside the markup, in any capitals, as a chip. */
@@ -54,7 +54,7 @@ export function withChips(
 /** The saved HTML: each chip back to the text it stands for. */
 export function withoutChips(html: string, tag: MergeTag): string {
   return html.replace(
-    new RegExp(`<span\\b[^>]*\\b${CHIP}\\b[^>]*>[^<]*</span>`, "g"),
+    new RegExp(`<(\\w+)\\b[^>]*\\b${CHIP}\\b[^>]*>[^<]*</\\1>`, "g"),
     () => tag.text,
   );
 }
