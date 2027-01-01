@@ -1125,6 +1125,20 @@ describe("The upload folder", () => {
     expect((await w.start()).data.status).toBe("ready");
   });
 
+  it("Confirm the chosen folder's Drive name is kept for the Uploads row, and no name is kept before one is chosen", async () => {
+    const w = await world({ setUp: false });
+    await w.connect();
+    const { uploadSetup } = await load("@root/server/shared-files/uploads.ts");
+    expect(await uploadSetup(w.db)).toMatchObject({ state: "no-folder" });
+    const id = await drive.folder({ name: "Chapter uploads" });
+    expect((await choose(w, id)).ok).toBe(true);
+    expect(await uploadSetup(w.db)).toMatchObject({
+      state: "ready",
+      folderId: id,
+      folderName: "Chapter uploads",
+    });
+  });
+
   it("Confirm something that isn't a folder HQ's files account can use is refused, saying The app can't add files to it, and the folder chosen before stays", async () => {
     const w = await world();
     for (const [what, id] of [

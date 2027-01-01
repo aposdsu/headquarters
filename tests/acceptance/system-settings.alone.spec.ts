@@ -116,25 +116,15 @@ async function expectSummaryOn(page: Page, summary: string) {
   await expectSummary(page, summary);
 }
 
-async function expectSummaryMatching(page: Page, summary: RegExp) {
-  await atPhoneWidth(page, async () => {
-    await page.goto("/system/settings");
-    const text = await page
-      .getByRole("main")
-      .getByText(summary)
-      .first()
-      .innerText();
-    expect(text).toMatch(/· (Chapter files|No folder yet|\S.*)$/);
-    expect(text).not.toMatch(/Photos 80|graphics 92/);
-  });
-}
-
 /**
  * Runs `body` with the shared files switch on for everyone, which is what
  * shows the Shared file uploads section, then puts the switch back. Takes the
  * lock the Feature switches specs hold, so none of them sees it changed.
  */
-async function withSharedFilesOn(body: () => Promise<void>) {
+async function withSharedFilesOn(
+  body: () => Promise<void>,
+  state: "everyone" | "off" = "everyone",
+) {
   const lock = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await lock.connect();
   await lock.query("select pg_advisory_lock($1)", [40_000_140]);
@@ -150,7 +140,7 @@ async function withSharedFilesOn(body: () => Promise<void>) {
     await db.delete(featureSwitches).where(isIt);
     await db
       .insert(featureSwitches)
-      .values({ name, state: "everyone", changedAt: new Date() });
+      .values({ name, state, changedAt: new Date() });
     await body();
   } finally {
     await db.delete(featureSwitches).where(isIt);
@@ -516,15 +506,46 @@ test("Confirm uploads prepare photos at the fixed quality 80, whatever the setti
   });
 });
 
-test("Confirm the Uploads row on a phone reads Documents up to 10 MB with the folder's name or No folder yet", async ({
+// The row's whole text, so an extra or missing part fails.
+async function uploadsRowText(page: Page) {
+  return atPhoneWidth(page, async () => {
+    await page.goto("/system/settings");
+    return (
+      await page
+        .getByRole("main")
+        .getByText(/Documents up to/)
+        .first()
+        .innerText()
+    ).replace(/\s+/g, " ");
+  });
+}
+
+test("Confirm the Uploads row on a phone reads Documents up to 10 MB · No folder yet while shared files are on and no folder is chosen", async ({
   page,
 }) => {
   const release = await holdUploadSettings();
   try {
     await asSystemAdmin(page, () =>
-      withSharedFilesOn(() =>
-        expectSummaryMatching(page, /Documents up to 10 MB · (.+)/),
-      ),
+      withSharedFilesOn(async () => {
+        expect(await uploadsRowText(page)).toBe(
+          "Documents up to 10 MB · No folder yet",
+        );
+      }),
+    );
+  } finally {
+    await release();
+  }
+});
+
+test("Confirm the Uploads row on a phone reads only Documents up to 10 MB while shared files are off for everyone", async ({
+  page,
+}) => {
+  const release = await holdUploadSettings();
+  try {
+    await asSystemAdmin(page, () =>
+      withSharedFilesOn(async () => {
+        expect(await uploadsRowText(page)).toBe("Documents up to 10 MB");
+      }, "off"),
     );
   } finally {
     await release();
