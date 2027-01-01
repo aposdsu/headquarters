@@ -226,7 +226,7 @@ test.describe("Cancel before delete", () => {
     await expect(
       toast(page, "Cancelled. Everyone signed up is being told."),
     ).toBeVisible();
-    expect((await cancelledAt(ev.id)).message).toBe("The venue is closed.");
+    expect((await cancelledAt(ev.id))?.message).toBe("The venue is closed.");
   });
 
   test("Confirm the Reason box is optional, and Cancel event works with it empty, when nobody is on the event", async ({
@@ -347,7 +347,7 @@ test.describe("Cancel before delete", () => {
         message: "Rain.",
       } as never);
       expect(done.ok, JSON.stringify(done)).toBe(true);
-      expect((await cancelledAt(ev.id)).message).toBe("Rain.");
+      expect((await cancelledAt(ev.id))?.message).toBe("Rain.");
     });
   }
 
