@@ -32,7 +32,6 @@ const SHAPES = {
   circle: {
     title: "Crop your photo",
     save: "Save photo",
-    another: "Choose another photo",
     stage: "Your photo in the crop circle",
     hint: "Drag to move and zoom to fit. Members see what's inside the circle.",
     stageClass: "aspect-square",
@@ -42,7 +41,6 @@ const SHAPES = {
   cover: {
     title: "Crop the cover",
     save: "Save cover",
-    another: "Choose another image",
     stage: "The cover in the crop frame",
     hint: "Drag to move and zoom to fit. Readers see what's inside the frame.",
     stageClass: "aspect-[4/3]",
@@ -62,7 +60,6 @@ export type CropPhotoProps<F extends Frame = number> = {
   problem: string | null;
   saving: boolean;
   onSave: (crop: Crop, frame: F) => void;
-  onChooseAnother: () => void;
   onClose: () => void;
 };
 
@@ -93,14 +90,7 @@ function CropDialog(props: CropDialogProps) {
   );
 }
 
-function Cropper({
-  photo,
-  problem,
-  saving,
-  onSave,
-  onChooseAnother,
-  shape,
-}: CropDialogProps) {
+function Cropper({ photo, problem, saving, onSave, shape }: CropDialogProps) {
   const words = SHAPES[shape];
   const size = photo
     ? { width: photo.bitmap.width, height: photo.bitmap.height }
@@ -178,14 +168,6 @@ function Cropper({
           <DialogClose asChild>
             <Button disabled={saving}>Cancel</Button>
           </DialogClose>
-          <Button
-            variant="invisible"
-            className="md:order-first md:mr-auto"
-            disabled={saving}
-            onClick={onChooseAnother}
-          >
-            {words.another}
-          </Button>
           <Button
             variant="primary"
             busy={saving}
