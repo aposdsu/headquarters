@@ -403,6 +403,9 @@ const OTHER_PAGES: [string, string][] = [
   ["the two-step code", "/two-step"],
   ["accepting an invitation", "/invite/not-a-real-invitation"],
   ["the system admin's sign-in", "/system/sign-in"],
+  ["the system admin's Forgot password", "/system/forgot-password"],
+  ["the system admin's Set a new password", "/system/reset-password"],
+  ["the system admin's Set up your account", "/system/set-up/not-a-real-token"],
 ];
 
 for (const [name, path] of OTHER_PAGES) {
@@ -433,6 +436,48 @@ test("Confirm Forgot password starts 48px from the top on a phone", async ({
   await expect(about(page)).toBeVisible();
   const c = await content(page);
   expect(Math.abs(c.top - 48)).toBeLessThanOrEqual(2);
+});
+
+for (const [name, path] of [
+  ["sign-in", "/system/sign-in"],
+  ["Forgot password", "/system/forgot-password"],
+  ["Set a new password", "/system/reset-password"],
+  ["Set up your account", "/system/set-up/not-a-real-token"],
+] as const) {
+  test(`Confirm the system admin's ${name} page is one column starting 48px from the top on a phone`, async ({
+    page,
+  }) => {
+    await page.goto(path);
+    await expect(about(page)).toBeVisible();
+    const c = await content(page);
+    expect(Math.abs(c.top - 48)).toBeLessThanOrEqual(2);
+    expect(c.right - c.left).toBeLessThanOrEqual(342);
+  });
+}
+
+test("Confirm the system admin's sign-in and Forgot password pages say who they are for, with the main sign-in page as a link", async ({
+  page,
+}) => {
+  await page.goto("/system/sign-in");
+  await expect(
+    page.getByRole("heading", { name: /^Sign in to/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "For system admins. Members and officers use the main sign-in page.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "main sign-in page" }),
+  ).toHaveAttribute("href", "/");
+  await page.goto("/system/forgot-password");
+  await expect(
+    page.getByRole("heading", { name: "Reset your password" }),
+  ).toBeVisible();
+  await expect(page.getByText("For system admins of")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Email me a link" }),
+  ).toBeVisible();
 });
 
 /** The heading's visible lines, top to bottom, found by where each character is drawn. */
