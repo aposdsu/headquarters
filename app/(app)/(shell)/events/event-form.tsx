@@ -1785,7 +1785,7 @@ function FormBody({
 
   return (
     <Page
-      title={saved ? "Edit event" : "New event"}
+      title={saved ? "Edit event" : draft ? "Edit draft" : "New event"}
       width="list"
       sub={
         saved ? (
