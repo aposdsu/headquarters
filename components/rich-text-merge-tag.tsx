@@ -54,7 +54,9 @@ export function insertChip(
  */
 export function keepChipsInLines(area: HTMLElement) {
   for (const chip of chipsIn(area)) {
-    if (chip.parentElement !== area) continue;
+    // Outside a line: beside a paragraph, a list's item or a row's cell.
+    const parent = chip.parentElement;
+    if (parent !== area && !parent?.matches("ul, ol, tr")) continue;
     const line = chip.previousElementSibling;
     if (line && chip.previousSibling === line) line.append(chip);
   }
@@ -72,7 +74,8 @@ export function chipTypedText(area: HTMLElement, tag: MergeTag): boolean {
     ? { node: range.startContainer, offset: range.startOffset }
     : null;
   let changed = false;
-  for (;;) {
+  // At most one chip for each merge tag there could be, so it always ends.
+  for (let left = area.textContent?.length ?? 0; left > 0; left--) {
     const walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
     let found: RegExpExecArray | null = null;
