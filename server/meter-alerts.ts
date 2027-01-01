@@ -13,7 +13,6 @@ import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
 import {
-  accounts,
   chapterSettings,
   jobCalls,
   members,
@@ -112,9 +111,9 @@ export async function ownerAddresses(db: Database) {
  * advisor, and the people chosen.
  */
 export async function alertAddresses(db: Database): Promise<string[]> {
-  const [owners, memberIds] = await Promise.all([
-    ownerAddresses(db),
-    getAlertRecipients(db),
+  const [owners, memberIds] = await allIn(db, [
+    async () => ownerAddresses(db),
+    async () => getAlertRecipients(db),
   ]);
   const chosen = memberIds.length
     ? await db
