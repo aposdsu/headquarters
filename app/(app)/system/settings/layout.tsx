@@ -1,11 +1,14 @@
 import { connection } from "next/server";
 import type { ReactNode } from "react";
-import { alertsSummary } from "@/lib/alerts";
+import { recipientsSummary } from "@/lib/alerts";
 import { twoStepSummary } from "@/lib/two-step";
 import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
+import type { Database } from "@/server/db";
 import { savedGroupLimit } from "@/server/messages/chats";
-import { getAlertSettings, shownMeters } from "@/server/meter-alerts";
+import { getAlertRecipients, ownerAddresses } from "@/server/meter-alerts";
+import { isOnForAnyone } from "@/server/features/check";
+import { uploadSetup } from "@/server/shared-files/uploads";
 import { getUploadSettings } from "@/server/storage/files";
 import { requireSystemPage } from "@/server/system-page-access";
 import { getTwoStepSettings } from "@/server/two-step";
@@ -15,18 +18,25 @@ import { SettingsFrame, type FrameGroup } from "../../(shell)/settings/frame";
 // groups, tablet and desktop show the sub-navigation beside the group. A
 // system admin's own account is its own page, not one of these.
 
+/** Shared files are on for someone but no upload folder is chosen yet. */
+async function noUploadFolder(db: Database) {
+  if (!(await isOnForAnyone(db, "shared-files"))) return false;
+  return (await uploadSetup(db)).state !== "ready";
+}
+
 export async function systemSettingsGroups(): Promise<FrameGroup[]> {
   // Read when the page is served, not when it is built.
   await connection();
   const db = getDb();
-  const [settings, alerts, meters, uploads, twoStep, mostPeople] =
+  const [settings, recipients, owners, uploads, twoStep, mostPeople, noFolder] =
     await Promise.all([
       getChapterSettings(db),
-      getAlertSettings(db),
-      shownMeters(db),
+      getAlertRecipients(db),
+      ownerAddresses(db),
       getUploadSettings(db),
       getTwoStepSettings(db),
       savedGroupLimit(db),
+      noUploadFolder(db),
     ]);
   const theApp = "The app" as const;
   return [
@@ -44,7 +54,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       label: "Alerts",
       href: "/system/settings/alerts",
       icon: "bell",
-      summary: alertsSummary(alerts, meters),
+      summary: recipientsSummary(recipients.length, owners.advisor.length > 0),
     },
     {
       slug: "uploads",
@@ -52,7 +62,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       label: "Uploads",
       href: "/system/settings/uploads",
       icon: "upload",
-      summary: `Photos ${uploads.photo.quality}, graphics ${uploads.graphic.quality}`,
+      summary: `Documents up to ${uploads.documentCapBytes / 1024 / 1024} MB${noFolder ? " � No folder yet" : ""}`,
     },
     {
       slug: "two-step",
