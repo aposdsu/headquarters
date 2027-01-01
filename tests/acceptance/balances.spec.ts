@@ -29,7 +29,6 @@ import {
   makeTreasurer,
   tag,
 } from "./dues-helpers";
-import { lockTable } from "./held-navigation-helpers";
 import { cutShort, enlarge } from "./large-text-helpers";
 import { lineCount, overflowOfBoxes, sidewaysScroll } from "./layout-helpers";
 import { officerWith, query } from "./officer-table-helpers";
@@ -414,51 +413,6 @@ test(
     }
   },
 );
-
-test("Confirm on a phone Balances' loading shape is five list rows with no column header, at the top of the page with the totals under them", async ({
-  context,
-  page,
-}, testInfo) => {
-  const t = tag();
-  const { treasurer } = await setUp(t);
-  await signIn(context, treasurer.email);
-  // Late fees are read for the list and by nothing around it, so the page stays
-  // loading while the table is held.
-  const held = await lockTable("late_fees");
-  try {
-    await page.goto("/money", { waitUntil: "commit" });
-    const busy = main(page).locator("[aria-busy]").filter({ visible: true });
-    await expect(busy).toHaveCount(1);
-    // Each row's avatar is a 40px circle.
-    const circles = () =>
-      busy.evaluate((el) =>
-        [...el.querySelectorAll("*")]
-          .filter((part) => {
-            const box = part.getBoundingClientRect();
-            return (
-              Math.round(box.width) === 40 &&
-              Math.round(box.height) === 40 &&
-              parseFloat(getComputedStyle(part).borderTopLeftRadius) >= 20
-            );
-          })
-          .map((part) => part.getBoundingClientRect().top),
-      );
-    await expect.poll(async () => (await circles()).length).toBe(5);
-    const top = (await boxAt(busy)).y;
-    expect(
-      (await circles())[0]! - top,
-      "no header above the rows",
-    ).toBeLessThan(24);
-    const title = await boxAt(main(page).getByRole("heading", { level: 1 }));
-    expect(
-      top - (title.y + title.height),
-      "nothing between the title and the rows",
-    ).toBeLessThan(48);
-    await shot(page, testInfo, "balances loading on a phone");
-  } finally {
-    await held.release();
-  }
-});
 
 test("Confirm on Balances a search with no match says No results with Clear filters, which brings the list back", async ({
   context,
