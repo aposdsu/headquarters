@@ -413,30 +413,21 @@ export function sendConfirmEmail(send = sendEmails): Handler {
         byOfficer &&
         member.accountId !== null &&
         (await hasGoogleSignIn(db, member.accountId));
-      const intro = officer
-        ? `${officer} asked to change your ${app} sign-in email to this address. Confirm it to start using it.`
-        : `You asked to change your ${app} sign-in email to this address. Confirm it to start using it.`;
-      const lines = [`Hi ${member.first},`, intro];
-      if (google) {
-        lines.push(
-          "Confirming disconnects Google sign-in, because a connected Google account must use your sign-in email. You can connect a Google account that uses this address afterwards.",
-        );
-      }
-      const until = formatChapterTime(
-        pending.expiresAt,
-        settings.timeZone,
-        "EEE, MMM d",
-      );
-      const after = `This link works until ${until}. Until you open it, you sign in with ${member.current}. If you weren't expecting this email, you can ignore it.`;
-      const email: Email = {
-        kind: CONFIRM_KIND,
-        to: { name: member.name, address: pending.email },
-        subject: `Confirm your new email for ${app}`,
-        text: `${lines.join("\n\n")}\n\nConfirm email: ${url}\n`,
-        html: paragraphs(lines),
-        action: { label: "Confirm email", url },
-        footer: escapeHtml(after),
-      };
+      const email = confirmEmail({
+        app,
+        name: member.name,
+        firstName: member.first,
+        address: pending.email,
+        current: member.current,
+        officer,
+        googleEnds: google,
+        until: formatChapterTime(
+          pending.expiresAt,
+          settings.timeZone,
+          "EEE, MMM d",
+        ),
+        url,
+      });
       await send({ db, jobKey: key, emails: [email] });
     }
     // Once sent, the token stays only as a hash in the waiting change.
@@ -456,25 +447,18 @@ export function sendNoticeEmail(send = sendEmails): Handler {
     const app = appName(await getChapterSettings(db));
     const officer =
       (await recipient(db, byMemberId))?.name ?? "A chapter officer";
-    const lines = [
-      `Hi ${member.first},`,
-      `${officer} asked to change the email you sign in to ${app} with to ${maskEmail(newEmail)}.`,
-      "Until the new address is confirmed, you still sign in with this one. If you didn't expect this, talk to an officer.",
-    ];
     await send({
       db,
       jobKey: `${NOTICE_KIND}:${memberId}:${sendId}`,
       emails: [
-        {
-          kind: NOTICE_KIND,
-          to: { name: member.name, address: oldEmail },
-          subject: `Your ${app} sign-in email is changing`,
-          text: `${lines.join("\n\n")}\n`,
-          html: paragraphs(lines),
-          footer: escapeHtml(
-            "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
-          ),
-        },
+        noticeEmail({
+          app,
+          name: member.name,
+          firstName: member.first,
+          address: oldEmail,
+          officer,
+          newEmail,
+        }),
       ],
     });
   };
@@ -569,25 +553,18 @@ export function sendInvitationMovedEmail(send = sendEmails): Handler {
     const app = appName(await getChapterSettings(db));
     const officer =
       (await recipient(db, byMemberId))?.name ?? "A chapter officer";
-    const lines = [
-      `Hi ${member.first},`,
-      `${officer} changed where your invitation to join ${app} goes. It now goes to ${maskEmail(address)}, and the link sent to this address no longer works.`,
-      "If you didn't expect this, talk to an officer.",
-    ];
     await send({
       db,
       jobKey: `${INVITATION_MOVED_KIND}:${memberId}:${sendId}`,
       emails: [
-        {
-          kind: INVITATION_MOVED_KIND,
-          to: { name: member.name, address: oldEmail },
-          subject: `Your ${app} invitation is going to a new address`,
-          text: `${lines.join("\n\n")}\n`,
-          html: paragraphs(lines),
-          footer: escapeHtml(
-            "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
-          ),
-        },
+        invitationMovedEmail({
+          app,
+          name: member.name,
+          firstName: member.first,
+          address: oldEmail,
+          officer,
+          newAddress: address,
+        }),
       ],
     });
   };
@@ -616,26 +593,123 @@ export function sendChangedEmail(send = sendEmails): Handler {
     const member = await recipient(db, memberId);
     if (!member) return;
     const app = appName(await getChapterSettings(db));
-    const lines = [
-      `Hi ${member.first},`,
-      `Your ${app} sign-in email is now ${maskEmail(newEmail)}, and members see it as your contact email. You can't sign in with this address anymore.`,
-      "If you didn't expect this, talk to an officer.",
-    ];
     await send({
       db,
       jobKey: `${CHANGED_KIND}:${memberId}:${confirmId}`,
       emails: [
-        {
-          kind: CHANGED_KIND,
-          to: { name: member.name, address: oldEmail },
-          subject: `Your ${app} sign-in email changed`,
-          text: `${lines.join("\n\n")}\n`,
-          html: paragraphs(lines),
-          footer: escapeHtml(
-            "This goes to your old address so a change you didn't ask for doesn't go unnoticed.",
-          ),
-        },
+        changedEmail({
+          app,
+          name: member.name,
+          firstName: member.first,
+          address: oldEmail,
+          newEmail,
+        }),
       ],
     });
+  };
+}
+
+type Recipient = {
+  app: string;
+  name: string;
+  firstName: string;
+  address: string;
+};
+
+const OLD_ADDRESS_REASON =
+  "This goes to your old address so a change you didn't ask for doesn't go unnoticed.";
+
+/** The email to the new address, asking to confirm it. */
+export function confirmEmail(
+  input: Recipient & {
+    /** The address they sign in with until they confirm. */
+    current: string;
+    /** The officer who asked; null when they asked themselves. */
+    officer: string | null | undefined;
+    /** Confirming disconnects Google sign-in. */
+    googleEnds: boolean | null;
+    until: string;
+    url: string;
+  },
+): Email {
+  const { app, officer, url } = input;
+  const intro = officer
+    ? `${officer} asked to change your ${app} sign-in email to this address. Confirm it to start using it.`
+    : `You asked to change your ${app} sign-in email to this address. Confirm it to start using it.`;
+  const lines = [`Hi ${input.firstName},`, intro];
+  if (input.googleEnds) {
+    lines.push(
+      "Confirming disconnects Google sign-in, because a connected Google account must use your sign-in email. You can connect a Google account that uses this address afterwards.",
+    );
+  }
+  const after = `This link works until ${input.until}. Until you open it, you sign in with ${input.current}. If you weren't expecting this email, you can ignore it.`;
+  return {
+    kind: CONFIRM_KIND,
+    to: { name: input.name, address: input.address },
+    subject: `Confirm your new email for ${app}`,
+    text: `${lines.join("\n\n")}\n\nConfirm email: ${url}\n`,
+    html: paragraphs(lines),
+    action: { label: "Confirm email", url },
+    footer: escapeHtml(after),
+  };
+}
+
+/** The email to the old address, saying a change was asked for. */
+export function noticeEmail(
+  input: Recipient & { officer: string; newEmail: string },
+): Email {
+  const { app } = input;
+  const lines = [
+    `Hi ${input.firstName},`,
+    `${input.officer} asked to change the email you sign in to ${app} with to ${maskEmail(input.newEmail)}.`,
+    "Until the new address is confirmed, you still sign in with this one. If you didn't expect this, talk to an officer.",
+  ];
+  return {
+    kind: NOTICE_KIND,
+    to: { name: input.name, address: input.address },
+    subject: `Your ${app} sign-in email is changing`,
+    text: `${lines.join("\n\n")}\n`,
+    html: paragraphs(lines),
+    footer: escapeHtml(OLD_ADDRESS_REASON),
+  };
+}
+
+/** The email to the old address, saying an invitation now goes elsewhere. */
+export function invitationMovedEmail(
+  input: Recipient & { officer: string; newAddress: string },
+): Email {
+  const { app } = input;
+  const lines = [
+    `Hi ${input.firstName},`,
+    `${input.officer} changed where your invitation to join ${app} goes. It now goes to ${maskEmail(input.newAddress)}, and the link sent to this address no longer works.`,
+    "If you didn't expect this, talk to an officer.",
+  ];
+  return {
+    kind: INVITATION_MOVED_KIND,
+    to: { name: input.name, address: input.address },
+    subject: `Your ${app} invitation is going to a new address`,
+    text: `${lines.join("\n\n")}\n`,
+    html: paragraphs(lines),
+    footer: escapeHtml(OLD_ADDRESS_REASON),
+  };
+}
+
+/** The email to the old address, saying the change went through. */
+export function changedEmail(
+  input: Recipient & { newEmail: string },
+): Email {
+  const { app } = input;
+  const lines = [
+    `Hi ${input.firstName},`,
+    `Your ${app} sign-in email is now ${maskEmail(input.newEmail)}, and members see it as your contact email. You can't sign in with this address anymore.`,
+    "If you didn't expect this, talk to an officer.",
+  ];
+  return {
+    kind: CHANGED_KIND,
+    to: { name: input.name, address: input.address },
+    subject: `Your ${app} sign-in email changed`,
+    text: `${lines.join("\n\n")}\n`,
+    html: paragraphs(lines),
+    footer: escapeHtml(OLD_ADDRESS_REASON),
   };
 }

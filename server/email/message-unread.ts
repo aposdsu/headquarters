@@ -214,7 +214,7 @@ export const createEmailJob =
 const NAMED = 10;
 
 /** Who wrote and never what, or in which chat. */
-function wordsOf(
+export function wordsOf(
   from: readonly string[],
   app: string,
 ): Pick<Email, "subject" | "text" | "html" | "action"> {

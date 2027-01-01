@@ -119,6 +119,8 @@ export function notificationEmail(input: {
   /** Where "Open in" goes, such as a notification's own page. */
   path: string;
   app: string;
+  /** The turn-off links, when they're not made for this member. */
+  unsubscribe?: Email["unsubscribe"];
 }): Email {
   const { memberId, kind, to, subject, parts, app, details = [] } = input;
   const open = appUrl(input.path);
@@ -134,7 +136,9 @@ export function notificationEmail(input: {
         : ""
     }`,
     action: { label: `Open in ${app}`, url: open },
-    ...(setting && { unsubscribe: unsubscribeUrls(memberId, setting.id) }),
+    ...(setting && {
+      unsubscribe: input.unsubscribe ?? unsubscribeUrls(memberId, setting.id),
+    }),
   };
 }
 

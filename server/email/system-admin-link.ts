@@ -2,7 +2,7 @@ import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import { queueSideEffect, type Handler } from "../jobs/outbox.ts";
-import { escapeHtml, sendEmails } from "./send.ts";
+import { escapeHtml, sendEmails, type Email } from "./send.ts";
 
 // The two emails that carry a link to a system admin: one to a new address,
 // to prove it works before it's the one they sign in with, and one to set a
@@ -74,26 +74,32 @@ export function sendSystemAdminLinkEmail(
   return async ({ payload, db }) => {
     const parsed = Payload.parse(payload);
     const app = appName(await getChapterSettings(db));
-    const { subject, lines, label } = systemAdminLinkEmail(parsed, app);
-    const [greeting, what, after] = lines;
     await send({
       db,
       jobKey: jobKey(parsed.linkId),
-      emails: [
-        {
-          kind: SYSTEM_ADMIN_LINK_KIND,
-          to: { address: parsed.to },
-          subject,
-          text: `${greeting}\n\n${what}\n${parsed.url}\n\n${after}\n`,
-          html: [
-            `<p>${escapeHtml(greeting)}</p>`,
-            `<p>${escapeHtml(what)}</p>`,
-          ].join("\n"),
-          after: `<p>${escapeHtml(after)}</p>`,
-          action: { label, url: parsed.url },
-          footer: `This email is about your ${app} system admin login, so it always comes.`,
-        },
-      ],
+      emails: [systemAdminLinkMessage(parsed, app)],
     });
+  };
+}
+
+/** The whole email to a system admin with one of the two links. */
+export function systemAdminLinkMessage(
+  parsed: Pick<Payload, "what" | "firstName" | "to" | "url">,
+  app: string,
+): Email {
+  const { subject, lines, label } = systemAdminLinkEmail(parsed, app);
+  const [greeting, what, after] = lines;
+  return {
+    kind: SYSTEM_ADMIN_LINK_KIND,
+    to: { address: parsed.to },
+    subject,
+    text: `${greeting}\n\n${what}\n${parsed.url}\n\n${after}\n`,
+    html: [
+      `<p>${escapeHtml(greeting)}</p>`,
+      `<p>${escapeHtml(what)}</p>`,
+    ].join("\n"),
+    after: `<p>${escapeHtml(after)}</p>`,
+    action: { label, url: parsed.url },
+    footer: `This email is about your ${app} system admin login, so it always comes.`,
   };
 }

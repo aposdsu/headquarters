@@ -345,20 +345,7 @@ async function compose(
       action: email.action,
       footerText: footer?.text,
     }),
-    html: renderHtml({
-      app,
-      chapter: settings.name,
-      subject: email.subject,
-      heading: email.heading,
-      preheader: email.preheader,
-      body: email.html,
-      text: email.text,
-      align: email.align,
-      action: email.action,
-      note: email.note,
-      after: email.after,
-      footer: footer?.html,
-    }),
+    html: renderEmail(settings, email).html,
     headers: {
       ...(email.mark && { [email.mark.name]: email.mark.value }),
       // RFC 8058 one-click unsubscribe. URL parsing drops line breaks, so the
@@ -375,6 +362,35 @@ async function compose(
   })
     .compile()
     .build();
+}
+
+/**
+ * The subject and the whole HTML message as a recipient gets it, template
+ * included. The one place an email's HTML is made, for sending and for the
+ * system admin's previews.
+ */
+export function renderEmail(
+  settings: Pick<ChapterSettings, "name" | "appName">,
+  email: Email,
+): { subject: string; html: string } {
+  const footer = footerFor(email);
+  return {
+    subject: email.subject,
+    html: renderHtml({
+      app: appName(settings),
+      chapter: settings.name,
+      subject: email.subject,
+      heading: email.heading,
+      preheader: email.preheader,
+      body: email.html,
+      text: email.text,
+      align: email.align,
+      action: email.action,
+      note: email.note,
+      after: email.after,
+      footer: footer?.html,
+    }),
+  };
 }
 
 function footerFor(email: Email): { text: string; html: string } | null {

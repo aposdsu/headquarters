@@ -195,30 +195,47 @@ export function weeklyEventsHandlers({
         return { event: e, text: text.filter(Boolean).join(" · ") };
       });
       if (!lines.length) continue;
-      emails.push({
-        kind: WEEKLY_EVENTS_KIND,
-        to: {
-          name: `${person.firstName} ${person.lastName}`,
-          address: person.address!,
-        },
-        subject: `This week: ${plural(lines.length, "event")}`,
-        text: lines
-          .map((l) => `${l.text}\n${appUrl(`/events/${l.event.id}`)}`)
-          .join("\n\n"),
-        html: lines
-          .map(
-            (l) =>
-              `<p style="margin:0 0 12px"><a href="${escapeHtml(appUrl(`/events/${l.event.id}`))}" style="color:#0969DA;text-decoration:underline">${escapeHtml(l.text)}</a></p>`,
-          )
-          .join(""),
-        align: "left",
-        unsubscribe: unsubscribeUrls(person.id, WEEKLY_EVENTS_KIND),
-      });
+      emails.push(
+        weeklyEventsEmail({
+          to: {
+            name: `${person.firstName} ${person.lastName}`,
+            address: person.address!,
+          },
+          lines: lines.map((l) => ({
+            text: l.text,
+            url: appUrl(`/events/${l.event.id}`),
+          })),
+          unsubscribe: unsubscribeUrls(person.id, WEEKLY_EVENTS_KIND),
+        }),
+      );
     }
     if (!emails.length) return;
     await sendEmails({ db, jobKey, emails, lastTry }, google);
   };
   return { [WEEKLY_EVENTS_KIND]: handler };
+}
+
+/** The week's events, one linked line each. */
+export function weeklyEventsEmail(input: {
+  to: Email["to"];
+  lines: { text: string; url: string }[];
+  unsubscribe: NonNullable<Email["unsubscribe"]>;
+}): Email {
+  const { lines } = input;
+  return {
+    kind: WEEKLY_EVENTS_KIND,
+    to: input.to,
+    subject: `This week: ${plural(lines.length, "event")}`,
+    text: lines.map((l) => `${l.text}\n${l.url}`).join("\n\n"),
+    html: lines
+      .map(
+        (l) =>
+          `<p style="margin:0 0 12px"><a href="${escapeHtml(l.url)}" style="color:#0969DA;text-decoration:underline">${escapeHtml(l.text)}</a></p>`,
+      )
+      .join(""),
+    align: "left",
+    unsubscribe: input.unsubscribe,
+  };
 }
 
 /** "Thu, Mar 18 · 7:00 PM" */
