@@ -12,6 +12,7 @@ import { useMessages, useModel, useNow } from "../context";
 import { line, Words } from "../sheets";
 import {
   chatName,
+  isYourself,
   clockTime,
   dayAndTime,
   firstName,
