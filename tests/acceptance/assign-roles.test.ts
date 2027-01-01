@@ -74,12 +74,15 @@ async function world() {
   const insert = async (table: unknown, values: any) =>
     (await db.insert(table).values(values).returning())[0] as { id: string };
 
-  const spring = await insert(s.terms, {
+  const spring = {
+    ...(await insert(s.terms, {
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+      isCurrent: true,
+    })),
     name: "Spring 2027",
-    startsOn: "2027-01-19",
-    endsOn: "2027-05-14",
-    isCurrent: true,
-  });
+  };
   for (const name of ["roles-and-grants", "notifications"]) {
     await insert(s.featureSwitches, { name, state: "everyone" });
   }
@@ -114,11 +117,12 @@ async function world() {
     return { ...m, roleId: role.id, grantId: grant.id };
   };
   const role = async (permissions = ["edit-all-calendars"]) => {
-    const r = await insert(s.roles, { name: `Role ${++n}` });
+    const name = `Role ${++n}`;
+    const r = await insert(s.roles, { name });
     for (const permission of permissions) {
       await insert(s.rolePermissions, { roleId: r.id, permission });
     }
-    return r;
+    return { ...r, name };
   };
   const group = async () => {
     const name = `Committee ${++n}`;
