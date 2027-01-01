@@ -54,9 +54,10 @@ export async function getAlertRecipients(db: Database): Promise<string[]> {
     );
   const saved = rows.find((r) => r.name === RECIPIENTS);
   if (saved) return z.array(z.uuid()).parse(JSON.parse(saved.value));
-  const earlier = rows.flatMap(
-    (r) => (JSON.parse(r.value).memberIds ?? []) as string[],
-  );
+  const earlier = rows.flatMap((r) => {
+    const alert = JSON.parse(r.value);
+    return alert.on === false ? [] : ((alert.memberIds ?? []) as string[]);
+  });
   return [...new Set(earlier)];
 }
 

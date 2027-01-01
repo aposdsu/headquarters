@@ -86,7 +86,7 @@ function OpenUploadsForm({
       {sharedFiles}
       <FormButtons
         submit="Save changes"
-        busyLabel="Saving�"
+        busyLabel="Saving…"
         busy={busy}
         onCancel={() => leaving.go("/system/settings")}
       />

@@ -75,7 +75,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       label: "Uploads",
       href: "/system/settings/uploads",
       icon: "upload",
-      summary: `Documents up to ${uploads.documentCapBytes / 1024 / 1024} MB${noFolder ? " � No folder yet" : ""}`,
+      summary: `Documents up to ${uploads.documentCapBytes / 1024 / 1024} MB${noFolder ? " · No folder yet" : ""}`,
     },
     {
       slug: "two-step",
