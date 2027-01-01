@@ -23,8 +23,9 @@ import {
 import { click, needsDatabase, shot } from "./shell-helpers";
 
 // Invitations an import makes are held ("Not invited yet") until an officer
-// sends them (DESIGN.md: Import a spreadsheet, Invitations tab, Send all
-// invitations). It runs alone because the "Send N invitations" button counts
+// sends them: the import says nobody is invited, Done opens the Invitations
+// tab on those held rows, and Send all invitations asks first and then queues
+// the emails. It runs alone because the "Send N invitations" button counts
 // every held invitation in the database.
 
 needsDatabase();
