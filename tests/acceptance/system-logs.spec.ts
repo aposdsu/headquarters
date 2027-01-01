@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { shortTime } from "../../server/audit-rows.ts";
 import { signIn } from "../support/auth";
 import { expect } from "../support/test";
 import { tag } from "./roster-helpers";
@@ -73,9 +72,9 @@ const HERE = Number(
 // would be in the future (and sort above entries made now). Use the latest
 // such year that keeps every seed at least ten days in the past.
 const YEAR = Date.now() > Date.UTC(HERE, 3, 23) ? HERE : HERE - 1;
-// A time as the app shows it: the year is included when it isn't this one.
-const shown = (iso: string) =>
-  shortTime(new Date(iso), "America/Los_Angeles", new Date());
+// The app adds the year to a time only when it isn't the current one.
+const withYear = (text: string) =>
+  YEAR === HERE ? text : text.replace(/^(\w+ \d+),/, `$1, ${YEAR},`);
 
 const COLUMNS = {
   all: ["Time", "Status", "Kind", "Person", "Action", "Record", "Detail"],
@@ -325,10 +324,10 @@ test("Confirm the same error is one line with its count, first seen and last see
   await expect(row).toHaveCount(1);
   expect(await cellOf(page, row, "Times")).toMatch(/^4,?812$/);
   expect(await cellOf(page, row, "First seen")).toBe(
-    shown(`${YEAR}-04-10T10:00:00Z`),
+    withYear("Apr 10, 3:00 AM"),
   );
   expect(await cellOf(page, row, "Last seen")).toBe(
-    shown(`${YEAR}-04-12T16:41:00Z`),
+    withYear("Apr 12, 9:41 AM"),
   );
   await shot(page, testInfo, "logs-error-counted");
 });

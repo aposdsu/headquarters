@@ -8,7 +8,6 @@ import {
   rolePermissions,
   roles,
 } from "../../server/db/schema.ts";
-import { shortTime } from "../../server/audit-rows.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { openWithoutScripts, topOf } from "./first-drawing-helpers";
@@ -47,9 +46,9 @@ const HERE = Number(
 // would be in the future (and sort above entries made now). Use the latest
 // such year that keeps every seed at least ten days in the past.
 const YEAR = Date.now() > Date.UTC(HERE, 2, 29) ? HERE : HERE - 1;
-// A time as the app shows it: the year is included when it isn't this one.
-const shown = (iso: string) =>
-  shortTime(new Date(iso), "America/Los_Angeles", new Date());
+// The app adds the year to a time only when it isn't the current one.
+const withYear = (text: string) =>
+  YEAR === HERE ? text : text.replace(/^(\w+ \d+),/, `$1, ${YEAR},`);
 
 type Seed = {
   id?: string;
@@ -233,9 +232,7 @@ test("Confirm the log opens as a table with Time, Person, Action, Record, Field,
     .poll(() => recordsShown(page, t))
     .toEqual([`New flyer ${t}`, `Mid flyer ${t}`, `Old flyer ${t}`]);
   const newest = rowsOf(page, `New flyer ${t}`);
-  expect(await cellOf(page, newest, "Time")).toBe(
-    shown(`${YEAR}-03-15T16:41:00Z`),
-  );
+  expect(await cellOf(page, newest, "Time")).toBe(withYear("Mar 15, 9:41 AM"));
   expect(await cellOf(page, newest, "Person")).toBe(`Quinn Cols${t}`);
   // An entry from before values were kept has nothing to put in these.
   for (const column of ["Field", "Before", "After"]) {
@@ -1063,9 +1060,7 @@ test("Confirm on a phone each entry is a row with Sort and Filter, and pressing 
   const row = main(page).getByText(`Uploads ${t}`).first();
   await expect(row).toBeVisible();
   await expect(
-    main(page).getByText(
-      `Morgan Ellis${t} · ${shown(`${YEAR}-03-15T16:12:00Z`)}`,
-    ),
+    main(page).getByText(`Morgan Ellis${t} · ${withYear("Mar 15, 9:12 AM")}`),
   ).toBeVisible();
   await shot(page, testInfo, "audit-log-phone");
   await click(row);
