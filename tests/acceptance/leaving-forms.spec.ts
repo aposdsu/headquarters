@@ -442,9 +442,9 @@ test("Confirm a menu link asks before leaving the system admin's upload settings
   await asSystemAdmin(page, async () => {
     await page.goto("/system/settings/uploads");
     const images = page
-      .getByRole("spinbutton", { name: /^Images/ })
-      .or(page.getByRole("textbox", { name: /^Images/ }));
-    const typed = (await images.inputValue()) === "3" ? "4" : "3";
+      .getByRole("spinbutton", { name: /^Maximum size/ })
+      .or(page.getByRole("textbox", { name: /^Maximum size/ }));
+    const typed = (await images.inputValue()) === "13" ? "14" : "13";
     await typeInto(images, typed);
     const address = page.url();
     await followLinkAway(page, "System");

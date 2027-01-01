@@ -5576,8 +5576,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **Words.** It's a "chat", never a "conversation" or "thread". A "group" is a chat with three or more people. Whoever runs a group is a "group admin", so it isn't confused with the app's admins.
 
 **Who does what**
-- **Every member who can sign in** can message any other, one to one or in a group. No permission is needed. A group can hold everyone in the chapter, unless the system admin sets a lower limit (System admin › Settings › Messages).
-- **Only the people in a chat can read it.** Officers and admins can't, except for a message someone in it reports. Being able to change a chat's settings doesn't let anyone read it.
+- **Every member who can sign in** can message any other, one to one or in a group, and can message themselves (Message yourself). No permission is needed. A group can hold everyone in the chapter, unless the system admin sets a lower limit (System admin › Settings › Messages).
+- **Only the people in a chat can read it.** Officers and admins can't, except for a message someone in it reports. A chat with yourself is read by you alone, and a report is impossible there. Nothing is sent for a message in it: no push, email, unread count or badge. Being able to change a chat's settings doesn't let anyone read it.
 - **The chapter's own chats** follow the app's groups, positions and account types. People with "Manage chapter chats" (the executive board and admins, to start) make them and say who can do what (The chapter's chats).
 - **The executive board and admins** open Message reports. That's fixed, not a permission that can be given on the Permissions page.
 - While the switch is on for some people only, New message finds only the people who have it.
@@ -5599,6 +5599,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Header:** "Messages", a `settings` icon button ("Message settings") and "New message" (`square-pen`; "New" on tablets and desktop). Then the field "Search chats and people".
 - **Message settings** is a sheet with two rows, to the app's own Privacy and Notifications settings.
 - **A row:** a 56px round photo, the name, the time at the right end, and the last message on one line in `fg-muted`. "You: " starts your own, and a group's starts with the sender's first name. A message with no words says what it holds: "Photo", "3 photos", the file's name, "Poll: Where should we eat?" or a link's title.
+- **Your chat with yourself:** the name is "Your Name (You)", with your own photo and no online dot. Its messages follow the same row rules. If your account is deleted, this chat is deleted 12 months later, like any chat of yours.
 - **A group's photo** is its first two people, overlapping, or the photo someone set. They don't change as people write.
 - **In place of the last message,** the first of these that's true: "typing…" ("Grace is typing…" in a group), "**Editing:** …", "**Draft:** …", "Not sent: …" in `danger-fg` with `circle-alert`, "Waiting to send: …", "Hannah mentioned you" in 600, "Hannah Park added you".
 - **Unread:** the name and message in 600 `fg-default`, and a badge with the number of new messages. A chat you marked unread yourself has a 10px dot instead. A muted chat's badge is gray: `fg-muted`, `border-field` in dark.
@@ -5614,11 +5615,11 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **Pin to the top:** up to 5. Only you see it. A sixth: the toast "You can pin up to 5. Unpin one first."
 - **Mute** asks for how long: "For 1 hour" ("Until 4:20 PM"), "Until tomorrow" ("Tue, Mar 16 at 8:00 AM") or "Until I unmute it", in the chapter's time zone, each muting at once. For a group, "Notify me of mentions", on to start. "No other notifications or unread count. Others aren't told." While it's muted, the same sheet says until when and has "Unmute", with Undo.
 - **Archive** clears a chat from the list, unpins it and has Undo. A new message brings it back, unless it's muted: then it stays archived, even for a mention, which still notifies. "Archived until someone writes." or "Archived. It stays there while it's muted."
-- **Delete chat** is only for you, and asks: "Delete this chat for you?", "Your copy of your chat with Jordan Lee is deleted, and you can't get it back. Jordan keeps theirs.", "If someone writes, it comes back with only the new messages.", "If something in it should be reported, do that first." Danger "Delete chat". In a group you stay in it.
+- **Delete chat** is only for you, and for your chat with yourself the sheet's title is "Delete this chat?" and it says only "Your chat with yourself is deleted, and you can't get it back." Otherwise it asks: "Delete this chat for you?", "Your copy of your chat with Jordan Lee is deleted, and you can't get it back. Jordan keeps theirs.", "If someone writes, it comes back with only the new messages.", "If something in it should be reported, do that first." Danger "Delete chat". In a group you stay in it.
 
 **A chat**
-- **Header,** 56px: Back with a count of other chats that are unread, then the photo, name and a small line, all one button that opens the chat's page, with a `chevron-right`. The line: "Online · Historian", "6 people, 2 online", an event's date ("Thu, Mar 18 · 15 people") or "Cancelled · 15 people".
-- **Online:** a `success-fg` dot at the bottom right of a person's photo while they have the app open: one-to-ones in the list and header, and People for groups of up to 20. Never on a group's photo. The header also says it in words.
+- **Header,** 56px: Back with a count of other chats that are unread, then the photo, name and a small line, all one button that opens the chat's page, with a `chevron-right`. The line: "Message yourself" for your chat with yourself, "Online · Historian", "6 people, 2 online", an event's date ("Thu, Mar 18 · 15 people") or "Cancelled · 15 people".
+- **Online:** never shown for your own chat with yourself. Otherwise a `success-fg` dot at the bottom right of a person's photo while they have the app open: one-to-ones in the list and header, and People for groups of up to 20. Never on a group's photo. The header also says it in words.
   - A one-to-one's large photo on the chat's page has the dot too, with "Online" for screen readers. No dot beside messages or in New message's list of people, and an event chat's header counts nobody online: its line has the date.
   - It can be a minute behind, and up to 15 minutes if someone's connection drops. No dot means the app isn't open, not that they can't be reached. There's never a "last active" time.
   - It doesn't show between two people when either has blocked the other, for anyone who turned it off, or while messages are paused or the app is offline or reconnecting. A dot coming or going isn't announced.
@@ -5633,13 +5634,13 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **A message that arrives while you're scrolled up** doesn't move your place. An `arrow-down` button counts them ("2 new messages"), goes to where you stopped, then to the newest.
 - **A mention off the screen:** a button above that one, "@ Hannah mentioned you", goes to it, and leaves once it's been on screen.
 - **Read** means on screen: the app marks messages read only while the chat is open, the page is visible and its window has focus.
-- **Seen** under your last message only: "Seen" for one person, 18px photos in a group, up to 3 then "+4", which open "Seen by". It goes once someone answers. Groups of more than 20 people have none.
+- **Seen and typing** are never shown in your chat with yourself. **Seen** under your last message only: "Seen" for one person, 18px photos in a group, up to 3 then "+4", which open "Seen by". It goes once someone answers. Groups of more than 20 people have none.
 - **Typing:** a bubble with three moving dots, with their photo in a group. It goes about 12 seconds after they stop.
-- **The top of a chat:** "Only the two of you can read this. Messages are deleted after 12 months.", or "Only the people in this group can read it. …". Someone added later sees "Messages from before you were added are hidden."
+- **The top of a chat:** in your chat with yourself, "Only you can read this. Messages are deleted after 12 months." Otherwise "Only the two of you can read this. Messages are deleted after 12 months.", or "Only the people in this group can read it. …". Someone added later sees "Messages from before you were added are hidden."
 - **Older messages** load 50 at a time above it, without moving your place: "Loading older messages…", then "Couldn't load older messages." with "Try again". After going back to an old one, newer messages load below it the same way: "Loading newer messages…", then "Couldn't load newer messages." with "Try again".
 
 **Writing and sending**
-- **The box:** a `plus` button ("Add photos, a file, an event or a poll"), a rounded field that grows to 5 lines and then scrolls, and a 44px round Send, `accent-emphasis` once there's something to send. The field says who reads it: "Message Jordan", "Message 15 people". Desktop also has `smile` ("Emoji") in the field.
+- **The box:** a `plus` button ("Add photos, a file, an event or a poll"), a rounded field that grows to 5 lines and then scrolls, and a 44px round Send, `accent-emphasis` once there's something to send. The field says who reads it: "Message yourself" in your own chat, "Message Jordan", "Message 15 people". Desktop also has `smile` ("Emoji") in the field.
 - On desktop Enter sends and Shift+Enter starts a new line. On phones and tablets the keyboard's return key starts a new line. On desktop, the up arrow in an empty box edits your last message.
 - **What's above the box** (an edit, a reply, photos, a link's card, an error) never covers the last message: the chat moves up with it.
 - **Commands:** "/" lists `/silent`, `/poll` and `/event`. What follows is kept: "/poll Pizza?" fills in the question. Pressing and holding Send also offers "Send without a notification?", "People see it when they next open the app. It still shows as unread."
@@ -5748,7 +5749,8 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 **New message** (a dialog; a sheet on phones)
 - Search members, over "New group" and everyone from A to Z, with their position or account type. Choosing a person opens the chat at once. Nothing is sent, and they see nothing, until the first message.
 - **New group:** a checkbox on each row, the chosen ones as chips on top, "Group name" (optional, up to 60 characters; its placeholder is the first names), and "Start group", from two people on (with one, "Choose at least one more person."). The others see the group once someone writes in it. **Only the members scroll:** the chosen people and the search stay at the top, and the group name and any note stay above the button, so ticking someone never moves the row under a finger and nothing said there scrolls away.
-- **The same people have one chat** (Kingsley, 2026-12-22: "There should never be duplicate chats with the same people in it"). Choosing people who already share one says "You already have a chat with these people", and the button opens it. An event's chat doesn't count.
+- **Message yourself** (industry term, as in WhatsApp, Slack and Telegram): your own name is the first row of the Members list, under the chapter chat and "New group" rows, as "Your Name (You)" with your position or account type. Searching your name or "(You)" shows it as the first result. It shows only when choosing one person, never in New group or Add people. Choosing it opens your one chat with yourself, or starts it. Nobody is told. When nobody else can be listed, New group and Add people show one muted row, "No other members." (Empty state), and New message then lists only your own row.
+- **The same people have one chat** (Kingsley, 2026-12-22: "There should never be duplicate chats with the same people in it"). Choosing people who already share one says "You already have a chat with these people", and the button opens it. Choosing yourself just opens your one chat with yourself and never shows that note. An event's chat doesn't count.
 - **The main chat** (The chapter's chats) is the first row for the people in it, and opens it: its photo and its name, with "All current members" under it in small `fg-muted` (2026-12-23).
 - **"New chapter chat"** is under New group for people who can make one (The chapter's chats).
 - **Above the button:** "Maya Chen can't be added to this group.", whatever the reason, so it never says who blocked whom; "A group can have 40 people, you included." when a limit is set, with the other rows off once it's reached. Someone you blocked is off, with "You blocked Maya. Unblock them to add them."
@@ -5756,7 +5758,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - Nobody matches: "No members match "{search}"." The members don't load: "Couldn't load the members." with "Try again". Failed: the toast "Couldn't start the chat. Try again."
 
 **A chat's page** (from its header)
-- The photo at 104px, the name, "6 people" or the person's position, the group's description, and "Muted until 4:20 PM". Then Search, Mute ("Muted" while it is), and Profile for one person.
+- The photo at 104px, the name, "6 people", the person's position or, for your own chat, "Message yourself", the group's description, and "Muted until 4:20 PM". Then Search, Mute ("Muted" while it is), and Profile for one person.
 - **People:** Add people, you, group admins, then everyone else from A to Z. Groups of more than 20 have a search, and load 30 at a time. A row opens that person.
 - **Media:** Photos (with who sent each), Links and Files. Each has its date and "Show in chat". A link's row is its title, or with none its address without "https://", on one line; under it the site, whole and wrapping, then who and when. Loading: 6 skeleton squares for photos, 3 skeleton rows for links and files ("Loading photos…" for screen readers, or "links", "files"). Failed: "Couldn't load the photos." ("the links", "the files") with "Try again". Empty: "No photos yet." ("links", "files").
 - **Settings:** Pin, "Edit name, photo and description", Archive, then in `danger-fg` Report (a group's name, photo or description), Block, Leave and Delete chat. The chapter's chats have no Leave: "The app keeps this chat's people up to date, so nobody leaves it by hand. If it's too much, mute it or archive it."
@@ -5811,6 +5813,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 
 **Blocking**
 - "Block Jordan Lee?", with a list: "Jordan can't message you or add you to a group.", "In groups you're both in, Jordan's messages are hidden from you.", "Jordan isn't told, and you can unblock at any time." Then "You still see each other in the rest of the app, such as events and Members." Danger "Block", with Undo: "Blocked Jordan. You can unblock them in Settings, under Privacy."
+- **Block and Report are not offered** in your chat with yourself, nor on your own row.
 - **Where it's offered** (2026-12-23): "Block Jordan" (`ban`, `danger-fg`) at the end of the page of a chat with them, and in the sheet their photo opens in a group, there with "Hides their messages here too." under it. Once blocked, both say "Unblock Jordan", not in red.
 - **Unblock asks nothing,** since it's easily put back: "Unblocked Jordan.", with Undo, which blocks them again, wherever it was pressed. What Undo did, here and after a block, is said plainly, "Blocked Jordan." or "Unblocked Jordan.", with no Undo of its own.
 - **For the one who blocked,** the box becomes "You blocked Jordan." with "Unblock". In a shared group, each of Jordan's messages is a dashed bubble, "Message from someone you blocked." with "Show", which brings back that one until the chat is opened again. Jordan's words are out of sight everywhere: the list, the pinned message, quotes, search, Media, typing and reactions.
@@ -5825,6 +5828,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - "Report this message?" shows the message, then "What's wrong?": Harassment or bullying, Someone may be unsafe, Spam or a scam, Something else. Nothing chosen: "Choose what's wrong." Then "Anything they should know" (optional). "Report this group?" does the same for its name, photo and description.
 - **Someone may be unsafe** also shows "Help right now", "In danger: call 911. To talk to someone at any hour, about yourself or a friend, call or text 988."
 - Always under it: "The executive board and admins get this message, the 10 before it (yours included), any photos and files in them, and your name. Jordan isn't told, even if they're on the board. If someone is in danger, call 911."
+- **Not offered** for your chat with yourself, since only you can read it.
 - **Sent:** "Report sent", "The executive board and admins were told. One of them will look at it and may contact you.", with "Done" and "Block Jordan too". The message's options then say "Reported", which opens "You reported this message" instead of asking again.
 - Someone else's deleted message can be reported for 14 days, with "This message was deleted. It can still be sent with your report." in place of its text ("This message was removed. It can still be sent with your report." for one an officer removed).
 - **Wording of a reported message** (2026-12-28; Wording of messages). In Message reports, a reported message's time line adds "Deleted by sender" (its sender deleted it) or "Removed from the chat" (an officer removed it), in place of "Deleted" and "Removed" alone. A shared event shows "Shared an event" with the `calendar-days` icon, kept. Remove message, when the sender deleted it first: the toast "Ryan had already deleted this message, so there was nothing to remove." (a name, and the reason nothing happened). Every place that says what the person can still do says "use the rest of the app", never "HQ". The "Couldn't send the report. Try again." for a member's report has its no-answer form too.
@@ -5881,7 +5885,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 >
 > **Who can read a chat**
 >
-> - Only the people in it. Officers and admins can't read a chat they aren't in, unless someone in it makes a report. Being able to change a chat's settings doesn't let anyone read it. They'd have to be added to it, and the app records that.
+> - Only the people in it. A chat with yourself is read by you alone. Officers and admins can't read a chat they aren't in, unless someone in it makes a report. Being able to change a chat's settings doesn't let anyone read it. They'd have to be added to it, and the app records that.
 > - Someone added to a group reads from when they were added.
 > - Someone who joins a chapter chat reads from when they joined. If the chat is set to let new people see earlier messages, they can read back to when that was turned on.
 > - Someone who leaves a chat, or is taken out, can still read what was there until then.
@@ -5897,7 +5901,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 >
 > **How long messages are kept**
 >
-> - Messages are erased after 12 months, with their reactions. If your account is deleted, yours are erased sooner.
+> - Messages are erased after 12 months, with their reactions, and that includes your chat with yourself. If your account is deleted, yours are erased sooner.
 > - A message that's deleted or removed leaves everyone's screen at once. The app keeps it out of sight for 14 days, in case someone reports it, then erases it.
 > - If you edit a message, the app keeps what it said before for as long as it keeps the message. A report shows it. Someone who left the chat before the edit still sees the old words.
 > - Deleting a chat clears it for you only. Everyone else in it keeps theirs.
@@ -5934,7 +5938,7 @@ These lines elsewhere in the notice change with it:
 
 > ## Messages {#messages}
 >
-> **Messages** is where you write to other members. To start, choose **New message** and pick a person, or choose **New group** and pick two or more. Only the people in a chat can read it, unless someone reports a message.
+> **Messages** is where you write to other members. To start, choose **New message** and pick a person, or choose your own name to message yourself, or choose **New group** and pick two or more. Only the people in a chat can read it, unless someone reports a message.
 >
 > **The chapter's chats** are for people in the same group, position or account type, such as all current members. The app adds you and takes you out as those change, so you can't leave one. Mute or archive it instead.
 >

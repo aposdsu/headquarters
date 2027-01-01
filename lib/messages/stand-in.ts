@@ -338,11 +338,16 @@ export function createStandIn({
   const known = (chat: Chat, person: ChatPerson) =>
     chat.asTheyLeft.get(person.memberId) ?? chat.state;
   /** The other people, a one-to-one's even once they've left the chapter. */
-  const othersIn = (state: ChatState, person: ChatPerson) =>
-    state.people.filter(
+  const othersIn = (state: ChatState, person: ChatPerson) => {
+    const others = state.people.filter(
       (p) =>
         p.memberId !== person.memberId && (p.inChat || state.kind === "direct"),
     );
+    // A chat with only yourself in it lists you, as the one it is with.
+    return others.length === 0 && state.kind === "direct"
+      ? state.people.filter((p) => p.memberId === person.memberId)
+      : others;
+  };
   /** Whether this person is told of it: not of a new one before anyone writes, unless they started it. */
   const isTold = ({ state, items }: Chat, memberId: string) =>
     state.kind === "event" ||

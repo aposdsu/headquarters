@@ -9,8 +9,7 @@ import { SharedFileUploads } from "./shared-file-uploads";
 import { UploadsForm } from "./uploads-form";
 import { requireSystemPage } from "@/server/system-page-access";
 
-// How much uploads are compressed, the size caps, and where uploaded shared
-// files go.
+// The largest document members can upload, and where uploaded shared files go.
 export const instant = false;
 export default async function UploadsSettingsPage() {
   await requireSystemPage();

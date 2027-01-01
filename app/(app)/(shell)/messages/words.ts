@@ -53,9 +53,17 @@ export function some(names: readonly string[], total = names.length): string {
   return `${shown.join(", ")} and ${rest} ${rest === 1 ? "other" : "others"}`;
 }
 
+/** A chat with only this member in it: the one they keep for notes to themself. */
+export const isYourself = (chat: ChatView) =>
+  chat.kind === "direct" &&
+  chat.size === 1 &&
+  chat.first.length === 1 &&
+  chat.first[0]!.gone === null;
+
 /** A chat's name: the one it was given, or the people in it besides this member. */
 export function chatName(chat: ChatView): string {
   if (chat.name) return chat.name;
+  if (isYourself(chat)) return `${chat.first[0]!.name} (You)`;
   if (chat.kind === "direct") return chat.first[0]?.name ?? "Former member";
   const names = chat.first.map((person) => person.name);
   const others = Math.max(chat.size - (chat.you.inChat ? 1 : 0), names.length);

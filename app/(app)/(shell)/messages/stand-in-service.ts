@@ -61,7 +61,9 @@ export function standInService(
   for (const id of chatIds) {
     const chat = standIn.held.chat(id);
     if (chat?.kind === "group") groups.add(id);
-    const other = chat?.people.find((p) => p.memberId !== me.id);
+    // A chat with only yourself in it is kept under your own id.
+    const other =
+      chat?.people.find((p) => p.memberId !== me.id) ?? chat?.people[0];
     if (chat?.kind === "direct" && other) direct.set(other.memberId, id);
   }
   /** The group with exactly this member and these others in it. */
@@ -204,15 +206,16 @@ export function standInService(
     connect: () => standIn.connect(me.id),
     people: async () => everyone,
     async startChat(memberIds, name) {
-      const chosen = memberIds.map((id) => people.find((p) => p.id === id));
+      const chosen = memberIds.map((id) => everyone.find((p) => p.id === id));
       if (chosen.some((person) => !person)) return { ok: false, words: null };
       const there =
         memberIds.length === 1
           ? direct.get(memberIds[0]!)
           : groupWith(memberIds);
       if (there) return { ok: true, chatId: there, existing: true };
+      const yourself = memberIds.length === 1 && memberIds[0] === me.id;
       const kind = memberIds.length === 1 ? "direct" : "group";
-      const words = cannotAdd(memberIds, kind === "group");
+      const words = yourself ? null : cannotAdd(memberIds, kind === "group");
       if (words) return { ok: false, words };
       const chatId = crypto.randomUUID();
       const from = now().getTime();
@@ -231,16 +234,18 @@ export function standInService(
           startedBy: me.id,
           settings: null,
           readOnly: null,
-          people: [me, ...(chosen as Person[])].map((person): ChatPerson => ({
-            memberId: person.id,
-            name: person.name,
-            isAdmin: kind === "group" && person === me,
-            inChat: true,
-            leftHow: null,
-            gone: null,
-            periods: [{ from, until: null }],
-            lets: [],
-          })),
+          people: (yourself ? [me] : [me, ...(chosen as Person[])]).map(
+            (person): ChatPerson => ({
+              memberId: person.id,
+              name: person.name,
+              isAdmin: kind === "group" && person === me,
+              inChat: true,
+              leftHow: null,
+              gone: null,
+              periods: [{ from, until: null }],
+              lets: [],
+            }),
+          ),
         },
       };
       if (!(await put(chatId, body.state, body.lines)))

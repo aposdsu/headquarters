@@ -1806,14 +1806,15 @@ test("Confirm a message can be reported by keyboard, and Escape puts focus back"
 test("Confirm New message shows No members match only once what was typed matches nobody, even when there is no one else to message", async ({
   page,
 }, testInfo) => {
-  // The stand-in's "no-one-else" moment leaves Alex Kim the only member.
+  // The stand-in's "no-one-else" moment leaves Alex Kim the only member, and
+  // Alex is always listed in New message as "Alex Kim (You)".
   await open(page, { moment: "no-one-else" });
   await click(button(page, "New message"));
   await expect(memberSearch(page)).toBeVisible();
   await expect(button(dialog(page), /^New group/)).toBeVisible();
-  await expect(dialog(page).getByRole("list", { name: "Members" })).toHaveCount(
-    0,
-  );
+  const members = dialog(page).getByRole("list", { name: "Members" });
+  await expect(members.getByRole("button")).toHaveCount(1);
+  await expect(members.getByRole("button")).toContainText("Alex Kim (You)");
   await expect(dialog(page).getByText(/No members match/)).toHaveCount(0);
   await shot(page, testInfo, "messages-new-message-no-empty-search-text");
 

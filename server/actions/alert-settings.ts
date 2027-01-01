@@ -1,50 +1,26 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { METER_LABELS, METERS } from "../../lib/alerts.ts";
 import { chapterSettings } from "../db/schema.ts";
-import { shownMeters, storeAlert } from "../meter-alerts.ts";
-import { defineSystemAction, NotFound } from "./define.ts";
+import { storeAlertRecipients } from "../meter-alerts.ts";
+import { defineSystemAction } from "./define.ts";
 
-// One usage alert's settings. Only the system admin changes them (the Settings
+// Who gets the usage alerts. Only the system admin changes them (the Settings
 // page's Server Action checks the visit first).
 
-const BAD_LEVEL = "Enter a level from 1 to 100.";
-const level = z.number(BAD_LEVEL).int(BAD_LEVEL).min(1, BAD_LEVEL);
+const input = z.object({ memberIds: z.array(z.uuid()).max(100) });
 
-const input = z
-  .object({
-    meter: z.enum(METERS),
-    on: z.boolean(),
-    first: level.max(100, BAD_LEVEL),
-    second: level.max(100, BAD_LEVEL).nullable(),
-    pace: z.boolean(),
-    me: z.boolean(),
-    advisor: z.boolean(),
-    memberIds: z.array(z.uuid()).max(100),
-  })
-  .refine((i) => i.second === null || i.second > i.first, {
-    path: ["second"],
-    message: "Make the second level higher than the first.",
-  })
-  .refine((i) => !i.on || i.me || i.advisor || i.memberIds.length > 0, {
-    path: ["people"],
-    message: "Choose at least one person.",
-  });
-
-export const saveAlertSettings = defineSystemAction({
+// Who gets every alert besides the system admins, who always do.
+export const saveAlertRecipients = defineSystemAction({
   name: "system.alert-settings",
   input,
-  run: async ({ tx, input: { meter, ...alert } }) => {
-    if (!(await shownMeters(tx)).includes(meter)) {
-      throw new NotFound("That alert");
-    }
-    await storeAlert(tx, meter, alert);
+  run: async ({ tx, input: { memberIds } }) => {
+    await storeAlertRecipients(tx, memberIds);
   },
-  audit: ({ meter, on }) => ({
-    summary: `${on ? "Saved" : "Turned off"} the ${METER_LABELS[meter].toLowerCase()} alert`,
+  audit: () => ({
+    summary: "Changed who gets the alerts",
     recordType: "alert-settings",
-    recordId: meter,
-    recordName: METER_LABELS[meter],
+    recordId: "recipients",
+    recordName: "Alerts",
   }),
 });
 

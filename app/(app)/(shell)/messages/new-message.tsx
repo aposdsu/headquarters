@@ -352,9 +352,18 @@ export function PeopleList({
   const found = [...people.values()]
     .filter(
       (person) =>
-        person.id !== me && person.name.toLocaleLowerCase().includes(words),
+        // You are listed, as "(You)", only when choosing one person to write to.
+        (person.id !== me || chosen === null) &&
+        (person.id === me ? `${person.name} (You)` : person.name)
+          .toLocaleLowerCase()
+          .includes(words),
     )
-    .sort((a, b) => a.name.localeCompare(b.name));
+    // You come first, then everyone else from A to Z.
+    .sort(
+      (a, b) =>
+        Number(b.id === me) - Number(a.id === me) ||
+        a.name.localeCompare(b.name),
+    );
   if (found.length === 0) {
     if (!search)
       return (
@@ -374,6 +383,7 @@ export function PeopleList({
         <li key={person.id}>
           <PersonLine
             person={person}
+            yours={person.id === me}
             checked={chosen?.includes(person.id) ?? null}
             busy={starting !== null}
             off={
@@ -395,6 +405,7 @@ export function PeopleList({
 
 function PersonLine({
   person,
+  yours,
   checked,
   busy,
   off,
@@ -402,6 +413,8 @@ function PersonLine({
   onChoose,
 }: {
   person: Person;
+  /** Whether this is the member themself. */
+  yours: boolean;
   checked: boolean | null;
   busy: boolean;
   /** Why they can't be chosen. */
@@ -421,7 +434,7 @@ function PersonLine({
       <span className="min-w-0 flex-1 wrap-anywhere">
         {/* With large text there's too little of a name left to cut it short. */}
         <span className="block truncate @max-[18rem]:whitespace-normal">
-          {person.name}
+          {yours ? `${person.name} (You)` : person.name}
         </span>
         <span
           className={cn(
