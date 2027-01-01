@@ -50,7 +50,6 @@ import type { DailyTask } from "../jobs/handlers.ts";
 import {
   deliverSoon,
   OutOfTime,
-  queuedWorkIn,
   queueSideEffect,
   stopIfOutOfTime,
   UntilSweep,
@@ -59,9 +58,6 @@ import {
   type Handlers,
   type Step,
 } from "../jobs/outbox.ts";
-import type { TextPart } from "../notifications/model.ts";
-import { sendNotificationToMembers } from "../notifications/send.ts";
-import { holdersOf } from "../permissions/last-admin.ts";
 import {
   GoogleConnectionBroken,
   GoogleNeedsPermission,
@@ -95,7 +91,6 @@ import {
 } from "./calendar-sync/google-api.ts";
 import {
   Copy,
-  EventPage,
   type EventRow,
   GoogleEvent,
   type InvitingBody,
@@ -125,6 +120,15 @@ import {
   updatesTo,
   writtenAs,
 } from "./calendar-sync/event-copies.ts";
+import {
+  type Address,
+  MISSING_DAYS,
+  noteMissing,
+  provesGone,
+  seesOneBy,
+  tellCalendarManagers,
+  todayInUtc,
+} from "./calendar-sync/missing-calendars.ts";
 
 const CalendarPayload = z.object({ calendarId: z.uuid() });
 
@@ -1382,54 +1386,6 @@ const isQueued = async (db: Database, eventId: string) =>
     ),
   )) > 0;
 
-// On how many days Google has to say it can't find a calendar before it counts
-// as deleted.
-const MISSING_DAYS = 3;
-
-const todayInUtc = () => now().toISOString().slice(0, 10);
-
-type Address = string | null;
-
-/**
- * Whether a calendar Google does find, made by one account, says that another
- * it can't find is really gone: the same account made both, and HQ still acts as
- * it. Nothing was kept of who made the older ones, so those go together.
- */
-const provesGone = (found: Address, missing: Address, connected: Address) =>
-  missing === null
-    ? found === null
-    : found !== null &&
-      connected !== null &&
-      sameAddress(found, missing) &&
-      sameAddress(connected, missing);
-
-/**
- * Whether Google shows HQ, as its owner, a chapter calendar that `madeBy` made,
- * when that's the account HQ acts as.
- */
-async function seesOneBy(db: Database, deps: Deps, madeBy: Address) {
-  const connected = connectedAddress(deps);
-  const theirs = await db
-    .select({ id: calendars.googleCalendarId, by: calendars.googleMadeBy })
-    .from(calendars)
-    .where(isNotNull(calendars.googleCalendarId));
-  for (const { id, by } of theirs) {
-    if (!provesGone(by, madeBy, connected)) continue;
-    try {
-      const { accessRole } = await request(
-        db,
-        deps,
-        calendarUrl(id!, "/events?maxResults=1"),
-        EventPage,
-      );
-      if (accessRole === "owner") return true;
-    } catch (error) {
-      if (!isGone(error)) throw error;
-    }
-  }
-  return false;
-}
-
 type Kept = {
   /** Null for HQ's own private one, which has no calendar in HQ. */
   id: string | null;
@@ -1489,50 +1445,6 @@ async function keepMaker(
         });
     }
   }
-}
-
-/** Notes that Google couldn't find this calendar today. */
-async function noteMissing(db: Database, googleCalendarId: string) {
-  const { days, lastOn } = googleCalendarsMissing;
-  const [row] = await db
-    .insert(googleCalendarsMissing)
-    .values({ googleCalendarId, since: now(), days: 1, lastOn: todayInUtc() })
-    .onConflictDoUpdate({
-      target: googleCalendarsMissing.googleCalendarId,
-      set: {
-        days: sql`${days} + (${lastOn} < excluded.last_on)::int`,
-        lastOn: sql`excluded.last_on`,
-      },
-    })
-    .returning();
-  return row!;
-}
-
-/** Tells the members who manage calendars, once for each `key`. */
-async function tellCalendarManagers(
-  db: Database,
-  deps: Deps,
-  {
-    key,
-    text,
-    subject,
-    href,
-  }: Record<"key" | "subject" | "href", string> & { text: TextPart[] },
-) {
-  const queued = await db.transaction(async (tx) => {
-    const managers = [...(await holdersOf(tx, "manage-calendars"))];
-    await sendNotificationToMembers(tx, managers, {
-      key: `google-calendars-missing:${key}`,
-      category: "system",
-      kind: "google-calendars-missing",
-      icon: "calendar-x",
-      text,
-      email: { subject },
-      href,
-    });
-    return queuedWorkIn(tx);
-  });
-  if (queued) await deliverSoon(deps.qstash);
 }
 
 /**
