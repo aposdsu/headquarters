@@ -1,14 +1,13 @@
 import {
   and,
   eq,
-  gte,
   inArray,
   isNotNull,
-  lte,
   notExists,
   sql,
   type SQLWrapper,
 } from "drizzle-orm";
+import { termIncludes } from "../terms.ts";
 import { timeZoneSummary } from "../../lib/time-zones.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
@@ -192,7 +191,7 @@ export async function termGivings(db: Database): Promise<TermGivings> {
   const [term] = await db
     .select({ id: terms.id, endsOn: terms.endsOn })
     .from(terms)
-    .where(and(lte(terms.startsOn, day), gte(terms.endsOn, day)));
+    .where(termIncludes(day));
   const handedOver = term
     ? await db
         .select({

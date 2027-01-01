@@ -1,3 +1,4 @@
+import { memberName } from "../members/name.ts";
 import { and, asc, desc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 import { subDays } from "date-fns";
 import { z } from "zod";
@@ -125,6 +126,7 @@ export const createEmailJob =
         .select({
           id: members.id,
           firstName: members.firstName,
+          preferredFirstName: members.preferredFirstName,
           lastName: members.lastName,
           email: members.email,
         })
@@ -171,7 +173,7 @@ export const createEmailJob =
         return {
           kind: EMAIL_KIND,
           to: {
-            name: `${person.firstName} ${person.lastName}`,
+            name: memberName(person),
             address: person.address,
           },
           ...wordsOf(
