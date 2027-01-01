@@ -175,6 +175,8 @@ const COLUMNS: Record<string, string> = {
   "event_chairs.member_id":
     "Past events they ran. They come off every one still to come.",
   "event_chair_credits.member_id": "Credit for past events they ran.",
+  "event_drafts.member_id": CLEARED,
+  "event_drafts.form": "The draft is deleted with its pictures and files.",
   "event_files.added_by": "Files and photos they added to events.",
   "event_guests.email":
     "A guest is kept with the event and isn't matched to a member.",
@@ -584,6 +586,11 @@ async function fillEverything() {
   }
   // Calendars.
   await add(s.memberCalendarViews, { memberId, screen: "phone", view: "day" });
+  await add(s.eventDrafts, {
+    id: "30000000-0000-4000-8000-000000000001",
+    memberId,
+    form: { values: { title: "A draft" } },
+  });
   await add(s.hiddenChapterCalendars, { memberId, calendarId: ids.calendar });
   await add(s.hiddenGoogleCalendars, { memberId, calendarId: secret("cal") });
   await add(s.memberCalendarAdding, {
