@@ -106,7 +106,7 @@ const EMPTY_MONTHS = 12;
 async function deleteFinished(tx: Database): Promise<void> {
   await lockPeople(tx);
   const at = now();
-  // Nobody leaves a one-to-one, so it's empty once both accounts are deleted.
+  // Nobody leaves a one-to-one, so it's empty once every account in it is deleted: both, or the one in a chat with yourself.
   await tx
     .update(chats)
     .set({ emptiedAt: at })
