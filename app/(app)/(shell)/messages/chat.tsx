@@ -36,7 +36,14 @@ import {
   StillLoading,
   TextButton,
 } from "./states";
-import { chatName, clockTime, dayName, lineSays, people } from "./words";
+import {
+  chatName,
+  isYourself,
+  clockTime,
+  dayName,
+  lineSays,
+  people,
+} from "./words";
 
 // One chat: its header, its messages and the box to write in.
 
@@ -157,14 +164,16 @@ function Header({ chat, open }: { chat: ChatView | undefined; open: boolean }) {
   const line = chat
     ? [
         ...parts.map((part) => part.headerSays?.({ chat, ...tools })),
-        chat.kind === "direct"
-          ? everyone?.get(chat.first[0]?.memberId ?? "")?.detail
-          : [
-              people(chat.size),
-              ...parts.map((part) => part.besidePeople?.({ chat, ...tools })),
-            ]
-              .filter(Boolean)
-              .join(", "),
+        isYourself(chat)
+          ? "Message yourself"
+          : chat.kind === "direct"
+            ? everyone?.get(chat.first[0]?.memberId ?? "")?.detail
+            : [
+                people(chat.size),
+                ...parts.map((part) => part.besidePeople?.({ chat, ...tools })),
+              ]
+                .filter(Boolean)
+                .join(", "),
       ]
         .filter(Boolean)
         .join(" · ")
@@ -568,9 +577,11 @@ function Top({ chat, room }: { chat: ChatView; room: Room }) {
       {room.hidden
         ? "Messages from before you were added are hidden."
         : `${
-            chat.kind === "direct"
-              ? "Only the two of you can read this."
-              : "Only the people in this group can read it."
+            isYourself(chat)
+              ? "Only you can read this."
+              : chat.kind === "direct"
+                ? "Only the two of you can read this."
+                : "Only the people in this group can read it."
           } Messages are deleted after 12 months.`}
     </p>
   );

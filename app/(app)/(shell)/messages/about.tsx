@@ -12,7 +12,7 @@ import { useMessages, useModel, useNow, useParts, useTools } from "./context";
 import { SaysOnline } from "./presence/online";
 import { ViewEvent } from "./event-cards/settings";
 import { inOrder, type ScreenPart, type Tools } from "./part";
-import { chatName, people, untilTime } from "./words";
+import { chatName, isYourself, people, untilTime } from "./words";
 
 // A chat's page: who it's with and, from the parts, what can be done with it.
 
@@ -40,7 +40,8 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
   const now = useNow();
   if (!chat) return null;
 
-  const [other] = chat.kind === "direct" ? chat.first : [];
+  const yourself = isYourself(chat);
+  const [other] = chat.kind === "direct" && !yourself ? chat.first : [];
   const actions = inOrder(
     parts.map((p) => p.pageActions?.({ chat, ...tools })),
   );
@@ -71,7 +72,11 @@ export function AboutChat({ chatId, open }: { chatId: string; open: boolean }) {
           </h2>
           <SaysOnline memberId={other?.memberId} />
           <p className="text-fg-muted">
-            {other ? everyone?.get(other.memberId)?.detail : people(chat.size)}
+            {yourself
+              ? "Message yourself"
+              : other
+                ? everyone?.get(other.memberId)?.detail
+                : people(chat.size)}
           </p>
           {chat.description && (
             <p className="mt-1.5 max-w-[34ch]">{chat.description}</p>

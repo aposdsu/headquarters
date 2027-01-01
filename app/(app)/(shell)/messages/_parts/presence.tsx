@@ -16,7 +16,7 @@ import {
   readersOfLast,
 } from "../presence/model";
 import { OnlineDot } from "../presence/online";
-import { firstName, shortName } from "../words";
+import { firstName, isYourself, shortName } from "../words";
 
 // Who's online, who's typing, and who has seen this member's last message.
 
@@ -120,6 +120,7 @@ export default {
   OnPhoto: OnlineDot,
   headerSays: ({ chat, model }) =>
     chat.kind === "direct" &&
+    !isYourself(chat) &&
     chat.first[0] &&
     isOnline(model.state, chat.first[0].memberId)
       ? "Online"
