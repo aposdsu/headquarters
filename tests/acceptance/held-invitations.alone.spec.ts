@@ -97,7 +97,19 @@ test(
     await expect(
       heldRow(page, ana.name).getByRole("button", { name: "Send invitation" }),
     ).toBeVisible();
-    await expect(heldRow(page, nia.name)).toContainText("No email");
+    // Someone with no email stays "No email" with "Add email", not "Not invited yet".
+    const niaRow = main(page)
+      .getByRole("row")
+      .or(main(page).getByRole("listitem"))
+      .filter({ hasText: nia.name })
+      .first();
+    await expect(niaRow).toContainText("No email");
+    await expect(
+      niaRow.getByRole("button", { name: "Add email" }),
+    ).toBeVisible();
+    await expect(
+      niaRow.getByRole("button", { name: "Send invitation" }),
+    ).toHaveCount(0);
     await shot(page, testInfo, "held-list");
 
     // Send all: asks first.
@@ -109,6 +121,9 @@ test(
     const dialog = page.getByRole("dialog");
     await expect(
       dialog.getByRole("heading", { name: /^Send \d+ invitations?\?$/ }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText(/\b1 more (has|have) no email/),
     ).toBeVisible();
     await click(dialog.getByRole("button", { name: "Cancel" }));
     await expect(dialog).toBeHidden();
