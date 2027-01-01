@@ -54,7 +54,6 @@ export function DraftsDrawer({ rows }: { rows: DraftRow[] | null }) {
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
           <Button
-            aria-label={count ? `Drafts, ${count}` : "Drafts"}
             className="max-md:size-9 max-md:px-0"
           >
             <FilePen aria-hidden />
