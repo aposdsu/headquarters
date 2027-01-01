@@ -5,6 +5,7 @@ import { CircleAlert, FilePen, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   Fragment,
+  startTransition,
   useEffect,
   useId,
   useMemo,
@@ -911,12 +912,6 @@ function FormBody({
     () => false,
   );
 
-  const { go, question } = useAskBeforeLeaving({
-    // A new event keeps itself as a draft, so leaving it loses nothing.
-    changed: saved ? changed : false,
-    saving,
-  });
-
   useEffect(() => {
     if (!toFocus.current) return;
     document.getElementById(toFocus.current)?.focus();
@@ -1108,6 +1103,12 @@ function FormBody({
     draft?.savedAt ?? null,
   );
   const [discarding, setDiscarding] = useState<string | null>(null);
+  const { go, question } = useAskBeforeLeaving({
+    // A new event keeps itself as a draft, so leaving it loses nothing, unless
+    // saving it has been failing.
+    changed: saved ? changed : draftSave.atRisk,
+    saving,
+  });
   const noneChosen = (a: Audience | string) =>
     typeof a !== "string" && audienceKeys(a).length === 0;
   const values = {
@@ -1624,8 +1625,12 @@ function FormBody({
                   : "Event created.",
           );
         }
-        router.push(`/events/${result.data.id}`);
-        onSaved();
+        // Both wait for the page to open, so the form stays until it does
+        // instead of going blank while the next page loads.
+        startTransition(() => {
+          router.push(`/events/${result.data.id}`);
+          onSaved();
+        });
         return;
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
@@ -2580,8 +2585,9 @@ function FormBody({
         <DiscardDraftDialog
           id={discarding}
           onClose={() => setDiscarding(null)}
+          before={draftSave.stop}
+          failed={draftSave.resume}
           onDiscarded={() => {
-            draftSave.stop();
             setChanged(false);
             setDiscarding(null);
             toast.success("Draft discarded.");
