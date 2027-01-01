@@ -140,6 +140,7 @@ export function useAskBeforeLeaving({
         <DialogContent
           title={title}
           description={loss}
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

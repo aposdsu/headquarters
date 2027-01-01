@@ -190,6 +190,7 @@ export function CategoriesBox({ categories }: { categories: Category[] }) {
           <DialogContent
             title={`Delete ${open.category.name}?`}
             description={`${used(open.category.posts)} ${open.category.posts === 1 ? "uses it. It keeps its" : "use it. They keep their"} other category, if ${open.category.posts === 1 ? "it has" : "they have"} one.`}
+            footerWeight="equal"
             footer={
               <>
                 <DialogClose asChild>

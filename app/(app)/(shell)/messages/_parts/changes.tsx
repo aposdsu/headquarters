@@ -139,6 +139,7 @@ export default {
             title: "Delete this message?",
             body: <DeleteQuestion />,
             footer: <DeleteButtons message={message} />,
+            footerWeight: "equal",
           }),
       });
     return all;

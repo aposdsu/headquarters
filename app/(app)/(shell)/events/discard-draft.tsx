@@ -83,6 +83,7 @@ export function DiscardDraftDialog({
             ? "Couldn't discard the draft. Check your connection and try again."
             : held
         }
+        footerWeight="equal"
         footer={
           <>
             <DialogClose asChild>
