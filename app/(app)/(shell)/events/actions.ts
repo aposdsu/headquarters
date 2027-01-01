@@ -1,7 +1,6 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { savePreference } from "@/server/actions/preferences";
 import {
   acceptSpot,
   addToEventList,
@@ -252,17 +251,4 @@ export async function setColor(input: unknown) {
 /** Adds one event the member is signed up for to their Google Calendar. */
 export async function addToGoogleCalendar(input: unknown) {
   return addEventToGoogleCalendar(getDb(), await getRequestActor(), input);
-}
-
-// The filters sidebar's state and both sidebars' widths, kept on the member's
-// account.
-export async function saveSidebars(value: {
-  filtersHidden: boolean;
-  filtersWidth: number;
-  summaryWidth: number;
-}) {
-  return savePreference(getDb(), await getRequestActor(), {
-    name: "events-sidebars",
-    value,
-  });
 }

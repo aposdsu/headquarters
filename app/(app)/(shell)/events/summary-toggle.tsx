@@ -24,7 +24,7 @@ import {
   type ColumnsFit,
 } from "@/lib/events-columns";
 import { SUMMARY_COOKIE, setCookie } from "@/lib/events-cookies";
-import { saveSidebars } from "./actions";
+import { saveSidebars } from "./sidebar-actions";
 import { cn } from "@/lib/utils";
 
 // Desktop's two columns beside the calendar: the filters on the left and the
