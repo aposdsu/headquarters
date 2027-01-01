@@ -838,7 +838,14 @@ describe("Members who have left", () => {
 
     const p = await w.preview(again);
     expect(p.data.ready).toBe(1);
-    expect(await w.importIt(again)).toMatchObject({
+    // Sent as the preview showed them, as the page does.
+    const shown = again.map((r: any, i: number) => ({
+      ...r,
+      nameInHq: p.data.rows[i].nameInHq,
+      wouldImport: ["ready", "no-email"].includes(p.data.rows[i].result),
+    }));
+    const result = await w.importIt(shown);
+    expect(result, JSON.stringify(result)).toMatchObject({
       ok: true,
       data: { imported: 1 },
     });
