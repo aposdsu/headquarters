@@ -16,6 +16,8 @@ const EXEMPT: Record<string, string> = {
   "app/api/messages/restored/route.ts":
     "called by the messages service, signed",
   "app/test/mocks/google/decide/route.ts": "test stand-in, not in production",
+  "app/test/mocks/outside/[...path]/route.ts":
+    "test stand-in, not in production",
   "app/test/mocks/picker/route.ts": "test stand-in, not in production",
   "app/unsubscribe/[token]/one-click/route.ts":
     "mail providers post it without an Origin",
