@@ -365,7 +365,12 @@ export function PeopleList({
         a.name.localeCompare(b.name),
     );
   if (found.length === 0) {
-    if (!search) return null;
+    if (!search)
+      return (
+        <p role="status" className="py-2 text-fg-muted">
+          No other members.
+        </p>
+      );
     return (
       <p role="status" className="py-6 text-center text-fg-muted">
         {`No members match "${search}".`}
