@@ -129,7 +129,8 @@ describe("The table of who may do what covers the app", () => {
     const table = rows(root);
     const actions = filesUnder("server/actions").flatMap((file) =>
       [...read(file).matchAll(/export const (\w+) = defineAction\(/g)].map(
-        (m) => `${file.replace(/^.*\//, "").replace(/\.ts$/, "")}.${m[1]}`,
+        (m) =>
+          `${(/^server\/actions\/[^/]+\//.test(file) ? file.replace(/\/[^/]+$/, "") : file).replace(/^.*\//, "").replace(/\.ts$/, "")}.${m[1]}`,
       ),
     );
     expect(actions.length).toBeGreaterThan(50);
