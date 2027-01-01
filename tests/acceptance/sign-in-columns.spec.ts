@@ -250,12 +250,25 @@ for (const [name, path] of [
     await page.goto(path);
     await expect(about(page)).toBeVisible();
     await expectLinksTogether(page);
-    // The content ends at its lowest text or its lowest button.
-    let bottom = (await content(page)).bottom;
-    for (const button of await page.getByRole("button").all()) {
-      const box = await button.boundingBox();
-      if (box) bottom = Math.max(bottom, box.y + box.height);
-    }
+    // The content ends at the lowest border box of anything outside the footer
+    // (line boxes, not the text's own glyph boxes, which differ by font).
+    const bottom = await page.evaluate(() => {
+      let lowest = 0;
+      for (const el of Array.from(document.body.querySelectorAll("*"))) {
+        if (
+          el.closest(
+            "footer,[role=contentinfo],script,style,noscript,a[href='/about'],a[href='/privacy']",
+          ) ||
+          el.querySelector("a[href='/about']") ||
+          getComputedStyle(el).visibility === "hidden"
+        )
+          continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) continue;
+        lowest = Math.max(lowest, r.bottom + window.scrollY);
+      }
+      return lowest;
+    });
     const footer = await footerBox(page);
     expect(Math.abs(footer.y - bottom - 24)).toBeLessThanOrEqual(2);
     expect(footer.y + footer.height).toBeLessThan(900 - 100);
