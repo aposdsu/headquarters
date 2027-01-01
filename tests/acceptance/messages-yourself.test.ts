@@ -213,6 +213,8 @@ describe("Message yourself", () => {
 
     expect((await deleteAccount(t.db, by, { memberId: me.id })).ok).toBe(true);
     await deliver();
+    // The daily check runs once a day, so the next one is tomorrow's.
+    later(DAY);
     const found = now().getTime();
     await dailyCheck();
     expect((await hqChat(mine))!.emptiedAt?.getTime()).toBe(found);
