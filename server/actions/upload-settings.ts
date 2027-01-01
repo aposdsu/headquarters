@@ -2,107 +2,35 @@ import { z } from "zod";
 import { chapterSettings } from "../db/schema.ts";
 import { isUsableFolder, uploadSetup } from "../shared-files/uploads.ts";
 import { fieldEntries } from "../audit-changes.ts";
-import { getUploadSettings, storeUploadSettings } from "../storage/files.ts";
+import { getUploadSettings, storeDocumentCap } from "../storage/files.ts";
 import { defineSystemAction, InvalidInput } from "./define.ts";
 
-// How much uploads are compressed. Only the system admin changes it (the
-// Settings page's Server Action checks the visit first).
+// The largest document members can upload. Only the system admin changes it
+// (the Settings page's Server Action checks the visit first).
 
 const MB = 1024 * 1024;
 
-// Ranges are checked together so each error is keyed by its own field, such
-// as "photo.quality". Values that would break uploads are refused.
-const level = z.object({ longestSide: z.number(), quality: z.number() });
-
-const input = z
-  .object({
-    photo: level,
-    graphic: level,
-    imageCapBytes: z.number(),
-    documentCapBytes: z.number(),
-  })
-  .superRefine((settings, ctx) => {
-    const check = (
-      field: string,
-      value: number,
-      min: number,
-      max: number,
-      message: string,
-    ) => {
-      if (!Number.isInteger(value) || value < min || value > max) {
-        ctx.addIssue({ code: "custom", path: [field], message });
-      }
-    };
-    for (const name of ["photo", "graphic"] as const) {
-      const { quality, longestSide } = settings[name];
-      check(
-        `${name}.quality`,
-        quality,
-        50,
-        100,
-        "Enter a quality from 50 to 100.",
-      );
-      check(
-        `${name}.longestSide`,
-        longestSide,
-        640,
-        4096,
-        "Enter a longest side from 640 to 4,096 pixels.",
-      );
-    }
-    check(
-      "imageCapBytes",
-      settings.imageCapBytes,
-      1,
-      5 * MB,
-      "Enter a cap of 5 MB or less. Bigger images fail on phones.",
-    );
-    check(
-      "documentCapBytes",
-      settings.documentCapBytes,
-      1,
-      100 * MB,
-      "Enter a document cap from 1 to 100 MB.",
-    );
-  });
+const input = z.object({
+  documentCapBytes: z
+    .number()
+    .int()
+    .min(MB, "Enter a size from 1 to 100 MB.")
+    .max(100 * MB, "Enter a size from 1 to 100 MB."),
+});
 
 export const saveUploadSettings = defineSystemAction({
   name: "system.upload-settings",
   input,
-  run: async ({ tx, input }) => {
+  run: async ({ tx, input: { documentCapBytes } }) => {
     const was = await getUploadSettings(tx);
-    await storeUploadSettings(tx, input);
+    await storeDocumentCap(tx, documentCapBytes);
     const mb = (bytes: number) => `${Math.round((bytes / MB) * 100) / 100} MB`;
-    const px = (n: number) => `${n.toLocaleString("en-US")} px`;
-    const field = (name: string, before: string, after: string) => ({
-      field: name,
-      before,
-      after,
-    });
-    // Named as the Uploads page names them.
     return [
-      field(
-        "Photos: Quality",
-        `${was.photo.quality}`,
-        `${input.photo.quality}`,
-      ),
-      field(
-        "Photos: Longest side",
-        px(was.photo.longestSide),
-        px(input.photo.longestSide),
-      ),
-      field(
-        "Graphics: Quality",
-        `${was.graphic.quality}`,
-        `${input.graphic.quality}`,
-      ),
-      field(
-        "Graphics: Longest side",
-        px(was.graphic.longestSide),
-        px(input.graphic.longestSide),
-      ),
-      field("Images", mb(was.imageCapBytes), mb(input.imageCapBytes)),
-      field("Documents", mb(was.documentCapBytes), mb(input.documentCapBytes)),
+      {
+        field: "Documents",
+        before: mb(was.documentCapBytes),
+        after: mb(documentCapBytes),
+      },
     ];
   },
   audit: (_input, changes) =>

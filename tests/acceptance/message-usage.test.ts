@@ -304,21 +304,24 @@ async function world({ switchState = "everyone", token = true } = {}) {
         problems: words(problems),
       };
     },
-    async saveAlert(input: Record<string, unknown>) {
-      const { saveAlertSettings } = await load(
-        "@root/server/actions/alert-settings.ts",
-      );
-      return saveAlertSettings(db, {
-        meter: "messages",
-        on: true,
-        first: 60,
-        second: 80,
-        pace: false,
-        me: true,
-        advisor: true,
-        memberIds: [],
-        ...input,
+    /** Saves who gets the alerts; the levels and the switch are not choices. */
+    async saveAlert(input: { memberIds?: string[]; advisorEmail?: string }) {
+      const actions = await load("@root/server/actions/alert-settings.ts");
+      const people = await actions.saveAlertRecipients(db, {
+        memberIds: input.memberIds ?? [],
       });
+      if (!people.ok) return people;
+      return actions.saveAdvisorEmail(db, {
+        email: input.advisorEmail ?? ADVISOR,
+      });
+    },
+    async member(email: string) {
+      return (
+        await db
+          .insert(s.members)
+          .values({ firstName: "Test", lastName: email.split("@")[0], email })
+          .returning()
+      )[0].id as string;
     },
     async saveLimit(mostPeople: number | null) {
       const { saveMessageSettings } = await load(
@@ -430,11 +433,6 @@ describe("With messages switched off", () => {
     await w.sweep();
     expect(w.cloudflare.requests).toEqual([]);
     expect((await w.page()).messages).toBeNull();
-    expect(await w.saveAlert({})).toMatchObject({
-      ok: false,
-      error: "not-found",
-    });
-    expect(await w.stored("alert:messages")).toBeUndefined();
   });
 });
 
@@ -689,20 +687,6 @@ describe("The System page's Messages row in the Limits box", () => {
 });
 
 describe("Messages usage alerts", () => {
-  it("Confirm the messages alert starts on at 60% and 80% to the system admin and the advisor", async () => {
-    const w = await world();
-    const { getAlertSettings } = await load("@root/server/meter-alerts.ts");
-    expect((await getAlertSettings(w.db)).messages).toEqual({
-      on: true,
-      first: 60,
-      second: 80,
-      pace: false,
-      me: true,
-      advisor: true,
-      memberIds: [],
-    });
-  });
-
   it("Confirm passing 60% and then 80% of a limit emails the system admin and the advisor once per level for each day", async () => {
     const w = await world();
     const both = [ADVISOR, ADMIN];
@@ -787,20 +771,24 @@ describe("Messages usage alerts", () => {
     expect(w.sentTo()).toEqual([...both, ...both].sort());
   });
 
-  it("Confirm the messages alert emails nobody when off, and follows changed levels and people", async () => {
+  it("Confirm the messages alert has no off switch or level to change: 85% of requests emails the system admin and the advisor, and nothing below 60% does", async () => {
     const w = await world();
+    w.cloudflare.state.numbers = { ...QUIET, requests: 55_000 };
+    await w.sweep();
+    expect(w.sentTo()).toEqual([]);
     w.cloudflare.state.numbers = { ...QUIET, requests: 85_000 };
-    expect(await w.saveAlert({ on: false })).toMatchObject({ ok: true });
     await w.sweep();
-    expect(w.sentTo()).toEqual([]);
+    expect(w.sentTo()).toEqual([ADVISOR, ADMIN].sort());
+  });
 
+  it("Confirm the messages alert follows the chosen recipients and the advisor address, and always reaches every system admin", async () => {
+    const w = await world();
+    const chosen = await w.member("chosen@example.test");
     expect(
-      await w.saveAlert({ first: 90, second: null, advisor: false }),
+      await w.saveAlert({ memberIds: [chosen], advisorEmail: "" }),
     ).toMatchObject({ ok: true });
-    await w.sweep();
-    expect(w.sentTo()).toEqual([]);
     w.cloudflare.state.numbers = { ...QUIET, requests: 90_000 };
     await w.sweep();
-    expect(w.sentTo()).toEqual([ADMIN]);
+    expect(w.sentTo()).toEqual(["chosen@example.test", ADMIN].sort());
   });
 });

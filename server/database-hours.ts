@@ -1,6 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 import { format } from "date-fns";
 import { z } from "zod";
+import { ALERT_LEVELS } from "../lib/alerts.ts";
 import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { ErrorClient } from "./errors.ts";
@@ -11,7 +12,6 @@ import { deliverSoon, type Handlers } from "./jobs/outbox.ts";
 import {
   alertEmailHandlers,
   alertMessage,
-  getAlertSettings,
   gigabytes,
   levelsReached,
   queueAlertOnce,
@@ -20,8 +20,8 @@ import {
 // The database-hours alert: Neon's free plan stops the database when the
 // month's hours run out, or the data it may send out does, so the daily sweep
 // reads both from Neon's project details endpoint, the only usage Neon's free
-// plan reports. It emails the people the system admin chose at the chosen levels
-// of each, or once the month is on pace to run out, one email about each.
+// plan reports. It emails the system admins and the people chosen at fixed
+// levels of each, or once the month is on pace to run out, one email about each.
 
 const KIND = "database-hours-alert";
 export const FREE_CU_HOURS = 100;
@@ -229,8 +229,7 @@ export function checkDatabaseHours(deps: {
   env?: Record<string, string | undefined>;
 }): DailyTask {
   return async ({ db, qstash }) => {
-    const alert = (await getAlertSettings(db))["database-hours"];
-    if (!alert.on) return;
+    const alert = ALERT_LEVELS["database-hours"];
     let usage: Usage;
     try {
       const env = deps.env ?? process.env;
@@ -275,7 +274,6 @@ export function checkDatabaseHours(deps: {
       const sending = await queueAlertOnce(db, {
         kind: KIND,
         keys: reached.map((level) => prefix + level),
-        alert,
         message: () =>
           limitMessage(appName(settings), limit, usage, at, timeZone),
       });

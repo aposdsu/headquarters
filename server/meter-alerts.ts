@@ -3,7 +3,7 @@ import { format, startOfDay, subDays } from "date-fns";
 import { eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import {
-  ALERT_DEFAULTS,
+  ALERT_LEVELS,
   METER_LABELS,
   METERS,
   type Alert,
@@ -12,13 +12,7 @@ import {
 import { appName, getChapterSettings } from "./chapter-settings.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
-import {
-  accounts,
-  chapterSettings,
-  jobCalls,
-  members,
-  outbox,
-} from "./db/schema.ts";
+import { chapterSettings, jobCalls, members, outbox } from "./db/schema.ts";
 import {
   emailsSentOn,
   escapeHtml,
@@ -44,25 +38,35 @@ import { allIn, mapIn } from "./in-turn.ts";
 // stored files and what Messages used. Database hours are checked in
 // database-hours.ts.
 
-const rowName = (meter: Meter) => `alert:${meter}`;
+const RECIPIENTS = "alertRecipients";
+const oldRowName = (meter: Meter) => `alert:${meter}`;
 
-export async function getAlertSettings(
-  db: Database,
-): Promise<Record<Meter, Alert>> {
+/**
+ * The people the system admin chose to get every alert, besides the system
+ * admins. Until the first save, whoever the earlier per-alert choices named.
+ */
+export async function getAlertRecipients(db: Database): Promise<string[]> {
   const rows = await db
     .select()
     .from(chapterSettings)
-    .where(inArray(chapterSettings.name, METERS.map(rowName)));
-  const saved = new Map(rows.map((r) => [r.name, r.value]));
-  return Object.fromEntries(
-    METERS.map((meter) => [
-      meter,
-      {
-        ...ALERT_DEFAULTS[meter],
-        ...JSON.parse(saved.get(rowName(meter)) ?? "{}"),
-      },
-    ]),
-  ) as Record<Meter, Alert>;
+    .where(
+      inArray(chapterSettings.name, [RECIPIENTS, ...METERS.map(oldRowName)]),
+    );
+  const saved = rows.find((r) => r.name === RECIPIENTS);
+  if (saved) return z.array(z.uuid()).parse(JSON.parse(saved.value));
+  const earlier = rows.flatMap((r) => {
+    const alert = JSON.parse(r.value);
+    return alert.on === false ? [] : ((alert.memberIds ?? []) as string[]);
+  });
+  return [...new Set(earlier)];
+}
+
+export async function storeAlertRecipients(db: Database, memberIds: string[]) {
+  const value = JSON.stringify(memberIds);
+  await db
+    .insert(chapterSettings)
+    .values({ name: RECIPIENTS, value })
+    .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
 }
 
 /** The meters there are now: Messages has one only while it's on for anyone. */
@@ -71,31 +75,14 @@ export async function shownMeters(db: Database): Promise<Meter[]> {
   return METERS.filter((meter) => meter !== "messages" || messages);
 }
 
-export async function storeAlert(db: Database, meter: Meter, alert: Alert) {
-  const value = JSON.stringify(alert);
-  await db
-    .insert(chapterSettings)
-    .values({ name: rowName(meter), value })
-    .onConflictDoUpdate({ target: chapterSettings.name, set: { value } });
-}
-
-/**
- * Takes a member off every alert that chose them. One left with nobody goes to
- * the system admin, since an alert that's on always reaches someone.
- */
+/** Takes a member off the alerts' recipients. System admins always get them. */
 export async function dropFromAlerts(tx: Database, memberId: string) {
-  for (const [meter, alert] of Object.entries(await getAlertSettings(tx))) {
-    if (!alert.memberIds.includes(memberId)) continue;
-    const memberIds = alert.memberIds.filter((id) => id !== memberId);
-    const left = { ...alert, memberIds };
-    // An advisor ticked with no address saved, or a member with no email,
-    // gets nothing either.
-    const reaches = (await alertAddresses(tx, left)).length > 0;
-    await storeAlert(tx, meter as Meter, {
-      ...left,
-      me: alert.me || !reaches,
-    });
-  }
+  const chosen = await getAlertRecipients(tx);
+  if (!chosen.includes(memberId)) return;
+  await storeAlertRecipients(
+    tx,
+    chosen.filter((id) => id !== memberId),
+  );
 }
 
 /** The addresses the system admin and the advisor get email at. */
@@ -114,25 +101,24 @@ export async function ownerAddresses(db: Database) {
   };
 }
 
-/** Where an alert's email goes, each address once. */
-export async function alertAddresses(
-  db: Database,
-  alert: Alert,
-): Promise<string[]> {
-  const owners = await ownerAddresses(db);
-  const chosen = alert.memberIds.length
+/**
+ * Where an alert's email goes, each address once: every system admin, the
+ * advisor, and the people chosen.
+ */
+export async function alertAddresses(db: Database): Promise<string[]> {
+  const [owners, memberIds] = await allIn(db, [
+    async () => ownerAddresses(db),
+    async () => getAlertRecipients(db),
+  ]);
+  const chosen = memberIds.length
     ? await db
         .select({ email: members.email })
         .from(members)
-        .where(inArray(members.id, alert.memberIds))
+        .where(inArray(members.id, memberIds))
     : [];
   return [
     ...new Set(
-      [
-        ...(alert.me ? owners.me : []),
-        ...(alert.advisor ? owners.advisor : []),
-        ...chosen.map((m) => m.email ?? ""),
-      ]
+      [...owners.me, ...owners.advisor, ...chosen.map((m) => m.email ?? "")]
         .map((a) => a.trim())
         .filter(Boolean),
     ),
@@ -330,12 +316,10 @@ export async function queueAlertOnce(
   {
     kind,
     keys,
-    alert,
     message,
   }: {
     kind: string;
     keys: string[];
-    alert: Alert;
     message: () => ReturnType<typeof alertMessage>;
   },
 ): Promise<boolean> {
@@ -351,7 +335,7 @@ export async function queueAlertOnce(
   const fresh = keys.filter((key) => !sent.has(key));
   if (fresh.length === 0) return false;
   const words = message();
-  const addresses = await alertAddresses(db, alert);
+  const addresses = await alertAddresses(db);
   await db.transaction(async (tx) => {
     for (const [i, key] of fresh.entries()) {
       await queueSideEffect(tx, {
@@ -369,19 +353,15 @@ export async function queueAlertOnce(
 }
 
 /**
- * The daily check of the meters that are turned on. Each level sends once for
+ * The daily check of the meters. Each level sends once for
  * the day or month counted.
  */
 export function checkMeterAlerts(): DailyTask {
   return async ({ db, qstash }) => {
-    const [settings, chapter] = await allIn(db, [
-      async () => getAlertSettings(db),
-      async () => getChapterSettings(db),
-    ]);
+    const chapter = await getChapterSettings(db);
     let queued = false;
     for (const meter of ["emails", "jobs", "storage", "messages"] as const) {
-      const alert = settings[meter];
-      if (!alert.on) continue;
+      const alert = ALERT_LEVELS[meter];
       for (const reading of await READINGS[meter](
         db,
         now(),
@@ -395,7 +375,6 @@ export function checkMeterAlerts(): DailyTask {
         const sending = await queueAlertOnce(db, {
           kind: KIND,
           keys,
-          alert,
           message: () => composeMessage(appName(chapter), meter, reading),
         });
         queued ||= sending;
