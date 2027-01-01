@@ -308,7 +308,7 @@ export function GiveRoleDialog({
               <Field
                 id="give-term"
                 label="Term"
-                hint="The assignment ends with the term."
+                hint="The grant ends with the term."
               >
                 {(props) => (
                   <select

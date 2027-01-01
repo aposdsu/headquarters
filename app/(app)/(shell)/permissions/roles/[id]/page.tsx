@@ -40,7 +40,7 @@ export default async function RolePage({
         <div className="flex flex-col items-start gap-3">
           <StatusLabel>Built in</StatusLabel>
           <p>
-            Admins have every permission. The role is given from a member&apos;s
+            Admins have every permission. The role is assigned from a member&apos;s
             page or Role assignments, and has no term.
           </p>
           {can(access, "assign-roles") && (

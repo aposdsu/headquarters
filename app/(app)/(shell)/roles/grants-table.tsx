@@ -63,10 +63,10 @@ export function GrantsTable({
         {grants.length === 0 ? (
           <p className="px-4 py-3 text-fg-muted">
             {!termName
-              ? "No assignments."
+              ? "No grants."
               : carries
-                ? `No assignments in ${termName} yet. What's ticked in Carry-over starts with it.`
-                : `No assignments in ${termName}.`}
+                ? `No grants in ${termName} yet. What's ticked in Carry-over starts with it.`
+                : `No grants in ${termName}.`}
           </p>
         ) : (
           <ByWidth desktop={desktop}>

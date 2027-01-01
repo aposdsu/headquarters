@@ -58,7 +58,7 @@ const COPY = {
     adding: "Make admin",
     added: (name: string) => `${name} is now an admin.`,
     removeTitle: (name: string) => `Remove ${name} as an admin?`,
-    removeBody: "They lose admin permissions now. Other assignments stay.",
+    removeBody: "They lose admin permissions now. Other grants stay.",
     remove: "Remove admin",
   },
   system: {

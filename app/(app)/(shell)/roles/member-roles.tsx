@@ -71,7 +71,7 @@ export function AdminDialog({
           description={
             asking === "make"
               ? "Admins can change every permission in the chapter until the role is removed. The role doesn't end with the term."
-              : "They lose admin permissions now. Other assignments stay."
+              : "They lose admin permissions now. Other grants stay."
           }
           footer={
             <>
