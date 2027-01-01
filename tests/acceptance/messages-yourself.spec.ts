@@ -122,29 +122,6 @@ test("Confirm text and links I send to myself stay in my chat, in the order I se
   await expect(log(page)).toContainText("Call the printer");
 });
 
-test("Confirm a photo or file I send to myself stays in my chat", async ({
-  page,
-}, testInfo) => {
-  await openOwnChat(page);
-  await click(button(page, "Add photos, a file, an event or a poll"));
-  const chooser = page.waitForEvent("filechooser");
-  await click(
-    page
-      .getByRole("dialog", { name: "Add to your message" })
-      .getByRole("button", { name: "File", exact: true }),
-  );
-  await (
-    await chooser
-  ).setFiles({
-    name: "notes.pdf",
-    mimeType: "application/pdf",
-    buffer: Buffer.from("%PDF-1.4 remember this"),
-  });
-  await click(button(page, "Send"));
-  await expect(log(page)).toContainText("notes.pdf");
-  await shot(page, testInfo, "messages-yourself-file");
-});
-
 test("Confirm my chat with myself shows no typing or read status and has nothing to block or report", async ({
   page,
 }, testInfo) => {

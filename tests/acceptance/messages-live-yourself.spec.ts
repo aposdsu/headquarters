@@ -50,3 +50,57 @@ test("Confirm a message to myself leaves no unread count, no typing and no Seen,
   await expect(log(a.page)).toContainText("Second note");
   await expectCount(a.page, 0);
 });
+
+test("Confirm a PDF I send to myself stays in my chat after a reload", async ({
+  browser,
+}, testInfo) => {
+  const me = await liveMember();
+  const a = await browserFor(browser, testInfo, me);
+  // No real browser sends the made-up client address, and the upload refuses it.
+  await a.context.setExtraHTTPHeaders({});
+  await a.page.goto("/messages");
+  await click(a.page.getByRole("button", { name: "New message" }));
+  await click(
+    a.page
+      .getByRole("dialog")
+      .last()
+      .getByRole("button", { name: new RegExp(`^${me.name} \\(You\\)`) }),
+  );
+  await expect(
+    a.page.getByRole("textbox", {
+      name: `Message ${me.name} (You)`,
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  await click(
+    a.page.getByRole("button", {
+      name: "Add photos, a file, an event or a poll",
+      exact: true,
+    }),
+  );
+  const picker = a.page.waitForEvent("filechooser");
+  await click(
+    a.page
+      .getByRole("dialog", { name: "Add to your message" })
+      .getByRole("button", { name: "File", exact: true }),
+  );
+  await (
+    await picker
+  ).setFiles({
+    name: "notes.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"),
+  });
+  const sendButton = a.page.getByRole("button", { name: "Send", exact: true });
+  // Enabled only once the upload has arrived.
+  await expect(sendButton).toBeEnabled({ timeout: 20_000 });
+  await click(sendButton);
+  await expect(a.page.getByText("Sending…")).toHaveCount(0);
+  await expect(log(a.page)).toContainText("notes.pdf");
+  await shot(a.page, testInfo, "messages-yourself-live-file");
+
+  await a.page.reload();
+  await expect(log(a.page)).toContainText("notes.pdf");
+  await expect(log(a.page)).toContainText(/PDF · \d/);
+});
