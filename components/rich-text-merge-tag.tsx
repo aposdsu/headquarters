@@ -59,13 +59,11 @@ const HOLDS_LINES = "ul, ol, table, thead, tbody, tfoot, tr";
  */
 export function keepChipsInLines(area: HTMLElement) {
   for (const chip of chipsIn(area)) {
-    let line = chip.previousSibling;
-    if (!(line instanceof HTMLElement)) continue;
-    if (!line.matches(`${LINE}, ${HOLDS_LINES}`)) continue;
-    while (
-      line.matches(HOLDS_LINES) &&
-      line.lastElementChild instanceof HTMLElement
-    ) {
+    const before = chip.previousSibling;
+    if (!(before instanceof Element)) continue;
+    if (!before.matches(`${LINE}, ${HOLDS_LINES}`)) continue;
+    let line: Element = before;
+    while (line.matches(HOLDS_LINES) && line.lastElementChild) {
       line = line.lastElementChild;
     }
     line.append(chip);
