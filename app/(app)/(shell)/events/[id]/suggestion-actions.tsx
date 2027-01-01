@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button, buttonClass } from "@/components/ui/button";
+import { ActionBar, useInPanel } from "@/components/ui/details-panel";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
@@ -83,6 +84,9 @@ export function SuggestionActions({
   }
 
   const waiting = state === "waiting";
+  // Beside the closing queue, it's arranged as on phones, with the buttons in
+  // the panel's footer.
+  const inPanel = useInPanel();
   const status = (
     <Status
       icon={
@@ -92,7 +96,9 @@ export function SuggestionActions({
           <CircleAlert aria-hidden className="text-danger-fg" />
         )
       }
-      under={<span className="hidden lg:inline">{under}</span>}
+      under={
+        <span className={inPanel ? "hidden" : "hidden lg:inline"}>{under}</span>
+      }
     >
       {waiting ? "Waiting for approval" : "Declined"}
     </Status>
@@ -100,23 +106,40 @@ export function SuggestionActions({
 
   return (
     <>
-      <div
-        data-bottom-bar
-        className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents"
-      >
-        <div className="contents lg:order-1 lg:flex lg:flex-col lg:gap-3 lg:rounded-md lg:border lg:border-border-default lg:bg-canvas lg:p-4">
+      <ActionBar className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:contents">
+        <div
+          className={
+            inPanel
+              ? "contents"
+              : "contents lg:order-1 lg:flex lg:flex-col lg:gap-3 lg:rounded-md lg:border lg:border-border-default lg:bg-canvas lg:p-4"
+          }
+        >
           {/* The flash above says it on phones and tablets, where the
               buttons need the room. */}
-          <div className={decide ? "hidden lg:contents" : "contents"}>
+          <div
+            className={
+              !decide ? "contents" : inPanel ? "hidden" : "hidden lg:contents"
+            }
+          >
             {status}
           </div>
           {decide?.passed && (
-            <p className={cn("text-fg-muted max-lg:flex-1", TYPE.small)}>
+            <p
+              className={cn(
+                "text-fg-muted",
+                inPanel ? "flex-1" : "max-lg:flex-1",
+                TYPE.small,
+              )}
+            >
               This event&apos;s date has passed.
             </p>
           )}
           {decide ? (
-            <div className="contents lg:flex lg:flex-col lg:gap-2">
+            <div
+              className={
+                inPanel ? "contents" : "contents lg:flex lg:flex-col lg:gap-2"
+              }
+            >
               {!decide.passed && (
                 <Button
                   variant="primary"
@@ -133,7 +156,11 @@ export function SuggestionActions({
                       "Couldn't approve the event. Check your connection and try again.",
                     )
                   }
-                  className="order-2 flex-1 lg:order-1 lg:h-10 lg:w-full lg:flex-none lg:font-medium"
+                  className={
+                    inPanel
+                      ? "order-2 flex-1"
+                      : "order-2 flex-1 lg:order-1 lg:h-10 lg:w-full lg:flex-none lg:font-medium"
+                  }
                 >
                   {busy === "approve" ? "Approving…" : "Approve"}
                 </Button>
@@ -145,7 +172,7 @@ export function SuggestionActions({
                   setDeclining(true);
                 }}
                 className={cn(
-                  "lg:order-2 lg:h-10 lg:w-full lg:font-medium",
+                  !inPanel && "lg:order-2 lg:h-10 lg:w-full lg:font-medium",
                   !decide.passed && "order-1",
                 )}
               >
@@ -158,14 +185,16 @@ export function SuggestionActions({
               className={buttonClass(
                 "default",
                 "bar",
-                "order-2 lg:h-10 lg:w-full lg:font-medium",
+                inPanel
+                  ? "order-2"
+                  : "order-2 lg:h-10 lg:w-full lg:font-medium",
               )}
             >
               Edit event
             </Link>
           )}
         </div>
-      </div>
+      </ActionBar>
       {decide && (
         <Dialog open={declining} onOpenChange={setDeclining}>
           <DialogContent
