@@ -683,7 +683,19 @@ test("Confirm discarding a draft right after typing, with a save in flight, leav
   await signIn(context, me.email);
   await page.goto(`/events/new?draft=${id}`);
   await expect(titleField(page)).toBeVisible();
+
+  // Hold the save back until Discard has been pressed.
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/events/draft", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await released;
+    return route.continue();
+  });
   await titleField(page).fill(`Typed then discarded ${tag()}`);
+  await expect(page.getByText("Saving…")).toBeVisible({ timeout: 15_000 });
   await click(page.getByRole("button", { name: "Discard draft…" }));
   await click(
     page
@@ -691,9 +703,34 @@ test("Confirm discarding a draft right after typing, with a save in flight, leav
       .or(page.getByRole("dialog", { name: "Discard this draft?" }))
       .getByRole("button", { name: "Discard draft" }),
   );
+  release();
   await expect(page).toHaveURL(/\/events(\?|$)/);
-  await page.waitForTimeout(3_000);
-  expect(await draftsOf(me.id)).toHaveLength(0);
+  await expect
+    .poll(async () => (await draftsOf(me.id)).length, { timeout: 15_000 })
+    .toBe(0);
+  // The held save has now finished; the draft must not come back.
+  await expect(async () => {
+    expect(await draftsOf(me.id)).toHaveLength(0);
+  }).toPass({ timeout: 5_000 });
+});
+
+test("Confirm Cancel straight after typing while offline asks Leave without saving, before any save was tried", async ({
+  context,
+  page,
+}) => {
+  const me = await maker();
+  await signIn(context, me.email);
+  await page.goto("/events/new");
+  await expect(titleField(page)).toBeVisible();
+  await context.setOffline(true);
+  await titleField(page).fill(`Offline leave ${tag()}`);
+  await click(cancelButton(page));
+  const question = leaveQuestion(page);
+  await expect(question).toBeVisible();
+  await expect(question).toContainText("Your changes won't be saved.");
+  await click(question.getByRole("button", { name: "Keep editing" }));
+  await expect(page).toHaveURL(/\/events\/new/);
+  await context.setOffline(false);
 });
 
 test("Confirm the new event form stays filled in until the event opens", async ({
@@ -804,6 +841,56 @@ test(
     await expect(offRow).toBeVisible();
     await expect(offRow.getByText(/Service/)).toHaveCount(0);
     await shot(page, testInfo, "drafts-drawer-calendar");
+  },
+);
+
+test(
+  "Confirm a Drafts drawer row for a draft on the main requirement's calendar shows that calendar's name and dot",
+  { tag: "@both" },
+  async ({ context, page, browser }) => {
+    const me = await maker();
+    const t = tag();
+    const requirement = await requirementNamed(`Hours ${t}`);
+    const title = `On main ${t}`;
+    const id = await seedDraft(browser, me.email, title);
+    const [draft] = await getDb()
+      .select()
+      .from(eventDrafts)
+      .where(eq(eventDrafts.id, id));
+    const form = draft!.form as { values: Record<string, unknown> };
+    await getDb()
+      .update(eventDrafts)
+      .set({
+        form: {
+          ...form,
+          values: {
+            ...form.values,
+            calendar: "main",
+            attendCredit: [{ requirementId: requirement.id }],
+          },
+        },
+      })
+      .where(eq(eventDrafts.id, id));
+
+    await signIn(context, me.email);
+    await page.goto("/events");
+    await openDrawer(page);
+    const row = drawer(page).getByRole("listitem").filter({ hasText: title });
+    await expect(row.getByText(requirement.name)).toBeVisible();
+    const dot = await row
+      .locator("span[aria-hidden='true']")
+      .first()
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          w: r.width,
+          h: r.height,
+          bg: getComputedStyle(el).backgroundColor,
+        };
+      });
+    expect(dot.w).toBe(8);
+    expect(dot.h).toBe(8);
+    expect(dot.bg).not.toBe("rgba(0, 0, 0, 0)");
   },
 );
 
