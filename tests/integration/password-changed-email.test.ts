@@ -374,7 +374,7 @@ it.each([
       subject,
       text: `Hi Jordan,\n\n${happened} If that wasn't you, reset it now:\n${BASE}/forgot-password\n\nIf the email with the link doesn't come, talk to an officer.\n\nYou can connect Google again in Settings, under Account.\n`,
     });
-    expect(sent[0]!.html).toMatch(
+    expect(sent[0]!.after).toMatch(
       /<p>You can connect Google again in Settings, under Account\.<\/p>$/,
     );
   },
