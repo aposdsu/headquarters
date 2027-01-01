@@ -282,7 +282,10 @@ export async function listPositionOverrides(
   });
 }
 
-export type PickerMember = MemberName & { detail: string };
+export type PickerMember = MemberName & {
+  detail: string;
+  photoUrl: string | null;
+};
 
 /**
  * The people the holders picker offers: everyone with an HQ account, by
@@ -315,6 +318,7 @@ export async function pickerMembers(
       pronouns: m.pronouns,
       initials: m.initials,
       detail: [m.pnmClass, m.status?.name].filter(Boolean).join(" · "),
+      photoUrl: m.photoUrl,
     }));
 }
 
