@@ -139,50 +139,46 @@ function PhoneRow({ row, today }: { row: WhoOwesRow; today: string }) {
   const more = row.items.length - 2;
   const several = row.items.length > 1;
   return (
-    <li className="border-border-muted not-first:border-t">
-      <Link
-        href={`/money/members/${row.memberId}`}
-        prefetch={false}
-        aria-labelledby={`${id}-name`}
-        aria-describedby={`${id}-amount ${id}-items ${id}-due`}
-        className="flex items-start gap-3 px-4 py-3 tabular-nums hover:bg-control-hover"
-      >
-        <MemberAvatar initials={row.initials} size={40} />
-        <span className="min-w-0 flex-1">
-          {/* The amount goes under a name too long to share its line. */}
-          <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <span
-              id={`${id}-name`}
-              className={cn("min-w-0 wrap-anywhere", TYPE.itemTitle)}
-            >
-              {row.name}
-            </span>
-            <span
-              id={`${id}-amount`}
-              className={cn("ml-auto font-semibold", TYPE.body)}
-            >
-              <Cents cents={row.owedCents} />
-            </span>
-          </span>
-          <span
-            id={`${id}-items`}
-            className={cn("block text-fg-muted", TYPE.small)}
+    // Only the name is in the link, which is stretched over the row: its name
+    // is then all the text the link shows.
+    <li className="relative flex items-start gap-3 border-border-muted px-4 py-3 tabular-nums not-first:border-t hover:bg-control-hover">
+      <MemberAvatar initials={row.initials} size={40} />
+      <div className="min-w-0 flex-1">
+        {/* The amount goes under a name too long to share its line. */}
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <Link
+            href={`/money/members/${row.memberId}`}
+            prefetch={false}
+            aria-describedby={`${id}-amount ${id}-items ${id}-due`}
+            className={cn(
+              "min-w-0 wrap-anywhere after:absolute after:inset-0",
+              TYPE.itemTitle,
+            )}
           >
-            <ul>
-              {row.items.slice(0, 2).map((item) => (
-                <Item key={item.key} item={item} several={several} />
-              ))}
-            </ul>
-            {more > 0 && <span className="block">and {more} more</span>}
+            {row.name}
+          </Link>
+          <span
+            id={`${id}-amount`}
+            className={cn("ml-auto font-semibold", TYPE.body)}
+          >
+            <Cents cents={row.owedCents} />
           </span>
-          <DueLine
-            row={row}
-            today={today}
-            id={`${id}-due`}
-            className={cn("mt-1", TYPE.small)}
-          />
-        </span>
-      </Link>
+        </div>
+        <div id={`${id}-items`} className={cn("text-fg-muted", TYPE.small)}>
+          <ul>
+            {row.items.slice(0, 2).map((item) => (
+              <Item key={item.key} item={item} several={several} />
+            ))}
+          </ul>
+          {more > 0 && <span className="block">and {more} more</span>}
+        </div>
+        <DueLine
+          row={row}
+          today={today}
+          id={`${id}-due`}
+          className={cn("mt-1", TYPE.small)}
+        />
+      </div>
     </li>
   );
 }
@@ -450,7 +446,10 @@ export function WhoOwes({
               <table className="w-full text-sm leading-5 max-md:hidden @max-[22.5rem]:hidden">
                 <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
                   <tr className="h-9 text-left">
-                    <th aria-sort={sorted("name")} className="px-4">
+                    <th
+                      aria-sort={sorted("name")}
+                      className="px-3 @min-[47.5rem]:px-4"
+                    >
                       <span className="flex flex-wrap items-center gap-x-3">
                         {sortButton("name")}
                         {sortButton("next", "@min-[47.5rem]:hidden")}
@@ -458,7 +457,7 @@ export function WhoOwes({
                     </th>
                     <th
                       aria-sort={sorted("owed")}
-                      className="px-4 text-right whitespace-nowrap @max-[30rem]:whitespace-normal"
+                      className="px-3 text-right whitespace-nowrap @max-[30rem]:whitespace-normal @min-[47.5rem]:px-4"
                     >
                       {sortButton("owed")}
                     </th>
@@ -468,7 +467,9 @@ export function WhoOwes({
                     >
                       {sortButton("next")}
                     </th>
-                    <th className="w-full px-4 font-semibold">Description</th>
+                    <th className="px-3 font-semibold @min-[47.5rem]:w-full @min-[47.5rem]:px-4">
+                      Description
+                    </th>
                     <th
                       aria-sort={sorted("status")}
                       className={cn("px-4", WIDE_ONLY)}
@@ -485,8 +486,8 @@ export function WhoOwes({
                         key={r.memberId}
                         className="relative h-11 border-t border-border-muted align-top tabular-nums hover:bg-control-hover"
                       >
-                        <td className="px-4 py-3">
-                          <div className="max-w-55 min-w-32 @min-[47.5rem]:min-w-40">
+                        <td className="px-3 py-3 @min-[47.5rem]:px-4">
+                          <div className="max-w-55 min-w-20 @min-[47.5rem]:min-w-40">
                             {/* The link covers the row. */}
                             <Link
                               href={`/money/members/${r.memberId}`}
@@ -508,7 +509,7 @@ export function WhoOwes({
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold whitespace-nowrap">
+                        <td className="px-3 py-3 text-right font-semibold whitespace-nowrap @min-[47.5rem]:px-4">
                           <Cents cents={r.owedCents} />
                         </td>
                         <td
@@ -526,7 +527,7 @@ export function WhoOwes({
                             <span className="text-fg-muted">–</span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-3 py-3 @min-[47.5rem]:px-4">
                           {r.items.length ? (
                             <ul className="min-w-32 @min-[47.5rem]:min-w-50">
                               {r.items.map((item) => (
@@ -553,8 +554,8 @@ export function WhoOwes({
                   })}
                   {show !== "paid" && (
                     <tr className="h-11 border-t border-border-default bg-canvas-subtle font-semibold tabular-nums">
-                      <td className="px-4 py-2">Total</td>
-                      <td className="px-4 py-2 text-right whitespace-nowrap">
+                      <td className="px-3 py-2 @min-[47.5rem]:px-4">Total</td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap @min-[47.5rem]:px-4">
                         <Cents cents={owed} />
                       </td>
                       <td className={WIDE_ONLY} />
