@@ -68,7 +68,7 @@ import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 // Importing a spreadsheet of people, screens: choosing the file, matching its
 // columns, the preview with each row's result, the Done step, and what the
 // invitation list then shows for people imported without an email (the "No
-// email" status, "Imported <date>" and "Add email"). The rules and the emails
+// email" status, "Added <date>" and "Add email"). The rules and the emails
 // are in people-import.test.ts; the switched-off server is in
 // people-import.switches-off.spec.ts.
 //
@@ -339,7 +339,7 @@ test("Confirm rows with a missing name, a malformed email or a duplicate are mar
   expect(await memberWithName("Bad", `Email${t}`)).toHaveLength(0);
 });
 
-test("Confirm a row without an email shows No email in the preview, is imported as a record nobody contacts, and the invitation list shows it as No email, Imported with the date, with an Add email button", async ({
+test("Confirm a row without an email shows No email in the preview, is imported as a record nobody contacts, and the invitation list shows it as No email, Added with the date, with an Add email button", async ({
   context,
   page,
 }, testInfo) => {
@@ -386,7 +386,7 @@ test("Confirm a row without an email shows No email in the preview, is imported 
   const row = invitationRow(page, nia.name);
   await expect(row).toBeVisible();
   await expect(row).toContainText("No email");
-  await expect(row).toContainText(`Imported ${shortDate()}`);
+  await expect(row).toContainText(`Added ${shortDate()}`);
   await expect(row.getByRole("button", { name: "Add email" })).toBeVisible();
   await expect(
     invitationRow(page, pat.name).getByRole("button", { name: "Add email" }),
