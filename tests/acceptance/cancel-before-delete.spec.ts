@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
-import { test, expect } from "../support/test";
+import { test, expect as baseExpect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
   credits,
@@ -27,8 +27,8 @@ import { eventCancelledEmail } from "../../server/email/event-cancelled.ts";
 import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 import { makeMember } from "./roster-helpers";
 
-// Cancel before delete. An event with people on it is cancelled, with
-// a reason, before it can be deleted. "People on it" is a sign-up, a waiting
+// Cancel before delete. An event with participants is cancelled, with
+// a reason, before it can be deleted. A participant is a sign-up, a waiting
 // list entry, a guest, a check-in or credit given.
 //
 // What these tests expect (assumed where the design gives no exact name):
@@ -45,7 +45,8 @@ import { makeMember } from "./roster-helpers";
 needsDatabase();
 test.use({ serviceWorkers: "block" });
 test.describe.configure({ timeout: 120_000 });
-const quick = expect.configure({ timeout: 30_000 });
+// Opening a confirmation asks the server what it would change first.
+const expect = baseExpect.configure({ timeout: 30_000 });
 
 const tag = () => randomUUID().slice(0, 6);
 const MAIN = (page: Page) => page.getByRole("main");
@@ -179,7 +180,7 @@ const deleteButton = (dialog: Locator) =>
 test.describe("Cancel before delete", () => {
   // ---- a reason for cancelling, on screen ---------------------------------
 
-  test("Confirm cancelling an event with people on it asks for a Reason, keeps Cancel event dimmed with an explanation until one is written, and spaces alone don't count", async ({
+  test("Confirm cancelling an event with participants asks for a Reason, keeps Cancel event dimmed with an explanation until one is written, and spaces alone don't count", async ({
     context,
     page,
   }, testInfo) => {
@@ -279,7 +280,7 @@ test.describe("Cancel before delete", () => {
     }
   });
 
-  test("Confirm cancelling a repeating event asks for the reason when any chosen date has people, says which, and not when none has", async ({
+  test("Confirm cancelling a repeating event asks for the reason when any chosen date has participants, says which, and not when none has", async ({
     context,
     page,
   }) => {
@@ -302,9 +303,7 @@ test.describe("Cancel before delete", () => {
 
     await click(dialog.getByRole("radio", { name: /^All events/ }));
     await expect(
-      dialog.getByText(
-        "Required because 2 of these dates have people signed up.",
-      ),
+      dialog.getByText("Required because 2 of these dates have participants."),
     ).toBeVisible();
     await expect(cancelButton(dialog)).toHaveAttribute("aria-disabled", "true");
     await dialog.getByLabel("Reason").fill("The venue is closed.");
@@ -352,7 +351,7 @@ test.describe("Cancel before delete", () => {
     expect(await cancelledAt(ev.id)).not.toBeNull();
   });
 
-  test("Confirm the server refuses cancelling a series without a reason when any chosen date has people, cancelling none of them, and accepts it when none has", async () => {
+  test("Confirm the server refuses cancelling a series without a reason when any chosen date has participants, cancelling none of them, and accepts it when none has", async () => {
     const series = await makeSeries();
     await putOn(series.ids[2]!, "sign-up");
     const refused = await cancelEvent(db(), await asExec(), {
@@ -449,7 +448,7 @@ test.describe("Cancel before delete", () => {
     });
   }
 
-  test("Confirm a cancelled event with people on it can be deleted from More actions with no second notice: the dialog has no notification row and the toast is Deleted.", async ({
+  test("Confirm a cancelled event with participants can be deleted from More actions with no second notice: the dialog has no notification row and the toast is Deleted.", async ({
     context,
     page,
   }, testInfo) => {
@@ -481,7 +480,7 @@ test.describe("Cancel before delete", () => {
     expect(told.filter((n) => n.kind === "event-deleted")).toHaveLength(0);
   });
 
-  test("Confirm the server deletes a cancelled event with people on it, and one nobody is on, and tells nobody a second time", async () => {
+  test("Confirm the server deletes a cancelled event with participants, and one nobody is on, and tells nobody a second time", async () => {
     const withPeople = await makeEventWith();
     expect(
       (
@@ -547,7 +546,9 @@ test.describe("Cancel before delete", () => {
     ).toBeVisible();
     await expect(deleteButton(dialog)).toHaveCount(0);
     await expect(
-      dialog.getByRole("button", { name: "Close", exact: true }),
+      dialog
+        .getByRole("button", { name: "Close", exact: true })
+        .filter({ hasText: "Close" }),
     ).toBeVisible();
     await shot(page, testInfo, "delete-refused-someone-signed-up");
     expect(await exists(ev.id)).toBe(true);
@@ -583,7 +584,7 @@ test.describe("Cancel before delete", () => {
     );
     await click(dialog.getByRole("radio", { name: /^All events/ }));
     const why =
-      "2 of these dates have people on them, so the event can't be deleted: Tue, Mar 12 and Tue, Mar 19. Cancel those dates first, or choose other dates.";
+      "2 of these dates have participants, so the event can't be deleted: Tue, Mar 12 and Tue, Mar 19. Cancel those dates first, or choose other dates.";
     await expect(dialog.getByText(why)).toBeVisible();
     await expect(deleteButton(dialog)).toBeDisabled();
     await shot(page, testInfo, "delete-series-undeletable-dates");
@@ -602,13 +603,13 @@ test.describe("Cancel before delete", () => {
     await click(page.getByRole("menuitem", { name: DELETE }));
     const again = dialogNamed(page, "Delete this event?");
     await click(again.getByRole("radio", { name: /^All events/ }));
-    await expect(again.getByText(/people on (them|it)/)).toHaveCount(0);
+    await expect(again.getByText(/participants/)).toHaveCount(0);
     await click(deleteButton(again));
     await expect(page).toHaveURL(/\/events(\?.*)?$/);
     for (const id of series.ids) expect(await exists(id)).toBe(false);
   });
 
-  test("Confirm the server deletes none of a series' dates when any chosen date has people on it and isn't cancelled", async () => {
+  test("Confirm the server deletes none of a series' dates when any chosen date has participants and isn't cancelled", async () => {
     const series = await makeSeries();
     await putOn(series.ids[1]!, "sign-up");
     const refused = await deleteEvent(db(), await asExec(), {
@@ -625,7 +626,7 @@ test.describe("Cancel before delete", () => {
     expect(await exists(series.ids[1]!)).toBe(true);
   });
 
-  test("Confirm deleting a calendar never deletes an event with people on it that isn't cancelled", async () => {
+  test("Confirm deleting a calendar never deletes an event with participants that isn't cancelled", async () => {
     // Only the rule itself can be reached without a calendar's own screens: the
     // event delete refuses, whoever asks. Calendar and requirement deletion are
     // covered where they live (calendar-settings.test.ts, requirements).
