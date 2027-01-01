@@ -68,8 +68,8 @@ test("Confirm typing a page's name finds it with where it lives, and tasks or re
   await signIn(context, SEEDED.exec);
   await page.goto("/");
   await openSearch(page);
-  await type(page, "closing queue");
-  await expect(result(page, /Closing queue.*Officer/)).toBeVisible();
+  await type(page, "approvals");
+  await expect(result(page, /Approvals.*Officer/)).toBeVisible();
   await type(page, "leaderboards");
   await expect(result(page, /Leaderboards.*Chapter/)).toBeVisible();
   await type(page, "dues");
@@ -79,9 +79,9 @@ test("Confirm typing a page's name finds it with where it lives, and tasks or re
     await expect(result(page, /^Requirements/)).toBeVisible();
     await expect(result(page, /Manage requirements.*Officer/)).toBeVisible();
   }
-  await type(page, "closing queue");
-  await click(result(page, /Closing queue.*Officer/));
-  await expect(page).toHaveURL(/\/closing-queue/);
+  await type(page, "approvals");
+  await click(result(page, /Approvals.*Officer/));
+  await expect(page).toHaveURL(/\/approvals/);
 });
 
 test("Confirm an admin finds Groups and positions under Officer and Audit log under Admin", async ({
@@ -141,7 +141,7 @@ test("Confirm a member without officer permissions never gets an officer or admi
   await page.goto("/");
   await openSearch(page);
   for (const text of [
-    "Closing queue",
+    "Approvals",
     "Manage requirements",
     "Groups and positions",
     "Audit log",
