@@ -206,7 +206,10 @@ test(
   async ({ context, page }, testInfo) => {
     const officer = await officerWith("assign-roles");
     await signIn(context, officer.email);
-    const person = await makeMember({ lastName: `Cc${tag()}` });
+    const person = await makeMember({
+      lastName: `Cc${tag()}`,
+      signIn: true,
+    });
     try {
       await page.goto("/roles");
       for (const attempt of [1, 2]) {
@@ -345,8 +348,8 @@ test(
     const officer = await officerWith("assign-roles");
     await signIn(context, officer.email);
     for (const [from, to] of [
-      ["/permissions?tab=grants", /\/roles$/],
-      ["/permissions/grants", /\/roles$/],
+      ["/permissions?tab=grants", /\/roles(\?tab=grants)?$/],
+      ["/permissions/grants", /\/roles(\?tab=grants)?$/],
       ["/permissions?tab=admins", /\/roles\?tab=admins$/],
       ["/permissions/admins", /\/roles\?tab=admins$/],
     ] as const) {

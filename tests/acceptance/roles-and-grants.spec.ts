@@ -521,9 +521,18 @@ test("Confirm Assign a role says under the Role select what the chosen role allo
     });
     await expect(allows).toBeVisible();
     // It sits under the select, in small muted text.
-    const select = (await role.boundingBox())!;
-    const line = (await allows.boundingBox())!;
-    expect(line.y).toBeGreaterThanOrEqual(select.y + select.height - 1);
+    // Both boxes are read in one frame: a sheet still sliding in would move one
+    // between two separate reads.
+    const gap = await allows.evaluate(
+      (line, selectEl) => {
+        return (
+          line.getBoundingClientRect().top -
+          selectEl!.getBoundingClientRect().bottom
+        );
+      },
+      await role.elementHandle(),
+    );
+    expect(gap).toBeGreaterThanOrEqual(-1);
     const style = await allows.evaluate((el) => {
       const s = getComputedStyle(el);
       return { size: parseFloat(s.fontSize), color: s.color };
