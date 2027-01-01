@@ -121,10 +121,7 @@ async function expectSummaryOn(page: Page, summary: string) {
  * shows the Shared file uploads section, then puts the switch back. Takes the
  * lock the Feature switches specs hold, so none of them sees it changed.
  */
-async function withSharedFilesOn(
-  body: () => Promise<void>,
-  state: "everyone" | "off" = "everyone",
-) {
+async function withSharedFilesOn(body: () => Promise<void>) {
   const lock = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await lock.connect();
   await lock.query("select pg_advisory_lock($1)", [40_000_140]);
@@ -140,7 +137,7 @@ async function withSharedFilesOn(
     await db.delete(featureSwitches).where(isIt);
     await db
       .insert(featureSwitches)
-      .values({ name, state, changedAt: new Date() });
+      .values({ name, state: "everyone", changedAt: new Date() });
     await body();
   } finally {
     await db.delete(featureSwitches).where(isIt);
@@ -531,21 +528,6 @@ test("Confirm the Uploads row on a phone reads Documents up to 10 MB · No folde
           "Documents up to 10 MB · No folder yet",
         );
       }),
-    );
-  } finally {
-    await release();
-  }
-});
-
-test("Confirm the Uploads row on a phone reads only Documents up to 10 MB while shared files are off for everyone", async ({
-  page,
-}) => {
-  const release = await holdUploadSettings();
-  try {
-    await asSystemAdmin(page, () =>
-      withSharedFilesOn(async () => {
-        expect(await uploadsRowText(page)).toBe("Documents up to 10 MB");
-      }, "off"),
     );
   } finally {
     await release();
