@@ -7,7 +7,7 @@ import { allIn } from "./in-turn.ts";
 import { isOn } from "./features/check.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
-import { can, type Access } from "./permissions/check.ts";
+import { can, editsACalendar, type Access } from "./permissions/check.ts";
 import { listSuggestions } from "./suggestions.ts";
 
 // Everything waiting on one member's approval, gathered for the Approvals
@@ -172,7 +172,12 @@ export async function listApprovals(
   if (events && (can(access, "close-events") || closedEvents.length > 0)) {
     result.kinds.push("closed-events");
   }
-  if (events && (can(access, "edit-all-calendars") || suggestions.length)) {
+  if (
+    events &&
+    (can(access, "edit-all-calendars") ||
+      editsACalendar(access) ||
+      suggestions.length)
+  ) {
     result.kinds.push("suggested-events");
   }
   if (blog && can(access, "publish-blog-posts"))

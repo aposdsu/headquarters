@@ -6,7 +6,7 @@ import { admins, grants, notifications } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
-import { officerWith } from "./officer-table-helpers";
+import { officerWith, revoke } from "./officer-table-helpers";
 import { main, makeMember, tag } from "./roster-helpers";
 
 // Who can give roles, as people see it: an officer with "Assign roles" who
@@ -314,30 +314,34 @@ test(
   { tag: "@both" },
   async ({ context, page }, testInfo) => {
     const officer = await officerWith("change-permissions");
-    await signIn(context, officer.email);
-    const person = await makeMember({ lastName: `Cc${tag()}` });
+    try {
+      await signIn(context, officer.email);
+      const person = await makeMember({ lastName: `Cc${tag()}` });
 
-    await page.goto("/roles");
-    await expect(page.getByText("You don't have access.")).toBeVisible();
-    await shot(page, testInfo, "assign-roles-no-roles-given");
+      await page.goto("/roles");
+      await expect(page.getByText("You don't have access.")).toBeVisible();
+      await shot(page, testInfo, "assign-roles-no-roles-given");
 
-    await page.goto("/permissions");
-    await expect(
-      main(page).getByRole("link", { name: /^Event organiser/ }),
-    ).toBeVisible();
-    await expect(page.getByRole("tab", { name: /^Assignments/ })).toHaveCount(
-      0,
-    );
-    await expect(page.getByRole("tab", { name: /^Admins/ })).toHaveCount(0);
+      await page.goto("/permissions");
+      await expect(
+        main(page).getByRole("link", { name: /^Event organiser/ }),
+      ).toBeVisible();
+      await expect(page.getByRole("tab", { name: /^Assignments/ })).toHaveCount(
+        0,
+      );
+      await expect(page.getByRole("tab", { name: /^Admins/ })).toHaveCount(0);
 
-    await page.goto(`/members/${person.id}`);
-    await expect(main(page).getByText(person.lastName).first()).toBeVisible();
-    await expect(main(page).getByRole("region", { name: "Roles" })).toHaveCount(
-      0,
-    );
-    await expect(
-      page.getByRole("button", { name: "Assign a role" }),
-    ).toHaveCount(0);
+      await page.goto(`/members/${person.id}`);
+      await expect(main(page).getByText(person.lastName).first()).toBeVisible();
+      await expect(
+        main(page).getByRole("region", { name: "Roles" }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Assign a role" }),
+      ).toHaveCount(0);
+    } finally {
+      await revoke(officer.id, "change-permissions");
+    }
   },
 );
 
