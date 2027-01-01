@@ -9,6 +9,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -90,6 +91,7 @@ export function PanelLink({
   className,
   children,
   open,
+  onKeyUp,
 }: {
   /** The row's id, so focus can go back to it when the panel closes. */
   row: string;
@@ -101,6 +103,7 @@ export function PanelLink({
   children: ReactNode;
   /** This row's panel is open. */
   open?: boolean;
+  onKeyUp?: (e: KeyboardEvent<HTMLAnchorElement>) => void;
 }) {
   const openPanel = useOpenPanel();
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -116,6 +119,7 @@ export function PanelLink({
       href={href}
       prefetch={false}
       onClick={go}
+      onKeyUp={onKeyUp}
       aria-current={open ? "true" : undefined}
       data-panel-row={row}
       className={cn(className, open && "bg-control-hover")}
@@ -208,6 +212,9 @@ export function DetailsPanel({
           {fullPage ? (
             <Link
               href={fullPage}
+              // Opening some pages records it (a message report's audit log
+              // entry), so the page loads only when it's opened.
+              prefetch={false}
               className={cn(buttonClass("invisible"), "h-10 w-auto lg:h-8")}
             >
               <Maximize2 aria-hidden />
