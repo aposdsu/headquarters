@@ -298,8 +298,10 @@ describe("On the test database", () => {
     expect(sent[0]!.text).toMatch(
       /\nTo stop sharing your calendar, disconnect it in Settings, under Google Calendar\.\n$/,
     );
-    expect(sent[0]!.html).toContain(`href="${BASE}/forgot-password"`);
-    expect(sent[0]!.html).toContain(">Reset your password</a>");
+    expect(sent[0]!.action).toEqual({
+      label: "Reset your password",
+      url: `${BASE}/forgot-password`,
+    });
 
     // Connecting the same Google account again tells them again.
     await connectCalendar();

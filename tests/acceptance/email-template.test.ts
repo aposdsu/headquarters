@@ -1,4 +1,4 @@
-// Acceptance tests for #1047: every email the app sends goes out in one shared
+// Acceptance tests for the rule that every email the app sends goes out in one shared
 // template. Vitest integration tests (PGlite); the message is built with the
 // app's own buildMessage and read back as a mail app would. Nothing is sent.
 //
