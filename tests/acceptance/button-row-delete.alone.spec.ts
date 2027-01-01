@@ -16,11 +16,11 @@ import {
 import { savedReport } from "./report-builder-helpers";
 import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
-// Every delete or remove confirmation follows the Button group's `equal` rule
-// (DESIGN.md, Components > Button group): on a phone the red action and plain-text
-// Cancel share one line at equal widths; on desktop both are at
-// natural widths, right-aligned, Cancel first. Run one at a time because the blog
-// categories are one list for the whole chapter.
+// Every delete or remove confirmation follows the Button group's `equal` rule:
+// on a phone the red action and plain-text Cancel share one line at equal
+// widths; on desktop both are at natural widths, right-aligned, Cancel first.
+// Run one at a time because the blog categories are one list for the whole
+// chapter.
 
 needsDatabase();
 
