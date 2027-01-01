@@ -6,7 +6,11 @@ import { appName, getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
 import type { Database } from "@/server/db";
 import { savedGroupLimit } from "@/server/messages/chats";
-import { getAlertRecipients, ownerAddresses } from "@/server/meter-alerts";
+import {
+  getAlertRecipients,
+  ownerAddresses,
+  shownMeters,
+} from "@/server/meter-alerts";
 import { isOnForAnyone } from "@/server/features/check";
 import { uploadSetup } from "@/server/shared-files/uploads";
 import { getUploadSettings } from "@/server/storage/files";
@@ -36,6 +40,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       getUploadSettings(db),
       getTwoStepSettings(db),
       savedGroupLimit(db),
+      shownMeters(db),
       noUploadFolder(db),
     ]);
   const theApp = "The app" as const;
