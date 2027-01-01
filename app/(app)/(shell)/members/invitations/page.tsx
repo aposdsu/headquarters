@@ -98,7 +98,7 @@ export default async function InvitationsPage({
     goesOut: r.state === "going-out" ? `Due ${day(r.sentAt)}` : null,
     sent:
       r.state === "no-email" || r.state === "held"
-        ? `Imported ${day(r.createdAt)}`
+        ? `Added ${day(r.createdAt)}`
         : r.state === "not-sent"
           ? "—"
           : day(r.sentAt),
