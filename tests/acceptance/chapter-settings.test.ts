@@ -59,6 +59,7 @@ const KEYS = [
   "chairCredit",
   "progressSoFar",
   "showEndedPositions",
+  "suggestingEvents",
 ].sort();
 
 async function world() {
@@ -120,6 +121,7 @@ describe("Defaults", () => {
     expect(Object.keys(settings).sort()).toEqual(KEYS);
     expect(settings).toEqual(CHAPTER_SETTING_DEFAULTS);
     for (const key of KEYS) expect(settings[key]).not.toBeUndefined();
+    expect(settings.suggestingEvents).toBe(false);
 
     // The default time zone is one the platform really knows.
     expect(
