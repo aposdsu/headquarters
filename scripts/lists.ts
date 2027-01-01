@@ -114,7 +114,10 @@ function buildRoutes(root: string): string {
 }
 
 function sourceFiles(dir: string): string[] {
-  return readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && f !== INDEX);
+  // A unit test beside an entry isn't one.
+  return readdirSync(dir).filter(
+    (f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && f !== INDEX,
+  );
 }
 
 /** Each built file's path and the content it should have. */
