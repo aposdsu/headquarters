@@ -735,9 +735,25 @@ test("Confirm on a phone a Sign-ins row shows its action and its device, and the
     await expect(row).toBeVisible();
     await expect(row.getByText("Signed in").first()).toBeVisible();
     await expect(row.getByText("Windows, Chrome").first()).toBeVisible();
-    const words = (await row.textContent())!.replace(/\s+/g, " ");
-    expect(words).toContain("Signed in · Windows, Chrome");
-    expect(words).not.toContain("Signed inWindows");
+    // The status line reads exactly "Signed in · Windows, Chrome": the status
+    // once, never "Signed in · Signed in". The "·" is drawn, not read; a
+    // screen reader gets a comma there instead.
+    const line = row
+      .locator("span")
+      .filter({ hasText: "Windows, Chrome" })
+      .first();
+    const drawn = await line.evaluate((el) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".sr-only").forEach((n) => n.remove());
+      return copy.textContent!.replace(/\s+/g, " ").trim();
+    });
+    expect(drawn).toBe("Signed in · Windows, Chrome");
+    const read = await line.evaluate((el) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll("[aria-hidden]").forEach((n) => n.remove());
+      return copy.textContent!.replace(/\s+/g, " ").trim();
+    });
+    expect(read).toBe("Signed in, Windows, Chrome");
     await shot(page, testInfo, "logs-phone-sign-in");
   } finally {
     await removeSystemAdminRow(admin.id);

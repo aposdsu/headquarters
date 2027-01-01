@@ -414,32 +414,82 @@ async function finishSignInFromLosAngeles(
   }
 }
 
-test("Confirm finishing sign-in from a Los Angeles browser on a copy with no saved time zone saves America/Los_Angeles, and Get started says Times are in Pacific time", async ({
+const TIME_ZONE_SUMMARY = "Set the chapter's time zone to the browser's";
+
+const timeZoneAudit = async () =>
+  (
+    await getDb().$client.query(
+      "select field, before, after from audit_log where summary = $1 order by at",
+      [TIME_ZONE_SUMMARY],
+    )
+  ).rows as { field: string; before: string; after: string }[];
+
+/** Runs `body` with setup marked finished or not as given, then puts the row back as it was. */
+async function withSetupFinished(finished: boolean, body: () => Promise<void>) {
+  const { $client } = getDb();
+  const kept = (
+    await $client.query(
+      "select value from chapter_settings where name = 'setupFinishedAt'",
+    )
+  ).rows as { value: string }[];
+  const clear = () =>
+    $client.query(
+      "delete from chapter_settings where name = 'setupFinishedAt'",
+    );
+  try {
+    await clear();
+    if (finished)
+      await $client.query(
+        "insert into chapter_settings (name, value) values ('setupFinishedAt', $1)",
+        [new Date().toISOString()],
+      );
+    await body();
+  } finally {
+    await clear();
+    for (const row of kept)
+      await $client.query(
+        "insert into chapter_settings (name, value) values ('setupFinishedAt', $1)",
+        [row.value],
+      );
+  }
+}
+
+test("Confirm finishing sign-in from a Los Angeles browser on a copy with no saved time zone saves America/Los_Angeles, records it in Logs, and times show in Pacific time", async ({
   browser,
   shared,
 }, testInfo) => {
   void shared;
   test.setTimeout(120_000);
+  const logged = (await timeZoneAudit()).length;
   await withDefaultNameAndLogo(() =>
     withoutAdmins(() =>
-      withSavedTimeZone(null, async () => {
-        expect(await savedTimeZone()).toBeUndefined();
-        const { page, context, admin } = await finishSignInFromLosAngeles(
-          browser,
-          testInfo.project.use.baseURL,
-        );
-        try {
-          await expect.poll(savedTimeZone).toBe("America/Los_Angeles");
-          await page.goto("/system");
-          await expect(getStarted(page)).toContainText(
-            "Times are in Pacific time.",
+      withSavedTimeZone(null, () =>
+        withSetupFinished(false, async () => {
+          expect(await savedTimeZone()).toBeUndefined();
+          const { page, context, admin } = await finishSignInFromLosAngeles(
+            browser,
+            testInfo.project.use.baseURL,
           );
-          await shot(page, testInfo, "get-started-time-zone");
-        } finally {
-          await context.close();
-          await removeSystemAdminRow(admin.id);
-        }
-      }),
+          try {
+            await expect.poll(savedTimeZone).toBe("America/Los_Angeles");
+            await expect
+              .poll(async () => (await timeZoneAudit()).slice(logged))
+              .toEqual([
+                {
+                  field: "Time zone",
+                  before: "UTC",
+                  after: "America/Los_Angeles",
+                },
+              ]);
+            await page.goto("/system/logs");
+            await expect(page.getByText(/Pacific time\.$/)).toBeVisible();
+            await shot(page, testInfo, "logs-time-zone");
+          } finally {
+            await context.close();
+            await removeSystemAdminRow(admin.id);
+          }
+        }),
+      ),
     ),
   );
 });
@@ -450,25 +500,56 @@ test("Confirm finishing sign-in from a Los Angeles browser never overwrites a ti
 }, testInfo) => {
   void shared;
   test.setTimeout(120_000);
+  const logged = (await timeZoneAudit()).length;
   await withDefaultNameAndLogo(() =>
     withoutAdmins(() =>
-      withSavedTimeZone("America/New_York", async () => {
-        const { page, context, admin } = await finishSignInFromLosAngeles(
-          browser,
-          testInfo.project.use.baseURL,
-        );
-        try {
-          await page.goto("/system");
-          await expect(getStarted(page)).toBeVisible();
-          expect(await savedTimeZone()).toBe("America/New_York");
-          await expect(getStarted(page)).not.toContainText(
-            "Times are in Pacific time.",
+      withSavedTimeZone("America/New_York", () =>
+        withSetupFinished(false, async () => {
+          const { page, context, admin } = await finishSignInFromLosAngeles(
+            browser,
+            testInfo.project.use.baseURL,
           );
-        } finally {
-          await context.close();
-          await removeSystemAdminRow(admin.id);
-        }
-      }),
+          try {
+            await page.goto("/system");
+            await expect(getStarted(page)).toBeVisible();
+            expect(await savedTimeZone()).toBe("America/New_York");
+            expect(await timeZoneAudit()).toHaveLength(logged);
+            await page.goto("/system/logs");
+            await expect(page.getByText(/Eastern time\.$/)).toBeVisible();
+          } finally {
+            await context.close();
+            await removeSystemAdminRow(admin.id);
+          }
+        }),
+      ),
+    ),
+  );
+});
+
+test("Confirm finishing sign-in from a Los Angeles browser never sets the time zone of a chapter whose setup is finished", async ({
+  browser,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(120_000);
+  const logged = (await timeZoneAudit()).length;
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      withSavedTimeZone(null, () =>
+        withSetupFinished(true, async () => {
+          const { context, admin } = await finishSignInFromLosAngeles(
+            browser,
+            testInfo.project.use.baseURL,
+          );
+          try {
+            expect(await savedTimeZone()).toBeUndefined();
+            expect(await timeZoneAudit()).toHaveLength(logged);
+          } finally {
+            await context.close();
+            await removeSystemAdminRow(admin.id);
+          }
+        }),
+      ),
     ),
   );
 });

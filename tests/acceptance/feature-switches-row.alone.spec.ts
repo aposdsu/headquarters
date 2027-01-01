@@ -86,29 +86,30 @@ test(
   },
 );
 
-test("Confirm the first change of a switch that is on by default says On for everyone to Off in Logs, never Off to Off", async ({
-  page,
-  context,
-}, testInfo) => {
-  test.setTimeout(60_000);
-  await seedStates(() => "everyone");
-  await clearSwitch("notifications");
-  await clearAudit("notifications");
-  await signInSwitchAdmin(context);
-  await page.goto(LIST);
-  await bulk(page, [NOTIFICATIONS], "Off");
-  await askToSave(page);
-  await confirmSave(page);
-  await expect.poll(() => auditCount("notifications")).toBe(1);
+test(
+  "Confirm the first change of a switch that is on by default says On for everyone to Off in Logs, never Off to Off",
+  { tag: "@both" },
+  async ({ page, context }, testInfo) => {
+    test.setTimeout(60_000);
+    await seedStates(() => "everyone");
+    await clearSwitch("notifications");
+    await clearAudit("notifications");
+    await signInSwitchAdmin(context);
+    await page.goto(LIST);
+    await bulk(page, [NOTIFICATIONS], "Off");
+    await askToSave(page);
+    await confirmSave(page);
+    await expect.poll(() => auditCount("notifications")).toBe(1);
 
-  await openLogs(page, "all");
-  await searchBox(page).fill(NOTIFICATIONS);
-  const entry = main(page)
-    .getByRole("row")
-    .or(main(page).getByRole("listitem"))
-    .filter({ hasText: NOTIFICATIONS })
-    .filter({ hasText: "On for everyone → Off" });
-  await expect(entry).toHaveCount(1);
-  await expect(main(page).getByText("Off → Off")).toHaveCount(0);
-  await shot(page, testInfo, "logs-first-change");
-});
+    await openLogs(page, "all");
+    await searchBox(page).fill(NOTIFICATIONS);
+    const entry = main(page)
+      .getByRole("row")
+      .or(main(page).getByRole("listitem"))
+      .filter({ hasText: NOTIFICATIONS })
+      .filter({ hasText: "On for everyone → Off" });
+    await expect(entry).toHaveCount(1);
+    await expect(main(page).getByText("Off → Off")).toHaveCount(0);
+    await shot(page, testInfo, "logs-first-change");
+  },
+);
