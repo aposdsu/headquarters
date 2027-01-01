@@ -56,11 +56,10 @@ test(
   },
 );
 
-// On a phone this fails without the page scrolling the row back; on a computer
-// the row stays in view either way, so there it holds the same result.
+// Phone only: on a computer the row stays in view without the page scrolling
+// it back, so a desktop run could not fail.
 test(
   "Confirm after saving a change to a row that was scrolled to, the changed row is still in view",
-  { tag: "@both" },
   async ({ page, context }, testInfo) => {
     await startOff();
     await signInSwitchAdmin(context);
