@@ -1979,7 +1979,10 @@ describe("The Who owes what report", () => {
       "Balance due": "65.00",
       Dues: "65.00",
     });
-    expect(f.row("Dee Deep")).toMatchObject({ "Balance due": "95.00", Dues: "95.00" });
+    expect(f.row("Dee Deep")).toMatchObject({
+      "Balance due": "95.00",
+      Dues: "95.00",
+    });
   });
 
   it("Confirm each row shows what is still owed in dues, fees and late fees, the next due date, and each charge with its amount, what is paid and what is left", async () => {
@@ -2361,7 +2364,10 @@ describe("The Who owes what file", () => {
       Fees: "0.00",
       "Late fees": "10.00",
     });
-    expect(f.row("Ben Ito")).toMatchObject({ "Balance due": "15.00", Dues: "15.00" });
+    expect(f.row("Ben Ito")).toMatchObject({
+      "Balance due": "15.00",
+      Dues: "15.00",
+    });
   });
 
   it("Confirm the file has a Store column after Late fees while the store is on, with a member who owes only a store order in it", async () => {

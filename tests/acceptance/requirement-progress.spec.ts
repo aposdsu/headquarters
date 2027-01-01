@@ -726,14 +726,16 @@ test(
       expect(row.y, "the list comes first").toBeLessThan(totals.y);
       const list = MAIN(page).getByRole("table");
       const at = (await list.boundingBox())!;
-      expect(at.y + at.height, "the totals sit under the list").toBeLessThanOrEqual(
-        totals.y + 1,
-      );
+      expect(
+        at.y + at.height,
+        "the totals sit under the list",
+      ).toBeLessThanOrEqual(totals.y + 1);
     } else {
       const table = (await MAIN(page).getByRole("table").boundingBox())!;
-      expect(totals.x, "the totals stay beside the table").toBeGreaterThanOrEqual(
-        table.x + table.width - 1,
-      );
+      expect(
+        totals.x,
+        "the totals stay beside the table",
+      ).toBeGreaterThanOrEqual(table.x + table.width - 1);
     }
     await shot(page, testInfo, "requirement list before totals");
   },
