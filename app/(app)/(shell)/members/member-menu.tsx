@@ -2,9 +2,11 @@
 
 import {
   Ellipsis,
+  BadgeCheck,
   KeyRound,
   Mail,
   MailCheck,
+  Shield,
   ShieldOff,
   Trash2,
   UserMinus,
@@ -28,6 +30,8 @@ import { cn, within15s, failedText } from "@/lib/utils";
 import type { EmailState } from "@/server/email/state";
 import type { ResetBlock, ResetOffer } from "@/server/forced-reset";
 import type { TwoStepResetOffer } from "@/server/two-step";
+import { AdminDialog } from "../roles/member-roles";
+import { GiveRoleDialog } from "../roles/give-role";
 import { forceReset as resetPassword, resetTwoStepSignIn } from "./actions";
 import {
   ChangeSignInEmailDialog,
@@ -77,6 +81,7 @@ export function MemberMenu({
   bouncedOn,
   remove,
   deleteAccount,
+  roles,
 }: {
   memberId: string;
   name: string;
@@ -86,6 +91,8 @@ export function MemberMenu({
   bouncedOn?: string;
   remove?: RemoveOffer;
   deleteAccount?: DeleteOffer;
+  /** For whoever can assign roles, on someone else's profile: Assign a role and the admin role. */
+  roles?: { admin: boolean; lastAdmin: boolean };
 }) {
   const blocked = forceReset?.blocked;
   const googleOnly = forceReset?.google === "only";
@@ -98,6 +105,8 @@ export function MemberMenu({
   const [removing, setRemoving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [changing, setChanging] = useState(false);
+  const [giving, setGiving] = useState(false);
+  const [adminAsk, setAdminAsk] = useState<"make" | "remove" | null>(null);
   const [busy, setBusy] = useState(false);
   const { markEmailWorking } = useMarkEmailWorking();
   // The last-admin refusal, shown above the buttons.
@@ -141,6 +150,32 @@ export function MemberMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {roles && (
+            <>
+              <DropdownMenuItem onSelect={() => setGiving(true)}>
+                <BadgeCheck aria-hidden />
+                Assign a role…
+              </DropdownMenuItem>
+              {!roles.admin && (
+                <DropdownMenuItem onSelect={() => setAdminAsk("make")}>
+                  <Shield aria-hidden />
+                  Make an admin…
+                </DropdownMenuItem>
+              )}
+              {roles.admin && !roles.lastAdmin && (
+                <DropdownMenuItem
+                  onSelect={() => setAdminAsk("remove")}
+                  className="text-danger-fg [&_svg]:text-danger-fg"
+                >
+                  <Shield aria-hidden />
+                  Remove admin role…
+                </DropdownMenuItem>
+              )}
+              {(forceReset || bouncedOn || remove || deleteAccount) && (
+                <DropdownMenuSeparator />
+              )}
+            </>
+          )}
           {forceReset && (
             <DropdownMenuItem
               disabled={!!blocked}
@@ -215,6 +250,20 @@ export function MemberMenu({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {roles && (
+        <>
+          <GiveRoleDialog
+            recipient={{ kind: "member", id: memberId, name }}
+            open={giving}
+            onOpenChange={setGiving}
+          />
+          <AdminDialog
+            member={{ id: memberId, name }}
+            asking={adminAsk}
+            onClose={() => setAdminAsk(null)}
+          />
+        </>
+      )}
       {remove && (
         <RemoveDialog
           open={removing}

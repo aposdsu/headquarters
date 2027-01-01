@@ -1,12 +1,6 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import {
-  grants,
-  groups,
-  rolePermissions,
-  roles,
-} from "../../server/db/schema.ts";
+import { groups } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import { pickAudience } from "./audience-picker-helpers";
@@ -24,7 +18,7 @@ import {
   scrollToTheEnd,
 } from "./form-errors-helpers";
 import { grantOnly } from "./invitations-helpers";
-import { THIS_TERM, makeAccountType, makeMember, tag } from "./roster-helpers";
+import { makeAccountType, makeMember, tag } from "./roster-helpers";
 import { SEEDED, click, isPhone, needsDatabase } from "./shell-helpers";
 import {
   makeFormTask,
@@ -414,55 +408,6 @@ test("Confirm an event made all day after a start time that can't be read saves"
   await expect(page.getByText(TIME_TYPO).filter({ visible: true })).toHaveCount(
     0,
   );
-});
-
-test("Confirm granting a role someone already has puts focus on the Give it to box, with why clear of the bar", async ({
-  context,
-  page,
-}) => {
-  const db = getDb();
-  const t = tag();
-  // Give it to offers only people with an account.
-  const person = await makeMember({ lastName: `Held${t}`, signIn: true });
-  const [role] = await db
-    .insert(roles)
-    .values({ name: `Held role ${t}` })
-    .returning({ id: roles.id });
-  try {
-    await db
-      .insert(rolePermissions)
-      .values({ roleId: role!.id, permission: "edit-all-calendars" });
-    await db
-      .insert(grants)
-      .values({ roleId: role!.id, termId: THIS_TERM, memberId: person.id });
-    await signIn(context, SEEDED.admin);
-    await page.goto("/permissions/grants/new");
-    await page
-      .getByLabel("Role", { exact: true })
-      .selectOption({ label: `Held role ${t}` });
-    const holder = page.getByRole("combobox", { name: /Give it to/ });
-    await click(holder);
-    // A phone searches in a sheet, which closes itself once someone's chosen.
-    const sheet = page.getByRole("dialog");
-    await sheet.getByRole("combobox").fill(person.lastName);
-    await click(
-      sheet.getByRole("option", { name: new RegExp(person.lastName) }).first(),
-    );
-    await expect(sheet).toHaveCount(0);
-    await expect(holder).toContainText(person.lastName);
-    // Closing the sheet leaves focus on the box, so it has to start elsewhere.
-    await page.getByLabel("Term", { exact: true }).focus();
-    await scrollToTheEnd(page);
-    await click(saveButton(page, "Grant role"));
-
-    await expectClearOfBar(
-      page,
-      holder,
-      page.getByText(/is already granted to/),
-    );
-  } finally {
-    await db.delete(roles).where(eq(roles.id, role!.id));
-  }
 });
 
 test("Confirm a calendar for an account type deleted since the form opened says why under the account types", async ({

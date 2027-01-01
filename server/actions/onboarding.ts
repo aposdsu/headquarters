@@ -20,6 +20,7 @@ import { followChapterChats } from "../messages/chapter-chats.ts";
 import { detailFields, invitationsOpen } from "../onboarding.ts";
 import { defineAction, InvalidInput, NotFound } from "./define.ts";
 import { answerText, checkAnswer, optionalText } from "./members.ts";
+import { tellAdminMade } from "../notifications/admin-made.ts";
 import { PHONE_REFUSED, readPhone } from "../../lib/phone.ts";
 
 // Accepting an invitation and onboarding. These are the new member's own
@@ -86,13 +87,19 @@ export const acceptInvitation = defineAction({
       .returning({ adminBy: invitations.adminBySystemAdmin });
     // A system admin invited them to be an admin: joining makes them one.
     if (accepted && accepted.adminBy !== null) {
-      await tx
+      const made = await tx
         .insert(admins)
         .values({
           memberId: member.id,
           addedBySystemAdmin: accepted.adminBy || null,
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning({ memberId: admins.memberId });
+      if (made.length > 0) {
+        await tellAdminMade(tx, member.id, {
+          systemAdmin: accepted.adminBy || null,
+        });
+      }
     }
     return { id: member.id, name: memberName(member), email: link.email };
   },

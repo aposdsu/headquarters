@@ -78,6 +78,8 @@ export function MemberProfile({
   missingFields,
   timeline,
   family,
+  roles,
+  roleMenu,
 }: {
   profile: Profile;
   viewer: ProfileViewer;
@@ -108,6 +110,10 @@ export function MemberProfile({
   progress?: ProgressRow[];
   /** On their own profile: what the chapter asks for that's still empty. */
   missingFields?: string[];
+  /** The Roles box, for whoever can assign roles, on someone else's profile. */
+  roles?: ReactNode;
+  /** The same person's "…" menu items for it: whether they're an admin and the only one. */
+  roleMenu?: { admin: boolean; lastAdmin: boolean };
   /** The Timeline box, the last one; left out while its switch is off. */
   timeline?: ReactNode;
   /** Set while the family tree is on for the viewer and they may see some of it. */
@@ -356,11 +362,16 @@ export function MemberProfile({
           forceReset ||
           bouncedOn ||
           remove ||
-          deleteAccount) && (
+          deleteAccount ||
+          roleMenu) && (
           <div className={cn("flex flex-wrap gap-2", LEFT)}>
             {message && <div className="min-w-20 flex-1">{message}</div>}
             {edit && <div className="min-w-20 flex-1">{edit}</div>}
-            {(forceReset || bouncedOn || remove || deleteAccount) && (
+            {(forceReset ||
+              bouncedOn ||
+              remove ||
+              deleteAccount ||
+              roleMenu) && (
               <MemberMenu
                 memberId={p.id}
                 name={p.name}
@@ -369,6 +380,7 @@ export function MemberProfile({
                 bouncedOn={bouncedOn}
                 remove={remove}
                 deleteAccount={deleteAccount}
+                roles={roleMenu}
               />
             )}
           </div>
@@ -414,6 +426,7 @@ export function MemberProfile({
           </Link>
         )}
         {positions}
+        {roles && <div className={RIGHT}>{roles}</div>}
         {progress && progress.length > 0 && (
           <Box title="Progress" className={RIGHT}>
             <ul>

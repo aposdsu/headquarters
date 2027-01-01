@@ -269,7 +269,7 @@ test("Confirm the logo field refuses a file that isn't a PNG, and a PNG under 51
   await shot(page, testInfo, "settings-logo-too-small");
 });
 
-test("Confirm Menu has a box per group with Home always first, the phone tabs after it, and Membership and Groups and positions always shown", async ({
+test("Confirm Menu has a box per group with Home always first, the phone tabs after it, and Membership, Groups and positions and Role assignments always shown", async ({
   context,
   page,
 }, testInfo) => {
@@ -317,6 +317,7 @@ test("Confirm Menu has a box per group with Home always first, the phone tabs af
     "Manage shared files",
     "Membership",
     "Groups and positions",
+    "Role assignments",
   ];
   let previous = -1;
   for (const label of order) {
@@ -335,12 +336,12 @@ test("Confirm Menu has a box per group with Home always first, the phone tabs af
   await expect(m.getByText("Permissions", { exact: true })).toHaveCount(0);
   await expect(m.getByText("Audit log", { exact: true })).toHaveCount(0);
 
-  // Two pages can't be hidden: their switches are on and disabled.
+  // Three pages can't be hidden: their switches are on and disabled.
   await expect(
     m.getByText("Always shown, to people with its permission"),
-  ).toHaveCount(2);
+  ).toHaveCount(3);
   const locked = m.getByRole("switch", { disabled: true });
-  await expect(locked).toHaveCount(2);
+  await expect(locked).toHaveCount(3);
   for (const sw of await locked.all()) await expect(sw).toBeChecked();
 
   // Links start empty.

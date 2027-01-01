@@ -101,7 +101,7 @@ async function SetupOrTerms({ access }: { access: Access }) {
 async function GetTermsReady({ db, access }: { db: Database; access: Access }) {
   const may = {
     roles:
-      can(access, "change-permissions") &&
+      can(access, "assign-roles") &&
       (await isOn(db, "roles-and-grants", access)),
     positions:
       can(access, "manage-groups-and-positions") &&

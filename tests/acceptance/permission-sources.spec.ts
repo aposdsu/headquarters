@@ -30,8 +30,8 @@ import {
 //
 // Assumed from the design: each box is headed by HQ's permission heading (or
 // "Taken away"), each permission is a list item holding its name and one line
-// per source, the search field is named "Search permissions", and Look up a
-// person on /permissions is a combobox whose results are options named by the
+// per source, the search field is named "Search permissions", and the "Find a member's permissions" box on
+// /permissions is a combobox whose results are options named by the
 // member's name.
 
 needsDatabase();
@@ -177,7 +177,7 @@ test("Confirm an admin sees each of a member's permissions with where it comes f
     await expect(title(page, `${full(person)}'s permissions`)).toBeVisible();
     const m = main(page);
     await expect(
-      m.getByText(`What they can do in ${TERM}, and where each comes from.`),
+      m.getByText(`Permissions in ${TERM}, and where each comes from.`),
     ).toBeVisible();
     await expect(m.getByText("Not an officer")).toBeVisible();
     await expect(m.getByText("Not an admin")).toBeVisible();
@@ -213,7 +213,7 @@ test("Confirm an admin sees each of a member's permissions with where it comes f
       line(
         page,
         "Email a group",
-        `${byName.name} · Given to ${full(person)} · ${TERM}`,
+        `${byName.name} · Assigned to ${full(person)} · ${TERM}`,
       ),
     ).toBeVisible();
     await expect(
@@ -281,7 +281,7 @@ test("Confirm a permission from two sources shows both", async ({
       line(
         page,
         "Edit all calendars",
-        `${byName.name} · Given to ${full(person)} · ${TERM}`,
+        `${byName.name} · Assigned to ${full(person)} · ${TERM}`,
       ),
     ).toBeVisible();
     await shot(page, testInfo, "permission-two-sources");
@@ -406,14 +406,14 @@ test("Confirm a member with no officer permissions opens Your permissions from t
     await page.reload();
     await expect(
       main(page).getByText(
-        `What you can do in ${TERM}, and where each comes from.`,
+        `Permissions in ${TERM}, and where each comes from.`,
       ),
     ).toBeVisible();
     await expect(
       line(
         page,
         "Edit all calendars",
-        `${helper.name} · Given to ${full(person)} · ${TERM}`,
+        `${helper.name} · Assigned to ${full(person)} · ${TERM}`,
       ),
     ).toBeVisible();
     await shot(page, testInfo, "your-permissions");
@@ -422,7 +422,7 @@ test("Confirm a member with no officer permissions opens Your permissions from t
   }
 });
 
-test("Confirm an admin reaches a person's permissions from Look up a person on Permissions and from their profile", async ({
+test("Confirm an admin reaches a person's permissions from Find a member's permissions on Permissions and from their profile", async ({
   context,
   page,
 }, testInfo) => {
@@ -431,7 +431,7 @@ test("Confirm an admin reaches a person's permissions from Look up a person on P
   await page.goto("/permissions");
   await click(
     page.getByRole("combobox", {
-      name: /See where someone.s permissions come from/,
+      name: "Find a member's permissions",
     }),
   );
   await page.keyboard.type(person.lastName);
@@ -449,7 +449,7 @@ test("Confirm an admin reaches a person's permissions from Look up a person on P
   await expect(page).toHaveURL(new RegExp(`/members/${person.id}/permissions`));
 });
 
-test("Confirm someone with nothing beyond every member sees that said, and a search with no match can be cleared", async ({
+test("Confirm someone with nothing beyond every member sees No extra permissions said, and a search with no match can be cleared", async ({
   context,
   page,
 }, testInfo) => {
@@ -465,14 +465,7 @@ test("Confirm someone with nothing beyond every member sees that said, and a sea
 
     await signIn(context, nobody.email);
     await page.goto(`/members/${nobody.id}/permissions`);
-    await expect(
-      main(page).getByText("Nothing beyond every member"),
-    ).toBeVisible();
-    await expect(
-      main(page).getByText(
-        "You have no permissions beyond what every member can do.",
-      ),
-    ).toBeVisible();
+    await expect(main(page).getByText("No extra permissions")).toBeVisible();
     await shot(page, testInfo, "permissions-empty");
 
     await context.clearCookies();
