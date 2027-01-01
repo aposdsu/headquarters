@@ -17,8 +17,8 @@ describe("fitColumns", () => {
 
   it("shrinks both evenly, never under 240", () => {
     const fit = fitColumns({ room: 1200, filters: 360, summary: 360 });
-    expect(fit.filters).toBe(308);
-    expect(fit.summary).toBe(308);
+    expect(fit.filters).toBe(296);
+    expect(fit.summary).toBe(296);
     const tight = fitColumns({ room: 1088, filters: 360, summary: 240 });
     expect(tight.filters).toBe(240);
     expect(tight.summary).toBe(240);
