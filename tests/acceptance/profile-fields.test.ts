@@ -386,11 +386,10 @@ describe("The built-in fields", () => {
 
   it("Confirm members have no APOonline ID column and no profile field for one", async () => {
     const w = await world();
-    const { getTableColumns } = await import("drizzle-orm");
-    const { members } = await load("@root/server/db/schema.ts");
-    expect(
-      Object.keys(getTableColumns(members)).filter((c) => /apoonline/i.test(c)),
-    ).toEqual([]);
+    const cols = await w.db.$client.query(
+      "select column_name from information_schema.columns where table_schema = 'public' and table_name = 'members' and column_name ilike '%apoonline%'",
+    );
+    expect(cols.rows).toEqual([]);
     const names = (await w.list()).map((f) => f.name);
     expect(names.join("|")).not.toMatch(/APOonline ID/i);
   });

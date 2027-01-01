@@ -49,7 +49,12 @@ export function UploadExamples() {
       >
         {(
           [
-            { state: "ready", folderId: "1", address: FILES },
+            {
+              state: "ready",
+              folderId: "1",
+              folderName: "Chapter files",
+              address: FILES,
+            },
             { state: "no-folder", address: FILES },
             { state: "not-connected", ended: false },
           ] as const
