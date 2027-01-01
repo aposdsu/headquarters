@@ -18,19 +18,14 @@
 //       signsInWith? }] }], skipped: [{ row, name, label, reason }],
 //       leftOut: [{ column, reason }], unchanged }. Saves nothing.
 //     updateMembers(db, actor, { id, columns, rows }) -> { updated,
-//       invitations, links, invitationsOn }; action "members.update-from-list",
-//       one audit entry, none when nothing changes. invitationsOn is
-//       "2027-01-01" on every run on the production site before that day in
-//       the chapter's time zone, even one that makes no invitations, and null
-//       otherwise; the invitations it makes then are held until that day.
-//       previewMemberUpdate also returns invitationsFrom: { at, timeZone } on
-//       each such run: that midnight as an ISO string and the chapter's zone,
-//       so a wrong zone is noticed before anyone presses Update. Null
-//       otherwise.
+//       invitations, links }; action "members.update-from-list",
+//       one audit entry, none when nothing changes. Giving an email to a
+//       member whose invitation is held (an imported member) queues nothing
+//       and leaves them held; sendHeldInvitations sends it.
 //
 // Every person below is made up.
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import Papa from "papaparse";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeGoogle } from "./fake-google.ts";
@@ -509,7 +504,6 @@ describe("importing the member list back", () => {
         updated: 0,
         invitations: 0,
         links: 0,
-        invitationsOn: null,
       });
       expect(await w.snapshot()).toEqual(before);
     },
@@ -616,7 +610,6 @@ describe("importing the member list back", () => {
         updated: 2,
         invitations: 0,
         links: 0,
-        invitationsOn: null,
       });
       expect(await w.record(ana)).toMatchObject({
         email: "ana.new@example.test",
@@ -656,7 +649,6 @@ describe("importing the member list back", () => {
         updated: 1,
         invitations: 0,
         links: 1,
-        invitationsOn: null,
       });
       expect((await w.record(jo)).email).toBe(jo.email);
       const links = (await w.rowsOf("outbox")).filter(
@@ -672,7 +664,6 @@ describe("importing the member list back", () => {
         updated: 0,
         invitations: 0,
         links: 0,
-        invitationsOn: null,
       });
       expect(await w.snapshot()).toEqual(before);
     },
@@ -961,7 +952,7 @@ describe("importing the member list back", () => {
   );
 
   it(
-    "Confirm adding an email to a member who had none sends their invitation, and a member who still has none gets no way to sign in",
+    "Confirm adding an email to a member whose invitation is held keeps it held, one already sent gets a mail, and a member who still has none gets no way to sign in",
     async () => {
       const w = await world();
       const never = await w.member({ first: "Nia", last: "Park", email: null });
@@ -990,6 +981,7 @@ describe("importing the member list back", () => {
       expect(detail(seen, never, "Email")).toMatchObject({
         was: "",
         effect: "invitation",
+        held: true,
       });
       expect(detail(seen, waiting, "Email").effect).toBe("invitation");
       expect(detail(seen, invited, "Email").effect).toBe("new-invitation");
@@ -999,9 +991,11 @@ describe("importing the member list back", () => {
         updated: 4,
         invitations: 3,
         links: 0,
-        invitationsOn: null,
       });
-      for (const m of [never, waiting, invited]) {
+      // No invitation row means held: one is made, and nothing is queued.
+      expect(await w.invitationsOf(never)).toHaveLength(1);
+      expect(await w.inviteMailFor(never)).toHaveLength(0);
+      for (const m of [waiting, invited]) {
         expect(await w.invitationsOf(m)).toHaveLength(1);
         expect(await w.inviteMailFor(m)).toHaveLength(1);
       }
@@ -1052,7 +1046,6 @@ describe("importing the member list back", () => {
         updated: 0,
         invitations: 0,
         links: 0,
-        invitationsOn: null,
       });
       expect(await w.snapshot()).toEqual(after);
     },
@@ -1129,137 +1122,59 @@ async function mailbox(w: Awaited<ReturnType<typeof world>>) {
   return { sentTo, deliver: () => outbox.processOutbox(w.db, handlers) };
 }
 
-describe("Holding the update's invitations until launch", () => {
+describe("Update members and held invitations", () => {
   it(
-    "Confirm a production update in December holds every invitation it makes or renews until January 1, the notice to an old address too, and then emails each address once",
+    "Confirm adding or correcting an email for imported members whose invitations are held queues no email and schedules no job, in production too, and leaves them held",
     async () => {
       const w = await world();
       const mail = await mailbox(w);
-      const december = new Date("2026-12-22T20:00:00Z");
-      const launch = new Date("2027-01-01T08:00:00Z");
-      const clock = await load("@root/server/clock.ts");
-      const nia = await w.member({ first: "Nia", last: "Park", email: null });
+      const nia = await w.member({
+        first: "Nia",
+        last: "Park",
+        email: null,
+        invited: true,
+      });
       const ivy = await w.member({
         first: "Ivy",
         last: "Stone",
         invited: true,
       });
-      const noa = await w.member({ first: "Noa", last: "Reed" });
-      // Ivy's first invitation went out before this update.
-      await w.db
-        .update(w.s.invitations)
-        .set({ sentAt: december, expiresAt: launch })
-        .where(eq(w.s.invitations.memberId, ivy.id));
-      // December falls between terms, when a term's roles give no permissions.
+      for (const m of [nia, ivy]) {
+        await w.db
+          .update(w.s.invitations)
+          .set({ expiresAt: sql`sent_at`, notSentReason: "held" })
+          .where(eq(w.s.invitations.memberId, m.id));
+      }
       await w.db.insert(w.s.admins).values({ memberId: w.lister.memberId });
-      // Production: only the switch table decides, and the update's are on.
       process.env.VERCEL_ENV = "production";
-      clock.pinClock(december);
-
-      const headings = ["App ID", "Email", "Phone"];
-      // Nobody to invite, but the officer is still told the day.
-      const phoneOnly = w.file(headings, {
-        "App ID": await w.hqId(noa),
-        Email: noa.email!,
-        Phone: "+1 (619) 555-0155",
-      });
-      expect(await w.apply(w.lister, phoneOnly)).toMatchObject({
-        updated: 1,
-        invitations: 0,
-        invitationsOn: "2027-01-01",
-      });
+      const outboxBefore = await w.db.select().from(w.s.outbox);
+      const jobsBefore = await w.db.select().from(w.s.scheduledJob);
 
       const input = w.file(
-        headings,
+        ["App ID", "Email"],
         { "App ID": await w.hqId(nia), Email: "nia@example.test" },
         { "App ID": await w.hqId(ivy), Email: "ivy.new@example.test" },
       );
-      expect(await w.apply(w.lister, input)).toEqual({
-        updated: 2,
-        invitations: 2,
-        links: 0,
-        invitationsOn: "2027-01-01",
-      });
-      for (const m of [nia, ivy]) {
-        expect(await w.invitationsOf(m)).toMatchObject([
-          { sent_at: launch, expires_at: new Date("2027-01-08T08:00:00Z") },
-        ]);
-      }
+      expect(await w.apply(w.lister, input)).toMatchObject({ updated: 2 });
 
-      clock.pinClock(new Date(launch.getTime() - 1000));
+      expect(await w.db.select().from(w.s.outbox)).toHaveLength(
+        outboxBefore.length,
+      );
+      expect(await w.db.select().from(w.s.scheduledJob)).toHaveLength(
+        jobsBefore.length,
+      );
       expect(await mail.deliver()).toMatchObject({ failed: 0 });
-      // Not even Ivy's old address hears that her invitation is moving.
       expect(mail.sentTo()).toEqual([]);
       for (const m of [nia, ivy]) {
-        expect(await w.inviteMailFor(m)).toMatchObject([
-          { done_at: null, attempts: 0 },
+        expect(await w.invitationsOf(m)).toMatchObject([
+          { not_sent_reason: "held" },
         ]);
       }
-
-      clock.pinClock(launch);
-      expect(await mail.deliver()).toMatchObject({ failed: 0 });
-      await mail.deliver();
-      expect(mail.sentTo()).toEqual([
-        "ivy.new@example.test",
-        "ivy.stone@example.test",
-        "nia@example.test",
-      ]);
-    },
-    BIG,
-  );
-});
-
-describe("Saying when the invitations will go out, before updating", () => {
-  it(
-    "Confirm a production preview of an update in December names the moment and time zone its invitations will go out, even when it makes none, and the update saves that moment",
-    async () => {
-      const w = await world();
-      const nia = await w.member({ first: "Nia", last: "Park", email: null });
-      const noa = await w.member({ first: "Noa", last: "Reed" });
-      const headings = ["App ID", "Email", "Phone"];
-      const phoneOnly = w.file(headings, {
-        "App ID": await w.hqId(noa),
-        Email: noa.email!,
-        Phone: "+1 (619) 555-0155",
-      });
-      const input = w.file(headings, {
-        "App ID": await w.hqId(nia),
-        Email: "nia@example.test",
-      });
-      const clock = await load("@root/server/clock.ts");
-      clock.pinClock(new Date("2026-12-22T20:00:00Z"));
-      // December falls between terms, when a term's roles give no permissions.
-      await w.db.insert(w.s.admins).values({ memberId: w.lister.memberId });
-      // Outside production nothing is held.
-      expect(await w.preview(w.lister, input)).toMatchObject({
-        invitationsFrom: null,
-      });
-
-      await w.db
-        .insert(w.s.chapterSettings)
-        .values({ name: "timeZone", value: "America/Los_Angeles" });
-      process.env.VERCEL_ENV = "production";
-      const from = {
-        at: "2027-01-01T08:00:00.000Z",
-        timeZone: "America/Los_Angeles",
-      };
-      const before = await w.snapshot();
-      expect((await w.preview(w.lister, phoneOnly)).invitationsFrom).toEqual(
-        from,
-      );
-      const shown = await w.preview(w.lister, input);
-      expect(shown.invitationsFrom).toEqual(from);
-      expect(await w.snapshot()).toEqual(before);
-
-      await w.apply(w.lister, input);
-      expect((await w.invitationsOf(nia))[0].sent_at.toISOString()).toBe(
-        shown.invitationsFrom.at,
-      );
-
-      clock.pinClock(new Date(from.at));
-      expect(await w.preview(w.lister, phoneOnly)).toMatchObject({
-        invitationsFrom: null,
-      });
+      expect(
+        (await w.db.select().from(w.s.members)).find(
+          (m: any) => m.id === nia.id,
+        )?.email,
+      ).toBe("nia@example.test");
     },
     BIG,
   );
@@ -1482,8 +1397,7 @@ describe("The day's limit on sign-in emails, and what it leaves alone", () => {
         );
       expect(await w.hqId(nobodyYet[0]!)).toBe(nobodyYet[0]!.id);
       expect(await w.apply(w.lister, fileOf("example.com"))).toMatchObject({
-        invitations: 150,
-        invitationsOn: "2027-01-01",
+        updated: 150,
       });
 
       for (const [i, m] of nobodyYet.entries()) {

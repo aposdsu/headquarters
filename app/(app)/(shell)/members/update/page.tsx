@@ -21,13 +21,5 @@ export default async function UpdateMembersPage() {
       </Page>
     );
   }
-  return (
-    <UpdateFlow
-      canDownload={can(access, "download-csvs")}
-      canChangeZone={
-        can(access, "change-chapter-settings") &&
-        (await isOn(getDb(), "chapter-setup", access))
-      }
-    />
-  );
+  return <UpdateFlow canDownload={can(access, "download-csvs")} />;
 }

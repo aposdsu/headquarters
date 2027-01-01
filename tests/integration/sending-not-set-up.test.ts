@@ -2,18 +2,12 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { adminsWarning } from "@/server/admins-warning.ts";
 import { pinClock, unpinClock } from "@/server/clock.ts";
-import {
-  chapterSettings,
-  invitations,
-  members,
-  outbox,
-} from "@/server/db/schema.ts";
+import { chapterSettings, outbox } from "@/server/db/schema.ts";
 import { sendEmails } from "@/server/email/send.ts";
 import { sendingState } from "@/server/email/state.ts";
 import { GoogleConnectionBroken } from "@/server/google/client.ts";
 import { loadGoogleStatus } from "@/server/google/status.ts";
 import { googleWarning } from "@/server/google/warning.ts";
-import { invitationExpiry } from "@/server/invitations.ts";
 import { processOutbox } from "@/server/jobs/outbox.ts";
 import { createTestDb } from "../support/db.ts";
 import { accountSetting, setAccess } from "../support/google-accounts.ts";
@@ -26,7 +20,6 @@ const CLIENT = {
   GOOGLE_INTERNAL_CLIENT_SECRET: "secret",
 };
 const KIND = "invite-email";
-const DECEMBER = new Date("2026-12-23T20:00:00Z");
 
 const ASK = "Ask the system admin to fix it. The System page tells them how.";
 
@@ -90,33 +83,6 @@ const deliver = () =>
       ),
     "bounce-check": async () => {},
   });
-/** Invitations held for the day HQ opens, and ones that wouldn't go then. */
-async function hold(count: number) {
-  const opens = new Date("2027-01-01T08:00:00Z");
-  const invite = async (
-    member: Partial<typeof members.$inferInsert>,
-    invitation: Partial<typeof invitations.$inferInsert> = {},
-  ) => {
-    const [row] = await t.db
-      .insert(members)
-      .values({ firstName: "Pat", lastName: "Lee", ...member })
-      .returning();
-    await t.db.insert(invitations).values({
-      memberId: row!.id,
-      tokenHash: randomUUID(),
-      sentAt: opens,
-      expiresAt: invitationExpiry(opens),
-      ...invitation,
-    });
-  };
-  const email = () => `${randomUUID()}@example.test`;
-  for (let i = 0; i < count; i++) await invite({ email: email() });
-  await invite({ email: null });
-  await invite({ email: email(), removedAt: DECEMBER });
-  await invite({ email: email(), emailBouncedAt: DECEMBER });
-  await invite({ email: email() }, { expiresAt: opens });
-  await invite({ email: email() }, { sentAt: DECEMBER });
-}
 const status = (sending: object, calendar: object = {}, files: object = {}) =>
   ({
     sending: { state: "connected", waiting: 0, ...sending },
@@ -124,45 +90,32 @@ const status = (sending: object, calendar: object = {}, files: object = {}) =>
     files: { state: "connected", waiting: 0, ...files },
   }) as Parameters<typeof googleWarning>[0];
 
-it("warns before the day that held invitations won't go, until it's put right", async () => {
-  pinClock(DECEMBER);
+it("tells the admins when Google ended its access to the sending account, once it was set up", async () => {
   const said = () => adminsWarning(t.db, { push: false, env });
   expect(await said()).toBeNull();
-  await hold(1);
-  expect(await said()).toEqual({
-    lead: "The app can't send email yet.",
-    text: `1 invitation is due to go out on January 1. It won't until the sending account is set up. ${ASK}`,
-  });
-  await hold(2);
-  expect((await said())!.text).toBe(
-    `3 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
-  );
   setUp();
   expect(await said()).toBeNull();
   await endAccess();
   expect(await said()).toEqual({
     lead: "The app can't send email.",
-    text: `Google ended its access to the sending account. 3 invitations are due to go out on January 1, and won't until this is fixed. ${ASK}`,
+    text: `Google ended its access to the sending account. ${ASK}`,
   });
 });
 
-it("says what's due beside whatever else is wrong", () => {
-  const due = { count: 600, day: "January 1" };
-  const wont =
-    "600 invitations are due to go out on January 1, and won't until this is fixed.";
+it("says what is waiting beside whatever else is wrong", () => {
   const text = (...accounts: Parameters<typeof status>) =>
-    googleWarning(status(...accounts), due)?.text;
+    googleWarning(status(...accounts))?.text;
   expect(text({ state: "broken", waiting: 37 })).toBe(
-    `Google ended its access to the sending account. 37 emails are waiting, and 600 invitations are due to go out on January 1. ${ASK}`,
+    `Google ended its access to the sending account. 37 emails are waiting. ${ASK}`,
   );
   expect(text({ state: "never", waiting: 37 })).toBe(
-    `The sending account isn't set up. 37 emails are waiting, and 600 invitations are due to go out on January 1. ${ASK}`,
+    `The sending account isn't set up. 37 emails are waiting. ${ASK}`,
   );
   expect(text({ state: "broken" }, { state: "broken" })).toBe(
-    `Email and calendar changes are waiting until it's fixed. ${wont} ${ASK}`,
+    `Email and calendar changes are waiting until it's fixed. ${ASK}`,
   );
   expect(text({ state: "not-working" })).toBe(
-    `Calendar changes and uploads to shared files have stopped too. Ask the system admin to fix it. The System page tells them how. ${wont}`,
+    `Calendar changes and uploads to shared files have stopped too. Ask the system admin to fix it. The System page tells them how.`,
   );
   // Email works, so they go; and a limit of Gmail's clears by itself.
   expect(text({}, { state: "broken" })).toBe(
@@ -175,26 +128,19 @@ it("says the sending account isn't set up beside two others that lost their acce
   const both = (waiting: number, state = "broken") =>
     googleWarning(
       status({ state: "never", waiting }, { state }, { state: "broken" }),
-      { count: 600, day: "January 1" },
     );
   const lost = "Google ended its access to 2 of its Google accounts.";
   expect(both(0)).toEqual({
     lead: "The app lost its Google connection.",
-    text: `${lost} 600 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
+    text: `${lost} ${ASK}`,
   });
   expect(both(37)!.text).toBe(
-    `${lost} The sending account isn't set up. 37 emails are waiting, and 600 invitations are due to go out on January 1. ${ASK}`,
+    `${lost} The sending account isn't set up. 37 emails are waiting. ${ASK}`,
   );
   expect(both(0, "refused")).toEqual({
     lead: "The app lost its Google connection.",
-    text: `2 of its Google accounts aren't working. 600 invitations are due to go out on January 1. They won't until the sending account is set up. ${ASK}`,
+    text: `2 of its Google accounts aren't working. ${ASK}`,
   });
-  // Nothing needs it, so only what was lost is said.
-  expect(
-    googleWarning(
-      status({ state: "never" }, { state: "broken" }, { state: "broken" }),
-    )!.text,
-  ).toBe(`${lost} ${ASK}`);
 });
 
 it("mentions the calendar account beside a sending account that isn't set up", () => {

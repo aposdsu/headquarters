@@ -170,7 +170,6 @@ export default {
     ],
   },
   "google-sign-in.disconnectGoogleSignIn": { who: "everyone" },
-  "import-people.readInvitationsFrom": { who: "everyone" },
   "notification-settings.setNotificationChoice": {
     who: "everyone",
     input: () => ({ kind: "event-reminder", channel: "email", on: true }),

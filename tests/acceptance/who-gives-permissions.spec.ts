@@ -60,7 +60,6 @@ needsDatabase();
 
 // The headings of an APOonline export, which the import recognises.
 const APOONLINE_HEADINGS = [
-  "APOonline ID",
   "Full Name",
   "First Name",
   "Preferred First Name",
@@ -602,7 +601,6 @@ test("Confirm importing new people says why an officer can't give them a status 
         APOONLINE_HEADINGS.map(
           (heading) =>
             ({
-              "APOonline ID": `ao-${t}`,
               "First Name": "Alma",
               "Last Name": lastName,
               "Contact Email": `alma-${t}@example.test`,
