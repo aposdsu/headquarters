@@ -29,8 +29,8 @@ export const canBeUnused = (kind: string) => KINDS_THAT_CAN_BE_UNUSED.has(kind);
  * saved draft, adds its table here.
  */
 export const TABLES_THAT_USE_FILES: Record<string, string[]> = {
-  "description-image": ["events"],
-  "event-file": ["event_files"],
+  "description-image": ["events", "event_drafts"],
+  "event-file": ["event_files", "event_drafts"],
   "blog-image": ["blog_posts", "blog_post_versions"],
   "task-upload": ["task_submissions"],
 };
@@ -45,6 +45,11 @@ export async function isInUse(
 ): Promise<boolean> {
   const id = file.id.toLowerCase();
   for (const table of TABLES_THAT_USE_FILES[file.kind] ?? []) {
+    // A table from a change that hasn't landed yet has nothing to hold.
+    const { rows: there } = (await db.execute(
+      sql`select to_regclass(${table}) as found`,
+    )) as unknown as { rows: { found: string | null }[] };
+    if (!there[0]?.found) continue;
     const { rows } = (await db.execute(
       sql`select 1 from ${sql.raw(table)} where ${sql.raw(table)}::text like ${`%${id}%`} limit 1`,
     )) as unknown as { rows: unknown[] };

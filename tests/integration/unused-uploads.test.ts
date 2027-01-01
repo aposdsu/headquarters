@@ -423,7 +423,7 @@ it("keeps an image only an earlier saved version of a post holds, so restoring i
   await w.gone(unused);
 });
 
-it("holds the live files a save is about to use, and not one the sweep already deleted", async () => {
+it("holdFiles returns the live files and leaves out one the sweep already deleted", async () => {
   const w = await world();
   const live = await w.file("description-image");
   const unused = await w.file("description-image");
