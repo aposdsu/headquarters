@@ -99,7 +99,7 @@ jobs:
           git fetch --no-tags --depth=1 origin "$base"
           # Without --no-renames, a file moved into docs/ shows only where it went.
           files=$(git diff --name-only --no-renames "$base" HEAD)
-          other=$(grep -vE '^(docs/|design-file/|\.impeccable/|\.claude/|[^/]+\.md$)' <<< "$files" || true)
+          other=$(grep -vE '^(docs/|design/[^/]+\.md$|design-file/|\.impeccable/|\.claude/|[^/]+\.md$)' <<< "$files" || true)
           # Prints agency.json at a commit without the settings that nothing in
           # CI, the scripts, the tests or the app reads. Before adding one to
           # `unread`, search the repository for it. It fails on a file it can't
@@ -241,7 +241,7 @@ jobs:
           BASE: ${{ needs.changes.outputs.base }}
         run: |
           git fetch --no-tags --depth=1 origin "$BASE"
-          bad=$(git diff --name-only "$BASE" HEAD | grep -vE '^(docs/|design-file/|\.github/|\.impeccable/|content/[^/]+\.md$|[^/]+\.md$|vercel\.json$|eslint\.config\.mjs$)' || true)
+          bad=$(git diff --name-only "$BASE" HEAD | grep -vE '^(docs/|design/[^/]+\.md$|design-file/|\.github/|\.impeccable/|content/[^/]+\.md$|[^/]+\.md$|vercel\.json$|eslint\.config\.mjs$)' || true)
           if [ -n "$bad" ]; then
             echo "::error::These files change the app, but this branch gets no Vercel preview. Move them to a branch that doesn't start with design/, decisions/ or docs/:"
             echo "$bad"
