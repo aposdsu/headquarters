@@ -153,8 +153,8 @@ test("Confirm a chapter already set up chooses its President in Settings, after 
   );
   for (const text of [
     "The executive board is marked on its group, in Groups and positions.",
-    "Whoever holds it this term is who members pay, and sees every budget.",
-    "Whoever holds it this term sees every budget and can change who sees each one.",
+    "Members pay this position. It sees every budget.",
+    "Sees every budget and controls who sees each one.",
     "These choices decide who sees every budget and who What I owe tells members to pay. A position keeps any permissions it was given. Change those in Permissions.",
   ]) {
     await expect(main(page)).toContainText(text);

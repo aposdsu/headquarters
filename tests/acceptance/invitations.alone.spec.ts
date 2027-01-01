@@ -336,3 +336,35 @@ for (const [how, from] of [
     await expect(page.getByRole("combobox", { name: /^Show/ })).toBeFocused();
   });
 }
+
+test("Confirm Invitations with nothing waiting to be accepted says None waiting", async ({
+  context,
+  page,
+}, testInfo) => {
+  const { officer } = await goingOut(["Quiet"]);
+  const db = getDb();
+  // Every link still open ends now, and is put back afterwards.
+  const { rows } = await db.$client.query(
+    "select id, expires_at from invitations where accepted_at is null and expires_at > now()",
+  );
+  try {
+    await db.$client.query(
+      "update invitations set expires_at = now() where id = any($1)",
+      [rows.map((r) => r.id)],
+    );
+    await signIn(context, officer.email);
+    await openInvitations(page);
+    await showOnly(page, /^Waiting \(0\)/);
+    await expect(
+      page.getByText("None waiting.", { exact: true }),
+    ).toBeVisible();
+    await shot(page, testInfo, "no invitations waiting");
+  } finally {
+    for (const r of rows) {
+      await db.$client.query(
+        "update invitations set expires_at = $2 where id = $1",
+        [r.id, r.expires_at],
+      );
+    }
+  }
+});

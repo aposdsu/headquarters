@@ -560,3 +560,24 @@ test("Confirm half a birthday, or a preferred first name or own pronouns that ar
   await refusedFromBelow(own, "Keep your pronouns to 40 characters or fewer.");
   await expect(own).toHaveValue("a".repeat(41));
 });
+
+test("Confirm a search for who sees a field that matches nothing says No results for what was typed", async ({
+  context,
+  page,
+}, testInfo) => {
+  const word = `zzqq${tag()}`;
+  await signIn(context, SEEDED.admin);
+  await page.goto("/settings/chapter/profile-fields/new");
+  await page
+    .getByLabel("Visibility", { exact: true })
+    .selectOption({ label: "Only some people…" });
+  await page
+    .getByRole("searchbox", {
+      name: "Search account types, groups and positions",
+    })
+    .fill(word);
+  await expect(
+    page.getByText(`No results for "${word}".`, { exact: true }),
+  ).toBeVisible();
+  await shot(page, testInfo, "no results when choosing who sees a field");
+});

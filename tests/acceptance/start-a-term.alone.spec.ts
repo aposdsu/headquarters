@@ -477,7 +477,7 @@ test.describe("Reviewing what carries over", () => {
     // Roles given.
     await expect(
       m.getByText(
-        `What each position, group and person can do beyond every member. They're added to any role already given for ${term.name}, so untick one that shouldn't carry over.`,
+        `Untick roles that shouldn't carry over. The rest are added to any already given for ${term.name}.`,
       ),
     ).toBeVisible();
     await expect(tick(page, c.keeps.name)).toBeChecked();
@@ -911,6 +911,30 @@ test.describe("Reviewing what carries over", () => {
     await expect(tick(page, c.chair.name, c.stays.name)).not.toBeChecked();
   });
 
+  test("Confirm a review made with another term's officers and roles says which, what it carries over from now, and asks to review it again", async ({
+    page,
+  }, testInfo) => {
+    await chapter();
+    const term = await addTerm();
+    await open(page, term.id);
+    await click(save(page));
+    await expect(page).toHaveURL(new RegExp(`${TERMS}$`));
+    // As though the term it carries over from has changed since that save.
+    await sql(
+      "update term_starts set reviewed_from_term_id = $2 where term_id = $1",
+      [term.id, SPRING],
+    );
+
+    await open(page, term.id);
+    await expect(
+      main(page).getByText(
+        `Reviewed with ${seedTerms.spring2027.name}. ${term.name} now carries over from ${FROM}. Review it again.`,
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await shot(page, testInfo, "review-again");
+  });
+
   test("Confirm a term with another one still to start before it has nothing to list yet", async ({
     page,
   }) => {
@@ -951,7 +975,7 @@ test.describe("Reviewing what carries over", () => {
         ),
       ),
     ).toBeVisible();
-    await expect(m.getByText(/Nobody reviewed this/)).toHaveCount(0);
+    await expect(m.getByText(/Not reviewed\./)).toHaveCount(0);
     await expect(m.getByRole("checkbox")).toHaveCount(0);
     await expect(save(page)).toHaveCount(0);
     await expect(m.getByText("Left to do", { exact: true })).toBeVisible();
@@ -1054,7 +1078,7 @@ test.describe("Reviewing what carries over", () => {
     await expect(counted).toHaveText(atStart);
   });
 
-  test("Confirm the record of a term nobody reviewed warns that last term's officers carried on, and says what started it", async ({
+  test("Confirm the record of a term nobody reviewed warns that last term's officers carried over, and says what started it", async ({
     page,
   }) => {
     await chapter();
@@ -1064,10 +1088,10 @@ test.describe("Reviewing what carries over", () => {
     await open(page, term.id);
     const m = main(page);
     await expect(
-      m.getByText("Nobody reviewed this, so last term's officers carried on."),
+      m.getByText("Not reviewed. Last term's officers carried over."),
     ).toBeVisible();
     await expect(
-      m.getByText("Someone who should have left may still have a position."),
+      m.getByText("Check for positions that should have ended."),
     ).toBeVisible();
     await expect(
       m.getByText(
@@ -1353,7 +1377,7 @@ test.describe("What officers are told about a new term", () => {
     const term = await addTerm({ startsOn: addDays(today, 20) });
     const warning = main(page).getByText(
       new RegExp(
-        `${escape(term.name)} starts on \\w{3}, \\w{3} \\d+, and nobody has reviewed what carries over\\.`,
+        `${escape(term.name)} starts on \\w{3}, \\w{3} \\d+\\. Carry-over not reviewed\\.`,
       ),
     );
     await page.goto(TERMS);

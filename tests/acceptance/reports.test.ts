@@ -60,7 +60,7 @@
 //           who-owes (the members who owe more than $0, as whoOwesReport lists them, so
 //             store orders not paid count while the store is on and the viewer manages dues):
 //             { search?: string, accountTypeId?: string, overdueOnly?: boolean }.
-//         Who owes what has emails only. No permission or feature switch check.
+//         Balances has emails only. No permission or feature switch check.
 //   server/actions/reports.ts   (switch "reports", unless said)
 //     viewProgressReport(db, actor, { termId })   a read, needs "view-reports". Data: progressReport
 //         for the actor's access.
@@ -1845,7 +1845,7 @@ describe("Copying contacts", () => {
     );
   });
 
-  it("Confirm Who owes what copies the email of every member who owes, and the search, account type and overdue filters narrow it", async () => {
+  it("Confirm Balances copies the email of every member who owes, and the search, account type and overdue filters narrow it", async () => {
     const w = await progressWorld();
     const x = await scene(w);
     // Active dues were due March 1, before "now"; Pia's fee is due later.
@@ -1870,7 +1870,7 @@ describe("Copying contacts", () => {
     );
   });
 
-  it("Confirm Who owes what copies the email of a member who owes only an unpaid store order, not one whose order is paid, and only while the store is on", async () => {
+  it("Confirm Balances copies the email of a member who owes only an unpaid store order, not one whose order is paid, and only while the store is on", async () => {
     const w = await progressWorld();
     const store = await load("@root/server/actions/store.ts");
     const manager = await w.officer("Sue", "Store", "manage-the-store");
@@ -1988,7 +1988,7 @@ describe("Copying contacts", () => {
 describe("Who may copy contacts", () => {
   const forbidden = { ok: false, error: "forbidden" };
 
-  it("Confirm Member progress and Who's behind need View reports, Who owes what needs Manage dues and fees, and nobody else is given anyone's email", async () => {
+  it("Confirm Member progress and Who's behind need View reports, Balances needs Manage dues and fees, and nobody else is given anyone's email", async () => {
     const w = await progressWorld();
     await scene(w);
     await w.setDues(w.active.id, "85.00");
@@ -2026,7 +2026,7 @@ describe("Who may copy contacts", () => {
     }
   });
 
-  it("Confirm Who owes what has emails only", async () => {
+  it("Confirm Balances has emails only", async () => {
     const w = await progressWorld();
     await scene(w);
     await w.setDues(w.active.id, "85.00");
@@ -2058,7 +2058,7 @@ describe("Who may copy contacts", () => {
     }
   });
 
-  it("Confirm copying Who owes what answers not found while Dues is switched off, even for an admin, and Member progress still copies", async () => {
+  it("Confirm copying Balances answers not found while Dues is switched off, even for an admin, and Member progress still copies", async () => {
     const w = await progressWorld({ dues: "off" });
     await scene(w);
     const admin = await w.member("Zed", "Admin");

@@ -157,7 +157,7 @@ test.describe("details panel on the ledger", { tag: "@desktop" }, () => {
     await expect(
       page
         .getByRole("dialog", { name: "Edit entry" })
-        .getByLabel("What it was for"),
+        .getByLabel("Description"),
     ).toHaveValue(rows[0]!.note);
   });
 

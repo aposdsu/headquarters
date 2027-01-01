@@ -79,7 +79,7 @@ async function fillEntry(
   await dialog.getByRole("textbox", { name: "Amount" }).fill(amount);
   await choose(page, "Category", "New category…");
   await dialog.getByLabel("New category").fill(category);
-  await dialog.getByLabel("What it was for").fill(note);
+  await dialog.getByLabel("Description").fill(note);
   return category;
 }
 

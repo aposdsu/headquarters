@@ -1481,3 +1481,16 @@ test("Confirm on a tablet a totals box on its own takes the whole width, on Over
       .toBeLessThanOrEqual(1);
   }
 });
+
+test(
+  "Confirm Member progress says No results when a search matches nobody",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    const t = tag();
+    const viewer = await officerWith("view-reports");
+    await signIn(context, viewer.email);
+    await openProgress(page);
+    await searchField(page).fill(`Nobody${t}`);
+    await expect(main(page).getByText("No results.")).toBeVisible();
+  },
+);

@@ -1,5 +1,5 @@
 // Helpers for the reports specs that list members: Member progress (/reports/progress)
-// and Who owes what (/money). Every test makes its own account types, requirements,
+// and Balances (/money). Every test makes its own account types, requirements,
 // members and officers in the e2e database, with names carrying a tag no other
 // test uses, narrows the table to them with the search field and never asserts a
 // total, so parallel tests never share anything and nothing seeded is changed.
@@ -217,7 +217,7 @@ export async function openProgress(page: Page, search?: string, term?: string) {
         !(row.textContent ?? "").toLowerCase().includes(text.toLowerCase()),
     );
     const nobody = (document.querySelector("main")?.textContent ?? "").includes(
-      "Nothing matches these filters.",
+      "No results.",
     );
     return unmatched.length <= 2 && (rows.length > 0 || nobody);
   }, search);

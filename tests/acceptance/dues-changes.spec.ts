@@ -168,9 +168,14 @@ test("Confirm putting changed dues back asks first, and after confirming the mem
   await expect(
     dialog.getByText(`Jordan Lee${t} will owe $40.00 more for Fall 2026 dues.`),
   ).toBeVisible();
-  await shot(page, testInfo, "put back confirmation");
+  await shot(page, testInfo, "reset confirmation");
   await click(dialog.getByRole("button", { name: "Reset dues" }));
   await expect(dialog).toBeHidden();
+  await expect(
+    page.getByText(`Reset Jordan Lee${t}'s Fall 2026 dues to $85.00.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
 
   await context.clearCookies();
   await signIn(context, member.email);
@@ -293,4 +298,47 @@ test("Confirm that with the dues task done, Change dues again to more than what'
       ),
   ).toBeVisible();
   await shot(page, testInfo, "reset says the dues task opens again");
+});
+
+test.describe("A reset that doesn't get through", () => {
+  // The service worker would send the save itself, past the failure.
+  test.use({ serviceWorkers: "block" });
+
+  test("Confirm a reset of changed dues that fails says the dues couldn't be reset and leaves them changed", async ({
+    context,
+    page,
+  }, testInfo) => {
+    const t = tag();
+    const { treasurer, member } = await scene(t);
+    await changeDues(
+      getDb(),
+      { memberId: treasurer.id },
+      {
+        memberId: member.id,
+        termId: THIS_TERM,
+        amount: "45.00",
+        note: NOTE(t),
+      },
+    );
+    await signIn(context, treasurer.email);
+    await page.goto(`/money/members/${member.id}`);
+    const row = main(page)
+      .getByText("Dues changed", { exact: true })
+      .locator("xpath=ancestor::li[1]");
+    await click(row.getByRole("button").first());
+    await click(page.getByRole("menuitem", { name: "Reset to $85.00…" }));
+    await page.route("**/*", (route) =>
+      route.request().method() === "POST" ? route.abort() : route.fallback(),
+    );
+    await click(
+      page.getByRole("dialog").getByRole("button", { name: "Reset dues" }),
+    );
+    await expect(page.getByText(/Couldn.t reset the dues\./)).toBeVisible();
+    await shot(page, testInfo, "reset failed");
+    await page.unroute("**/*");
+    await page.reload();
+    await expect(
+      main(page).getByText("Dues changed", { exact: true }),
+    ).toBeVisible();
+  });
 });

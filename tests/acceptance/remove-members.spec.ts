@@ -48,7 +48,7 @@ import { SEEDED, click, needsDatabase, shot } from "./shell-helpers";
 test.use({ serviceWorkers: "block" });
 
 // Removing a member from the chapter and restoring them, screens: the "..."
-// menu on a member's profile, the "What changes" confirmation, the refusal for
+// menu on a member's profile, the "Changes" confirmation, the refusal for
 // the chapter's only admin, a removed member's profile and the Removed tab.
 // The actions' rules (who may, history, the last-admin check, the audit
 // entries) are in remove-members.test.ts; the switched-off server is in
@@ -139,7 +139,7 @@ test("Confirm an officer removes a member from the More menu on their profile: t
       "They're signed out and can't sign in. Their history and their place in the family tree stay, and you can restore them later.",
     ),
   ).toBeVisible();
-  await expect(d.getByText("What changes")).toBeVisible();
+  await expect(d.getByText("Changes", { exact: true })).toBeVisible();
   await expect(d.getByText("Leaves 1 position")).toBeVisible();
   await expect(d.getByText(`Historian ${t}`)).toBeVisible();
   await expect(d.getByRole("button", { name: "Cancel" })).toBeVisible();
@@ -888,7 +888,7 @@ test("Confirm the Remove dialog shows what a member owes to an officer who manag
   const full = await openRemoveDialog(page);
   await expect(full.getByText("Still owes $55.00")).toBeVisible();
   await expect(
-    full.getByText("Leaves Who owes what. It comes back if they're restored."),
+    full.getByText("Leaves Balances. It comes back if they're restored."),
   ).toBeVisible();
   await expect(full.getByText(/Pay .* dues/)).toHaveCount(0);
   await expect(full.getByText(/open tasks? no longer appl/)).toHaveCount(0);

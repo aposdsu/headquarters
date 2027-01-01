@@ -267,9 +267,7 @@ test("Confirm a To date before the From date is explained, and filters that matc
   // A month with no events at all.
   const EMPTY = `${REPORT}?from=1990-06-01&to=1990-06-30`;
   await page.goto(EMPTY);
-  await expect(
-    main(page).getByText("Nothing matches these filters."),
-  ).toBeVisible();
+  await expect(main(page).getByText("No results.")).toBeVisible();
 
   if (isPhone(page)) {
     await click(page.getByRole("button", { name: /^Filter/ }));
@@ -289,8 +287,6 @@ test("Confirm a To date before the From date is explained, and filters that matc
   const box = main(page).getByRole("region", { name: /members$/ });
   await click(box.getByRole("button", { name: "Clear filters" }));
   // The dates go back to this term, which holds none of the 2019 events.
-  await expect(
-    main(page).getByText("Nothing matches these filters."),
-  ).toHaveCount(0);
+  await expect(main(page).getByText("No results.")).toHaveCount(0);
   await expect(page.getByText(w.cleanup.title)).toHaveCount(0);
 });

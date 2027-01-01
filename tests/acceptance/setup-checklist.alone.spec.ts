@@ -281,10 +281,7 @@ test("Confirm following a step's button and completing it ticks the step off and
     shown(page, "Members holding a position in this group are officers."),
   ).toBeVisible();
   await expect(
-    shown(
-      page,
-      "Whoever holds it this term is who members pay, and sees every budget.",
-    ),
+    shown(page, "Members pay this position. It sees every budget."),
   ).toBeVisible();
 
   const choose = async (label: RegExp, option: string) => {
@@ -486,10 +483,7 @@ test("Confirm setup asks which position is the President beside the Treasurer, a
   await expect(president.locator("option").first()).toHaveText("Not chosen");
   await expect(president.locator("option:checked")).toHaveText("Not chosen");
   await expect(
-    shown(
-      page,
-      "Whoever holds it this term sees every budget and can change who sees each one.",
-    ),
+    shown(page, "Sees every budget and controls who sees each one."),
   ).toBeVisible();
 
   const board = await select(/Executive board/)
