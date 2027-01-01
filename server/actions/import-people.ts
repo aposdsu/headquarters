@@ -639,8 +639,9 @@ export const importPeople = defineAction({
 /**
  * How an APOonline row fills a member's own columns and their built-in
  * profile fields. A value that wouldn't pass Edit profile's checks is left
- * out, so nothing stored is something the member couldn't have saved, and
- * it's named in `dropped` so the preview can say so.
+ * out and named in `dropped` so the preview can say so. A graduation class
+ * that isn't one of the chapter's terms is kept as written, and the preview
+ * says so.
  */
 async function exportReader(db: Database) {
   const fields = new Map(
