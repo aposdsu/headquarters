@@ -93,6 +93,9 @@ test("Confirm Member progress gives an officer a Copy button only for a contact 
   context,
   page,
 }, testInfo) => {
+  // Three loads of a table listing every member on record, each followed by a
+  // search, run past the tripled default on a slow CI phone runner.
+  test.setTimeout(240_000);
   const officer = await officerWith("view-reports");
   const s = await progressScene();
   await signIn(context, officer.email);
