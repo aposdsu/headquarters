@@ -414,11 +414,9 @@ export default {
     }),
     { stopsLater: true },
   ),
-  "/system/settings/actions.saveAdvisor": systemAdmin(() => ({
-    email: "advisor@example.test",
-  })),
-  "/system/settings/actions.saveRecipients": systemAdmin(() => ({
+  "/system/settings/actions.saveAlerts": systemAdmin(() => ({
     memberIds: [],
+    email: "advisor@example.test",
   })),
   "/system/settings/actions.saveMessages": systemAdmin(() => ({
     mostPeople: 40,

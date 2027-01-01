@@ -307,11 +307,8 @@ async function world({ switchState = "everyone", token = true } = {}) {
     /** Saves who gets the alerts; the levels and the switch are not choices. */
     async saveAlert(input: { memberIds?: string[]; advisorEmail?: string }) {
       const actions = await load("@root/server/actions/alert-settings.ts");
-      const people = await actions.saveAlertRecipients(db, {
+      return actions.saveAlertSettings(db, {
         memberIds: input.memberIds ?? [],
-      });
-      if (!people.ok) return people;
-      return actions.saveAdvisorEmail(db, {
         email: input.advisorEmail ?? ADVISOR,
       });
     },
