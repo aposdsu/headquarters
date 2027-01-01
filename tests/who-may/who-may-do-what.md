@@ -275,7 +275,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | google-calendar.disconnectGoogleCalendar | Everyone signed in |
 | google-calendar.setAddSignedUpEvents | Everyone signed in |
 | google-calendar.setGoogleCalendarShown | Everyone signed in |
-| google-calendar.setGoogleCalendarBusy | Everyone signed in |
 | google-sign-in.disconnectGoogleSignIn | Everyone signed in |
 | group-email.sendGroupEmail | Email a group |
 | groups.addHolders | Manage groups and positions |
