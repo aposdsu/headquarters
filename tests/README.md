@@ -1,6 +1,16 @@
 # Tests
 
-- `unit/`, `integration/`: Vitest (`pnpm test`). Integration tests use PGlite (`support/db.ts`).
+## Where each kind of test lives
+
+- **Unit tests**, component behaviour tests included, sit next to the code they test, with the same name and `.test.ts` or `.test.tsx` (`lib/mid-sentence.ts` and `lib/mid-sentence.test.ts`), so they move, split and are deleted with it. Vitest (`pnpm test`) finds them anywhere in `app/`, `components/`, `lib/` and `server/`. The ones still in `unit/` move next to their code in the same quiet window as that area's code. Nothing imports a test, so none is bundled, and a `.test.tsx` under `app/` is never a page or route: only `page` and `route` files are. `pnpm lists` leaves them out of the lists it builds from a folder's files.
+- **Integration tests** (the database or a service) stay in `integration/`, in subfolders by area. They use PGlite (`support/db.ts`).
+- **Browser (acceptance) tests** stay in `acceptance/`, in subfolders by area (for example `acceptance/events/`). A move into a subfolder updates `.github/e2e-map.json` to match.
+- **Component screenshot tests** stay in `screenshots/`, below.
+- **Snapshot tests** (`toMatchSnapshot`) aren't used.
+
+## Folders
+
+- `unit/`, `integration/`: Vitest (`pnpm test`).
 - `acceptance/`: written by the test author before the code they test. `*.test.ts` run with Vitest, `*.spec.ts` with Playwright (`pnpm e2e`), each test at the size it is for: phone width unless it is marked `@desktop` (desktop width only) or `@both` (both). A spec listed in `tests/support/unsorted-specs.ts` hasn't been read for size yet, so all its tests run at both; `*.alone.spec.ts` run one at a time after the rest.
 - `screenshots/`: component screenshot tests, below.
 
