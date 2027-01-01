@@ -102,8 +102,7 @@ export function ForgotForm({ app }: { app: React.ReactNode }) {
             </Flash>
           )}
           <NeedsJavaScriptNote>
-            Resetting your password needs JavaScript. Turn it on in your browser
-            to get a link by email.
+            This page needs JavaScript. Turn it on in your browser.
           </NeedsJavaScriptNote>
           <EarlyForm onSubmit={submit} noValidate className={panelClass}>
             <Field id="email" label="Email" error={error}>

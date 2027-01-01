@@ -33,7 +33,7 @@ import {
 needsDatabase();
 
 const NOTIFICATIONS = "/settings/notifications";
-const OFF_TEXT = "Push goes to devices where you turn it on.";
+const OFF_TEXT = "Turn on push on each device.";
 const IPHONE_TEXT =
   "To get push on an iPhone or iPad, add APO App to your Home Screen and open it from there.";
 const BLOCKED_TEXT = "This browser blocks notifications from APO App.";

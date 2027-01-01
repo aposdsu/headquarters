@@ -8,7 +8,7 @@ import { getDb } from "../../server/db/index.ts";
 import { members, pushSubscriptions } from "../../server/db/schema.ts";
 
 export const PAGE = "/settings/notifications";
-export const OFF_FLASH = "Push goes to devices where you turn it on.";
+export const OFF_FLASH = "Turn on push on each device.";
 
 export const newDevice = () => ({
   endpoint: `https://fcm.googleapis.com/fcm/send/e2e-${randomUUID()}`,

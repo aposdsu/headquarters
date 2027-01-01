@@ -81,8 +81,8 @@ export function NewEmail() {
     >
       <noscript>
         <Flash variant="attention" className="mt-4">
-          Confirming your email needs JavaScript. Turn it on in your browser and
-          open the link again.
+          This page needs JavaScript. Turn it on in your browser and open the
+          link again.
         </Flash>
       </noscript>
       {shown.kind === "failed" && (

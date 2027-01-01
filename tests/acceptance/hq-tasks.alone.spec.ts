@@ -7,7 +7,7 @@ import { click, needsDatabase, shot } from "./shell-helpers";
 import { officer, sessionFor, tag } from "./closing-helpers";
 import { pastEvent } from "./hq-tasks-helpers";
 
-// "Who gets the Close task" on Chapter settings › Events, and the Close task's line
+// "Close task recipient" on Chapter settings › Events, and the Close task's line
 // while closing needs a second approval. Both settings are the whole chapter's, so
 // this runs alone and puts back every setting the page saves.
 
@@ -40,7 +40,7 @@ test("Confirm an officer chooses who gets the Close task, it's saved, and the ta
     const page = await sessionFor(browser, admin.email);
     await page.goto("/settings/chapter/events");
     const group = page.getByRole("radiogroup", {
-      name: "Who gets the Close task",
+      name: "Close task recipient",
     });
     const first = group.getByRole("radio", {
       name: /The event's organiser and chairs/,
@@ -53,7 +53,7 @@ test("Confirm an officer chooses who gets the Close task, it's saved, and the ta
       "Others who can close events still can, from the Closing queue.",
     );
     await expect(group).toContainText(
-      "Each of them gets the task, and it's done for everyone once one of them closes the event.",
+      "Done for everyone once one person closes the event.",
     );
     await click(everyone);
     await click(page.getByRole("button", { name: "Save changes" }));

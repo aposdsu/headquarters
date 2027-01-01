@@ -97,9 +97,7 @@ function Empty({ canAdd }: { canAdd: boolean }) {
     <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
       <ListOrdered aria-hidden className="size-6 text-fg-muted" />
       <h2 className="text-base leading-6 font-semibold">No leaderboards yet</h2>
-      <p className="text-fg-muted">
-        A leaderboard shows for each requirement once officers add one.
-      </p>
+      <p className="text-fg-muted">Each requirement has a leaderboard.</p>
       {canAdd && (
         <Link
           href="/requirements/new"

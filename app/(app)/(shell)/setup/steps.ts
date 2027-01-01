@@ -24,7 +24,7 @@ const STEPS: Record<
 > = {
   chapter: {
     title: "Chapter details",
-    description: "Your chapter's name, timezone, color and logo, in Settings.",
+    description: "Name, time zone, color and logo.",
     button: "Open Settings",
     href: "/settings/chapter/general",
   },
@@ -51,13 +51,12 @@ const STEPS: Record<
     title: "Executive board and Treasurer",
     description:
       "Choose which group is your executive board, and which position is the Treasurer.",
-    button: "Choose them",
+    button: "Choose",
     href: "/setup/leaders",
   },
   roles: {
     title: "Roles",
-    description:
-      "Look over the starting roles, such as Event organiser, and add your own.",
+    description: "Review the starting roles and add your own.",
     href: "/permissions",
   },
   invitations: {
@@ -224,15 +223,15 @@ export function readyRows(
   if (can.settings && unreviewed) {
     rows.push({
       href: review,
-      title: "Nobody has reviewed what carries over",
-      detail: "It starts by itself, with last term's officers",
+      title: "Carry-over not reviewed",
+      detail: "Last term's officers carry over automatically",
     });
   }
   if (can.dates && noStartDay) {
     rows.push({
       href: startDayHref(id),
-      title: "Nobody has chosen when requirements start",
-      detail: "Until someone does, nobody is behind or reminded",
+      title: "Requirements start date not set",
+      detail: "Until it's set, no one is behind or reminded",
     });
   }
   return rows;

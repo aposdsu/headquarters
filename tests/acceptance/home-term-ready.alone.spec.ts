@@ -626,7 +626,7 @@ test.describe("With Start a new term on", () => {
     "Start a new term is switched off in this run.",
   );
 
-  const REVIEW = "Nobody has reviewed what carries over";
+  const REVIEW = "Carry-over not reviewed";
   const review = (termId: string) => `/settings/chapter/terms/${termId}/start`;
   const NEW = "/settings/chapter/terms/new";
 
@@ -673,7 +673,7 @@ test.describe("With Start a new term on", () => {
       page,
       review(term.id),
       REVIEW,
-      "It starts by itself, with last term's officers",
+      "Last term's officers carry over automatically",
     );
     await expect(links(page, assign(term.id))).toHaveCount(0);
     await expect(links(page, grants(term.id))).toHaveCount(0);

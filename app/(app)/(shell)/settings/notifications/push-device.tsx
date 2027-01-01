@@ -108,7 +108,7 @@ export function PushDevice({
     <>
       {state === "off" && (
         <Flash variant="info" action={turnOnButton}>
-          Push goes to devices where you turn it on.
+          Turn on push on each device.
         </Flash>
       )}
       {state === "stopped" && (

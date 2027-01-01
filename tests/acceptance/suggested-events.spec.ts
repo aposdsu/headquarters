@@ -239,7 +239,13 @@ test("Confirm an officer approves a suggestion from the Closing queue's Waiting 
   await expect(main(page).getByText(goneTitle)).toHaveCount(0);
   await shot(page, testInfo, "waiting-box");
   await click(row);
-  await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+  // Phones open the event page; tablet and desktop open it in a panel beside
+  // the queue, with Approve and Decline… in its footer.
+  await expect(page).toHaveURL(
+    isPhone(page)
+      ? new RegExp(`/events/${id}$`)
+      : new RegExp(`/closing-queue\\?(.*&)?event=${id}`),
+  );
   await expect(visible(page, "suggested this event on")).toBeVisible();
   await expect(visible(page, "until you approve it.")).toBeVisible();
   await click(button(page, "Approve"));

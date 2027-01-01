@@ -124,7 +124,8 @@
   }
   // The latest changes to the app itself: when something breaks, what changed last is the first thing to rule out.
   function recentBox(ctx) {
-    return U.box({ title: 'Recent changes', body: LOG.slice(0, isD(ctx) ? 5 : 3).map(function (a) {
+    var rows = R().logRows ? R().logRows.filter(function (a) { return !a[8] || a[8].k === 'changes'; }) : LOG;
+    return U.box({ title: 'Recent changes', body: rows.slice(0, isD(ctx) ? 5 : 3).map(function (a) {
       var by = a[0].indexOf('sys:') === 0 ? a[0].slice(4) : a[0] === 'dev' ? 'A developer' : U.name(who(a[0]));
       return U.row({ title: esc(by + ' ' + a[1].replace('{r}', a[2]).replace(/\.$/, '')), meta: a[4], link: !!a[7] && !a[6], go: a[7] });
     }).join('') + '<div class="row"><a href="#" data-act="rsm:audit:tab=changes|q=|overlay=" data-go="sam:log">See all</a></div>' });
@@ -167,14 +168,15 @@
     var rows = list.map(function (a) {
       var m = who(a[0]), open = r.overlay === 'amenu' && r.who === a[0];
       return '<div class="row ad-row">' + U.av(m, d ? 32 : 40) + '<div class="row-main"><div class="row-title">' + esc(U.name(m)) + '</div><div class="row-meta">' + esc(a[1]) + '</div></div>' +
-        menuAt(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(m), size: d ? 'md' : 'lg', act: open ? 'sa:ov:' : 'sa:ov:amenu:' + a[0] }), 'More for ' + U.name(m), [['Force password reset…', 'sa:ov:force:' + a[0]]].concat(a[0] === 'hp' ? [] : [['Reset two-step sign-in…', 'sa:ov:reset2:' + a[0]]], noRole ? [] : ['-', ['Remove admin role…', 'sa:ov:aremove:' + a[0], true]]), open) + '</div>';
+        menuAt(U.btn('', { v: 'icon', icon: 'ellipsis', aria: 'More for ' + U.name(m), size: d ? 'md' : 'lg', act: open ? 'sa:ov:' : 'sa:ov:amenu:' + a[0] }), 'More for ' + U.name(m), r.backstop ? (noRole ? [] : [['Remove admin role…', 'sa:ov:aremove:' + a[0], true]]) : [['Force password reset…', 'sa:ov:force:' + a[0]]].concat(a[0] === 'hp' ? [] : [['Reset two-step sign-in…', 'sa:ov:reset2:' + a[0]]], noRole ? [] : ['-', ['Remove admin role…', 'sa:ov:aremove:' + a[0], true]]), open) + '</div>';
     }).join('');
     var box1 = list.length ? U.box({ head: '<h2 class="t-section">Admins</h2>' + U.counter(list.length), cls: 'ad-relbox' + (r.overlay === 'amenu' ? ' ad-open' : ''), body: rows })
       : U.box({ title: 'Admins', body: U.empty({ icon: 'shield', title: 'No admins yet', text: 'Invite the first admin by email to set up the chapter.', btn: OFF ? '' : U.btn('Invite the first admin', { v: 'primary', size: bsz(ctx), act: 'sa:ov:first' }) }) });
     if (fresh()) return h.replace(U.btn('Add an admin', { v: 'primary', size: 'lg', act: 'sa:ov:add' }), '') + box1;
     var others = U.box({ title: 'Permission managers', counter: 2, body: '<div class="row"><p class="t-small muted">They aren’t admins, but their position lets them change permissions. Admins can’t reset two-step sign-in for them, so you do it here.</p></div>' +
       [['am', 'President'], ['mb', 'Treasurer']].map(function (x) { var id = x[0]; var b = U.btn('Reset two-step sign-in…', { size: isP(ctx) ? 'md' : 'sm', act: 'sa:ov:reset2:' + id }); return U.row({ lead: U.av(who(id), d ? 32 : 40), title: esc(U.name(who(id))), meta: 'Their role comes from being ' + x[1], extra: isP(ctx) ? '<div style="margin-top:8px">' + b + '</div>' : '', right: isP(ctx) ? '' : b }); }).join('') });
-    return h + box1 + gap + others;
+    // backstop: the page only sees, invites and removes admins; sign-ins are reset in the app.
+    return r.backstop ? h + box1 : h + box1 + gap + others;
   }
   function sysadminsBody(ctx, r) {
     var d = isD(ctx), list = fresh() ? SYSADMINS.slice(0, 1) : SYSADMINS;
@@ -542,6 +544,7 @@
   function log(ctx, r) {
     var st = {}, own = rsOf('audit'); for (var k in own) st[k] = own[k];
     st.sys = true; st.log = true; st.about = ABOUT; st.rows = LOG.concat(OTHER); if (fresh()) st.empty = true;
+    if (r.logRows) { st.rows = r.logRows; st.own = true; st.about = r.logAbout || ABOUT; st.tabs = r.logTabs; } // a frame's own log: only what it gives
     return wrap(ctx, reuse(SCR.S.audit(ctx, st)), 'sam:log');
   }
 

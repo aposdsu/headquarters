@@ -858,10 +858,11 @@ function ShowMore({
         {shown} of {total}
       </p>
       {shown < MOST_ON_A_PHONE && (
-        <Button onClick={onMore}>
-          {total - shown > STEP
-            ? `Show ${STEP} more`
-            : `Show the last ${total - shown}`}
+        <Button
+          aria-label={`Show more changes, ${shown} of ${total} shown`}
+          onClick={onMore}
+        >
+          Show more
         </Button>
       )}
     </div>

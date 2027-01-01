@@ -397,16 +397,15 @@ function OpenTermForm({
             </div>
           </div>
           <p className={`mt-2 text-fg-muted ${TYPE.small}`}>
-            Officers have their permissions from the first day to the end of the
-            last, unless a hand-over moves them sooner. Between terms, only
-            admins have theirs.
+            Officers have permissions between these dates, unless a hand-over
+            moves them sooner. Between terms, only admins do.
           </p>
         </div>
 
         <Field
           id="term-requirementsStartOn"
           label="Requirements start on"
-          hint="Such as the first day of classes. Events before it don't count toward a percentage, and nobody is behind before it or until you choose it."
+          hint="Such as the first day of classes. No one is behind before it, and earlier events don't count toward percentages."
           error={errors.requirementsStartOn}
         >
           {(props) => (
@@ -512,7 +511,7 @@ function OpenTermForm({
               <p>
                 {canRename && term ? (
                   <>
-                    Nobody has reviewed what carries over.{" "}
+                    Carry-over not reviewed.{" "}
                     <Link
                       href={`${LIST}/${term.id}/start`}
                       className="text-link underline"
@@ -521,7 +520,7 @@ function OpenTermForm({
                     </Link>
                   </>
                 ) : (
-                  "Nobody has reviewed what carries over, so last term's officers carry on."
+                  "Carry-over not reviewed. Last term's officers carry over."
                 )}
               </p>
             )}

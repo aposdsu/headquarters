@@ -28,7 +28,7 @@ const howToPay = (props: Partial<Parameters<typeof HowToPay>[0]> = {}) =>
 
 it("says how much is owed in dues and fees, who to pay and on which Venmo account", () => {
   expect(howToPay()).toBe(
-    "How to pay Dues and fees $80.00 Pay to Maya Chen Venmo @apo-sdsu Say what each payment is for. Payments show here once they're recorded.",
+    "Payment details Dues and fees $80.00 Pay to Maya Chen Venmo @apo-sdsu Say what each payment is for. Payments show here once they're recorded.",
   );
 });
 
