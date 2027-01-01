@@ -653,9 +653,12 @@ test.describe("Cancel before delete", () => {
       .select({ id: calendars.id })
       .from(calendars)
       .where(eq(calendars.id, calendar.data.id));
-    // With nowhere to move its events, the calendar refuses to go.
-    expect(deleted.ok, JSON.stringify(deleted)).toBe(false);
-    expect(gone).toHaveLength(1);
+    // The calendar goes, but its events are moved off it, never deleted.
+    expect(deleted.ok, JSON.stringify(deleted)).toBe(true);
+    expect(gone).toHaveLength(0);
+    expect((await getEvent(db(), ev.id))?.calendarId).not.toBe(
+      calendar.data.id,
+    );
     expect(await exists(ev.id)).toBe(true);
     const signUps = await db()
       .select()
