@@ -5028,13 +5028,14 @@ Every email the app sends (invitation, password reset, group email, notification
 - **Body:** 32px 40px padding on `canvas`. Heading 20px/28px semibold, 16px below. Text 16px/24px, `fg-default`. Secondary text 14px/20px, `fg-muted`.
 - **Button** (bulletproof button, one per email): `button-primary` green `#1F883D` (dark `#238636`), white 16px semibold text, 6px radius, 9px 20px padding, 44px tall in Outlook. 24px above and below.
 - **Plain link:** under the button, "If the button doesn't work, copy this link into your browser:" and the full address in `link` (`#0969DA`, dark `#4493F8`), underlined, breaking anywhere so it never overflows.
+- **After the button:** text that follows the button and its plain link (such as "If you didn't ask, ignore this email") sits below the plain link, in the same alignment rule.
 - **Footer:** outside the box, 16px above, 12px/18px `fg-muted`. Line 1: "You got this email because [name] invited you to APO SDSU App." Line 2: "Sent by APO SDSU App for Alpha Phi Omega · About · Privacy notice". An email a member can turn off adds "Turn off these emails · Notification settings". Links are `link` coloured.
 - **Preheader:** hidden first text, the summary a mail list shows ("Priya Raman invited you to APO SDSU App. The link works until Fri, Mar 19."), padded with invisible characters so the body doesn't leak into it.
-- **Alignment (decided):** centre the logo, heading, button and footer, and any text of three lines or fewer. Left-align any text longer than three lines, and all lists. Never justify text. A group email's body is left-aligned.
+- **Alignment (decided):** centre the logo, heading, button and footer, and any text of three lines or fewer. Left-align any text longer than three lines, and all lists. Never justify text. The rule applies per paragraph, so a group email's long paragraphs are left-aligned and its short lines centred.
 - **Dark mode:** follows the reader's setting (`prefers-color-scheme`, plus Outlook's `data-ogsc`/`data-ogsb`). Page `#0D1117`, header row `#151B23`, border `#3D444D`, text `#F0F6FC`, muted `#9198A1`. Light: page `#FFFFFF`, header row `#F6F8FA`, border `#D1D9E0`, text `#1F2328`, muted `#59636E`.
 - **Phone (620px and narrower):** the box fills the width with 12px outside margin, side padding drops to 16px, the button fills the width, the heading is 20px.
 - **Images blocked:** the alt text shows beside the app name, and nothing else depends on an image. The button and plain link still work.
-- **Plain-text version:** every email also sends one, with the same content and the same links, in the same order: heading, text, the button's address on its own line, footer.
+- **Plain-text version:** every email also sends one, with the same links. It is the message text itself, then a line `--`, then the footer's reason line, "Sent by <app> for <chapter>", and "About: <url> · Privacy notice: <url>".
 
 ### Group email
 
