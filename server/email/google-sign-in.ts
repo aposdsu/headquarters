@@ -76,13 +76,10 @@ export function sendGoogleSignInEmail(
             ? `Google was connected to your ${app} account`
             : `Google was disconnected from your ${app} account`,
           text: `${greeting}\n\n${what}\n${newPassword}\n\n${NO_LINK_EMAIL}\n`,
-          html: [
-            escapeHtml(greeting),
-            escapeHtml(what),
-            escapeHtml(NO_LINK_EMAIL),
-          ]
+          html: [escapeHtml(greeting), escapeHtml(what)]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),
+          after: `<p>${escapeHtml(NO_LINK_EMAIL)}</p>`,
           action: { label: "Reset your password", url: newPassword },
           footer: `This email is about your ${app} account, so it always comes.`,
         },

@@ -82,9 +82,10 @@ export function sendTwoStepResetEmail(
           to: { name: memberName(member), address: to },
           subject: `Your ${app} two-step sign-in was reset`,
           text: `${greeting}\n\n${what}\n${signIn}\n\n${warning}\n${newPassword}\n\n${NO_LINK_EMAIL}\n`,
-          html: [
-            escapeHtml(greeting),
-            escapeHtml(what),
+          html: [escapeHtml(greeting), escapeHtml(what)]
+            .map((p) => `<p>${p}</p>`)
+            .join("\n"),
+          after: [
             escapeHtml(warning),
             link(newPassword, "Reset your password"),
             escapeHtml(NO_LINK_EMAIL),

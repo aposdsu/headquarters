@@ -58,6 +58,7 @@ export function inviteEmail(input: {
     to,
     subject: `Join ${app}`,
     text: `${intro}\n\nAccept the invitation: ${url}\n\n${after}\n`,
+    preheader: intro,
     html: `<p>${escapeHtml(intro)}</p>`,
     action: { label: "Accept invitation", url },
     note: escapeHtml(after),

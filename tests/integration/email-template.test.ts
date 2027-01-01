@@ -22,7 +22,7 @@ import {
   visible,
 } from "../acceptance/email-template-helpers.ts";
 
-// Every kind of email the app sends goes out in the shared template (#1047),
+// Every kind of email the app sends goes out in the shared template,
 // and the ones with a main action have a button and the plain link, in the
 // HTML and the plain text. Messages are built only; nothing is sent.
 

@@ -85,12 +85,10 @@ export function sendGoogleCalendarEmail(
           to: { name: memberName(member), address: to },
           subject: `Google Calendar was connected to your ${app} account`,
           text: `${greeting}\n\n${what}\n${newPassword}\n\n${NO_LINK_EMAIL}\n\n${disconnect}\n`,
-          html: [
-            escapeHtml(greeting),
-            escapeHtml(what),
-            escapeHtml(NO_LINK_EMAIL),
-            escapeHtml(disconnect),
-          ]
+          html: [escapeHtml(greeting), escapeHtml(what)]
+            .map((p) => `<p>${p}</p>`)
+            .join("\n"),
+          after: [escapeHtml(NO_LINK_EMAIL), escapeHtml(disconnect)]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),
           action: { label: "Reset your password", url: newPassword },

@@ -130,7 +130,7 @@ export function notificationEmail(input: {
     text: `${plainText(parts)}\n\n${details.map((d) => `${d}\n`).join("")}${details.length ? "\n" : ""}Open in ${app}: ${open}`,
     html: `<p style="margin:0 0 16px">${parts.map(html).join("")}</p>${
       details.length
-        ? `<p style="margin:0 0 16px;font-size:13px;line-height:18px;color:#59636E">${details.map(escapeHtml).join("<br>")}</p>`
+        ? `<p class="muted" style="font-size:13px;line-height:18px;color:#59636E">${details.map(escapeHtml).join("<br>")}</p>`
         : ""
     }`,
     action: { label: `Open in ${app}`, url: open },

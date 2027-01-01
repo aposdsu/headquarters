@@ -66,6 +66,8 @@ export type Email = {
   preheader?: string;
   /** The main action, shown as a button with its plain link under it. Leave its link out of `html`. */
   action?: { label: string; url: string };
+  /** Paragraphs after the button and its plain link, already safe HTML. */
+  after?: string;
   /** A muted line between the button and its plain link, already safe HTML. */
   note?: string;
   /** How the body's paragraphs are aligned; "auto" centers up to three lines and left-aligns longer text. */
@@ -354,6 +356,7 @@ async function compose(
       align: email.align,
       action: email.action,
       note: email.note,
+      after: email.after,
       footer: footer?.html,
     }),
     headers: {

@@ -88,8 +88,8 @@ export function sendSystemAdminLinkEmail(
           html: [
             `<p>${escapeHtml(greeting)}</p>`,
             `<p>${escapeHtml(what)}</p>`,
-            `<p>${escapeHtml(after)}</p>`,
           ].join("\n"),
+          after: `<p>${escapeHtml(after)}</p>`,
           action: { label, url: parsed.url },
           footer: `This email is about your ${app} system admin login, so it always comes.`,
         },

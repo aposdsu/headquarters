@@ -22,6 +22,8 @@ export type TemplateInput = {
   text: string;
   align?: Alignment;
   action?: { label: string; url: string };
+  /** Paragraphs after the button and its plain link, already safe HTML. */
+  after?: string;
   /** A muted line under the button, already safe HTML. */
   note?: string;
   /** Why this person got the email, or the turn-off links; already safe HTML. */
@@ -49,15 +51,16 @@ export function logoUrl(): string {
   return appUrl("/icons/mark-96.png");
 }
 
-function plain(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, "")
-    .replaceAll("&nbsp;", " ")
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&amp;", "&")
-    .trim();
+/** How many characters of an HTML fragment show, leaving out its tags. */
+function visibleLength(html: string): number {
+  let shown = 0;
+  let inTag = false;
+  for (const char of html) {
+    if (char === "<") inTag = true;
+    else if (char === ">") inTag = false;
+    else if (!inTag) shown += 1;
+  }
+  return shown;
 }
 
 /**
@@ -68,15 +71,20 @@ function plain(html: string): string {
 function align(body: string, mode: Alignment): string {
   const side = (html: string) =>
     mode === "auto"
-      ? plain(html).length <= CENTRED_TEXT_MAX_CHARS
+      ? visibleLength(html) <= CENTRED_TEXT_MAX_CHARS
         ? "center"
         : "left"
       : mode;
   return body
     .replace(
-      /<p(?: style="([^"]*)")?>([\s\S]*?)<\/p>/g,
-      (_all, style: string | undefined, inner: string) =>
-        `<p style="margin:0 0 16px;${style ?? ""};text-align:${side(inner)}">${inner}</p>`,
+      /<p(?: class="([^"]*)")?(?: style="([^"]*)")?>([\s\S]*?)<\/p>/g,
+      (
+        _all,
+        cls: string | undefined,
+        style: string | undefined,
+        inner: string,
+      ) =>
+        `<p${cls ? ` class="${cls}"` : ""} style="margin:0 0 16px;${style ?? ""};text-align:${side(inner)}">${inner}</p>`,
     )
     .replace(
       /<(ul|ol)(?: style="([^"]*)")?>/g,
@@ -103,7 +111,8 @@ const muted = (html: string, bottom: number) =>
 export function renderHtml(input: TemplateInput): string {
   const { app, chapter, action } = input;
   const heading = input.heading ?? input.subject;
-  const preheader = input.preheader ?? plain(input.text).slice(0, 110);
+  const preheader =
+    input.preheader ?? input.text.replace(/\s+/g, " ").trim().slice(0, 110);
   const footerLines = [
     ...(input.footer ? [input.footer] : []),
     `Sent by ${escapeHtml(app)} for ${escapeHtml(chapter)} &middot; ${link(appUrl("/about"), "About")} &middot; ${link(appUrl("/privacy"), "Privacy notice")}`,
@@ -174,7 +183,7 @@ export function renderHtml(input: TemplateInput): string {
 <div class="fg" style="font-family:${FONT};font-size:16px;line-height:24px;color:#1F2328">
 ${align(input.body, input.align ?? "auto")}
 </div>
-${action ? button(action) : ""}${input.note ? muted(input.note, 16) : ""}${action ? `<div class="plain-link">${muted(`If the button doesn&rsquo;t work, copy this link into your browser:<br>${link(action.url, action.url)}`, 0)}</div>` : ""}</td></tr>
+${action ? button(action) : ""}${input.note ? muted(input.note, 16) : ""}${action ? `<div class="plain-link">${muted(`If the button doesn&rsquo;t work, copy this link into your browser:<br>${link(action.url, action.url)}`, 0)}</div>` : ""}${input.after ? `<div class="fg" style="margin-top:24px;font-family:${FONT};font-size:16px;line-height:24px;color:#1F2328">${align(input.after, input.align ?? "auto")}</div>` : ""}</td></tr>
 </table>
 </td></tr>
 <tr><td class="px" style="padding:16px 24px 0">

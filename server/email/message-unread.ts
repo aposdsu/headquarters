@@ -235,7 +235,12 @@ function wordsOf(
   return {
     subject,
     text: `${lines.join("\n")}\n\n${open}: ${url}`,
-    html: `<p style="margin:0 0 12px">${lines.map(escapeHtml).join("<br>")}</p>`,
+    html: one
+      ? `<p>${escapeHtml(lines[0]!)}</p>`
+      : `<p>${escapeHtml(lines[0]!)}</p><ul>${lines
+          .slice(1)
+          .map((line) => `<li>${escapeHtml(line)}</li>`)
+          .join("")}</ul>`,
     action: { label: open, url },
   };
 }

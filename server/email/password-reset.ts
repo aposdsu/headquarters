@@ -208,9 +208,8 @@ function emailWith(
     to: { address },
     subject,
     text: `${greeting}\n\n${what}\n${url}\n\n${ending.join("\n\n")}\n`,
-    html: [greeting, what, ...ending]
-      .map((p) => `<p>${escapeHtml(p)}</p>`)
-      .join("\n"),
+    html: [greeting, what].map((p) => `<p>${escapeHtml(p)}</p>`).join("\n"),
+    after: ending.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n"),
     action: { label, url },
     footer: `This email is about your ${app} account, so it always comes.`,
   };

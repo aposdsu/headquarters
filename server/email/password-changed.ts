@@ -205,15 +205,12 @@ export function sendPasswordChangedEmail(
             ? `A password was set for your ${app} account`
             : `Your ${app} password was changed`,
           text: `${greeting}\n\n${lines.what}\n${lines.link ? `${[lines.link, ...lines.after].join("\n\n")}\n` : ""}`,
-          html: [
-            escapeHtml(greeting),
-            escapeHtml(lines.what),
-            ...(lines.link ? lines.after.map(escapeHtml) : []),
-          ]
+          html: [escapeHtml(greeting), escapeHtml(lines.what)]
             .map((p) => `<p>${p}</p>`)
             .join("\n"),
           ...(lines.link && {
             action: { label: "Reset your password", url: lines.link },
+            after: lines.after.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n"),
           }),
           footer: `This email is about your ${app} account, so it always comes.`,
         },
