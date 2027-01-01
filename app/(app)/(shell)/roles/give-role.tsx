@@ -103,13 +103,23 @@ export function GiveRoleDialog({
       setRefused(undefined);
     }
   }
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!open || options) return;
-    void readGiveRoleOptions().then((read) => {
-      setOptions(read);
-      if (read) setTermId(read.termId);
-    });
-  }, [open, options]);
+    let current = true;
+    within15s(readGiveRoleOptions())
+      .then((read) => {
+        if (!current) return;
+        if (!read) return setLoadFailed(true);
+        setOptions(read);
+        setTermId(read.termId);
+      })
+      .catch(() => current && setLoadFailed(true));
+    return () => {
+      current = false;
+    };
+  }, [open, options, attempt]);
 
   const chosenRole = options?.roles.find((r) => r.id === role);
   const choice: GiveRoleChoice | undefined =
@@ -191,6 +201,25 @@ export function GiveRoleDialog({
             </>
           }
         >
+          {!options && !loadFailed && (
+            <p className={cn("text-fg-muted", TYPE.small)}>Loading…</p>
+          )}
+          {!options && loadFailed && (
+            <>
+              <Flash variant="danger">
+                Couldn't load the roles. Try again.
+              </Flash>
+              <Button
+                className="mt-3"
+                onClick={() => {
+                  setLoadFailed(false);
+                  setAttempt((n) => n + 1);
+                }}
+              >
+                Try again
+              </Button>
+            </>
+          )}
           {options && (
             <div className="flex flex-col gap-4">
               <Field
@@ -279,7 +308,7 @@ export function GiveRoleDialog({
               <Field
                 id="give-term"
                 label="Term"
-                hint="The grant ends with the term."
+                hint="The assignment ends with the term."
               >
                 {(props) => (
                   <select

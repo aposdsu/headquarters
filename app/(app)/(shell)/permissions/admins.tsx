@@ -25,7 +25,7 @@ import { PersonAvatar, PersonRow, RowMenuButton } from "../../system/people";
 import { Box } from "../groups/parts";
 import { ResetTwoStepDialog } from "../members/reset-two-step";
 
-// The admins list, on the Permissions page's Admins tab ("chapter") and the
+// The admins list, on the Role assignments page's Admins tab ("chapter") and the
 // system admin's Admins page ("system"): the same rows, picker and
 // confirmations, each with its own words.
 
@@ -58,7 +58,7 @@ const COPY = {
     adding: "Make admin",
     added: (name: string) => `${name} is now an admin.`,
     removeTitle: (name: string) => `Remove ${name} as an admin?`,
-    removeBody: "They lose admin permissions now. Other grants stay.",
+    removeBody: "They lose admin permissions now. Other assignments stay.",
     remove: "Remove admin",
   },
   system: {

@@ -2,6 +2,7 @@
 
 import { listAccountTypes } from "@/server/account-types";
 import { getDb } from "@/server/db";
+import { isOn } from "@/server/features/check";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { can } from "@/server/permissions/check";
 import { PERMISSIONS } from "@/server/permissions/list";
@@ -45,6 +46,7 @@ export async function readGiveRoleOptions(): Promise<GiveRoleOptions | null> {
   const viewer = await getRequestViewer();
   if (!access || !viewer || !can(access, "assign-roles")) return null;
   const db = getDb();
+  if (!(await isOn(db, "roles-and-grants", access))) return null;
   const [roles, terms, today, groups, types, people] = await Promise.all([
     listRoles(db),
     listTerms(db),

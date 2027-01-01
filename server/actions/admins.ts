@@ -81,6 +81,8 @@ export const addAdmin = defineAction({
   input,
   permission: "assign-roles",
   feature: "roles-and-grants",
+  permissionGiversCheck: true,
+  assignsRoles: true,
   run: async ({ tx, actor, input }) => {
     if (input.memberId === actor.memberId) {
       throw new InvalidInput("", selfGrantRefusal.admin);
@@ -96,6 +98,8 @@ export const removeAdmin = defineAction({
   permission: "assign-roles",
   feature: "roles-and-grants",
   lastAdminCheck: true,
+  permissionGiversCheck: true,
+  assignsRoles: true,
   run: ({ tx, input }) => take(tx, input.memberId),
   audit: audit(REMOVED),
 });

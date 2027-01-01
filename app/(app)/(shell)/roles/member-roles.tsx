@@ -3,6 +3,7 @@
 import { Shield } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useAddressCheck } from "@/components/address-check";
 import { RefusalFlash, refusalOf } from "@/components/refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
@@ -25,13 +26,20 @@ export function AdminDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const { withCheck, question } = useAddressCheck();
 
   async function confirm() {
     setBusy(true);
     setRefused(null);
     try {
-      const change = asking === "make" ? makeAdmin : dropAdmin;
-      const result = await within15s(change({ memberId: member.id }));
+      const result = await withCheck((checked) =>
+        within15s(
+          asking === "make"
+            ? makeAdmin({ memberId: member.id }, checked)
+            : dropAdmin({ memberId: member.id }),
+        ),
+      );
+      if (!result) return setBusy(false);
       if (result.ok) {
         if (asking === "make") toast.success(`${member.name} is now an admin.`);
         onClose();
@@ -63,7 +71,7 @@ export function AdminDialog({
           description={
             asking === "make"
               ? "Admins can change every permission in the chapter until the role is removed. The role doesn't end with the term."
-              : "They lose admin permissions now. Other grants stay."
+              : "They lose admin permissions now. Other assignments stay."
           }
           footer={
             <>
@@ -80,6 +88,7 @@ export function AdminDialog({
             </>
           }
         >
+          {question}
           {refused && <RefusalFlash>{refused}</RefusalFlash>}
         </DialogContent>
       )}

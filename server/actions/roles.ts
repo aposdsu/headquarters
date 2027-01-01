@@ -254,6 +254,8 @@ export const grantRole = defineAction({
     }),
   permission: ASSIGN,
   feature: FEATURE,
+  permissionGiversCheck: true,
+  assignsRoles: true,
   run: async ({ tx, actor, input }) => {
     const [role] = await tx
       .select({ name: roles.name })
@@ -321,6 +323,8 @@ export const removeGrant = defineAction({
   permission: ASSIGN,
   feature: FEATURE,
   lastAdminCheck: true,
+  permissionGiversCheck: true,
+  assignsRoles: true,
   run: async ({ tx, input }) => {
     const [grant] = await tx
       .select({ id: grants.id, name: roles.name })
