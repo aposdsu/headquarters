@@ -119,7 +119,7 @@ export function PersonRow({
           {labels}
         </div>
         {lines.map((line, i) => (
-          <p key={i} className={cn("text-fg-muted", TYPE.small)}>
+          <p key={i} className={cn("text-fg-muted wrap-anywhere", TYPE.small)}>
             {line}
           </p>
         ))}
