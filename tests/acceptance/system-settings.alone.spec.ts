@@ -16,7 +16,7 @@ import { holdUploadSettings } from "./upload-settings-helpers";
 // Uploads and the other pages that read these settings are in other specs, so
 // this file runs apart from all of them.
 //
-// Assumptions the build must meet (DESIGN.md, Settings > Alerts and Uploads):
+// Assumptions the build must meet (Settings > Alerts and Uploads):
 // - Pages: /system/settings/alerts (one page, no per-meter pages) and
 //   /system/settings/uploads.
 // - Alerts: a lead, "Recipients" with a picker whose placeholder is "Add an
