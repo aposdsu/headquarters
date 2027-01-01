@@ -18,14 +18,16 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import {
+  COLUMN_MAX,
   COLUMN_MIN,
   COLUMN_NORMAL,
   fitColumns,
   type ColumnsFit,
 } from "@/lib/events-columns";
 import { SUMMARY_COOKIE, setCookie } from "@/lib/events-cookies";
+import { toast } from "sonner";
 import { saveSidebars } from "./sidebar-actions";
-import { cn } from "@/lib/utils";
+import { cn, failedText } from "@/lib/utils";
 
 // Desktop's two columns beside the calendar: the filters on the left and the
 // sign-ups and free time on the right. The buttons that hide them sit in the
@@ -54,6 +56,18 @@ type Columns = {
 };
 
 const ColumnsContext = createContext<Columns | null>(null);
+
+type Saved = Parameters<typeof saveSidebars>[0];
+
+/** Saves the sidebars' state, and says so when it couldn't be. */
+const keep = async (value: Saved) => {
+  try {
+    const result = await saveSidebars(value);
+    if (!result.ok) throw new Error("refused");
+  } catch (error) {
+    toast.error(failedText(error, "Couldn't save the sidebars."));
+  }
+};
 
 const saved = (filtersHidden: boolean, widths: Record<Side, number>) => ({
   filtersHidden,
@@ -103,7 +117,7 @@ export function SummaryProvider({
     clearTimeout(saving.current);
     if (side === "summary")
       setCookie(SUMMARY_COOKIE, hidden.summary ? "shown" : "hidden");
-    else void saveSidebars(saved(next.filters, widths));
+    else void keep(saved(next.filters, widths));
     setHidden(next);
     setSummaryOpen(false);
   };
@@ -114,7 +128,7 @@ export function SummaryProvider({
     // Held arrow keys save once they stop, not on every press.
     clearTimeout(saving.current);
     saving.current = setTimeout(
-      () => void saveSidebars(saved(hidden.filters, next)),
+      () => void keep(saved(hidden.filters, next)),
       400,
     );
   };
@@ -224,15 +238,17 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
   if (width === null) return null;
   // The filters' edge is on their right, so moving it right widens them.
   const sign = side === "filters" ? 1 : -1;
-  const set = (next: number, keep = true) =>
-    setWidth(side, Math.min(most, Math.max(COLUMN_MIN, next)), keep);
+  // What's kept is the width asked for, within the limits; a window too
+  // narrow only draws it narrower (fitColumns), never changes it.
+  const set = (next: number, save = true) =>
+    setWidth(side, Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, next)), save);
 
   const onKeyDown = (e: KeyboardEvent) => {
     const step = e.shiftKey ? BIG_STEP : STEP;
     if (e.key === "ArrowRight") set(width + sign * step);
     else if (e.key === "ArrowLeft") set(width - sign * step);
     else if (e.key === "Home") set(COLUMN_MIN);
-    else if (e.key === "End") set(most);
+    else if (e.key === "End") set(COLUMN_MAX);
     else if (e.key === "Enter") set(COLUMN_NORMAL);
     else return;
     e.preventDefault();
