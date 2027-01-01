@@ -108,6 +108,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/check-in | The member HQ gave the pass to, from a code on the organiser's screen |
 | POST /api/error-check | System admin |
 | POST /api/event-minutes/check | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see |
+| POST /api/events/draft | The calendar's editors and Edit all calendars, and Suggest events |
 | POST /api/jobs/deliver | HQ's own schedule, by its signature; no sign-in |
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |
@@ -235,6 +236,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | email-change.request | The member themself, with their password |
 | email-change.resendEmailChange | The member themself, or Force a password reset, for someone else, but not a change an officer asked for if that member can change permissions |
 | event-chats.join | Whoever is signed up for the event, and its organiser and chairs |
+| event-drafts.describeEventDraft | The draft's maker |
+| event-drafts.discardEventDraft | The draft's maker |
+| event-drafts.saveEventDraft | The calendar's editors and Edit all calendars, and Suggest events |
 | event-files.addEventFiles | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
 | event-files.discardEventUpload | The member who uploaded it |
 | event-files.removeEventFile | The event's organiser and chairs, its calendar's editors, and Edit all calendars |

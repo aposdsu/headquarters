@@ -71,9 +71,6 @@ export const members = pgTable(
     // The birthday without its year, which profiles never show.
     birthdayMonth: smallint("birthday_month"),
     birthdayDay: smallint("birthday_day"),
-    // Their id on APOonline, the national site, set by its import so a second
-    // import finds them instead of adding them again. No profile shows it.
-    apoonlineId: text("apoonline_id").unique(),
     // The PNM class their APOonline record names, kept as written and shown in
     // place of the one worked out from their terms, unless an officer corrected
     // it (pnmClassCorrections). Null for everyone else.
@@ -1753,6 +1750,7 @@ export const invitations = pgTable("invitations", {
     | "no-email"
     | "expired"
     | "too-late"
+    | "held"
     | "not-delivered"
     | "email-changed"
   >(),
@@ -2364,6 +2362,33 @@ export const events = pgTable(
       .on(t.endsAt)
       .where(sql`${t.closedAt} is null and ${t.cancelledAt} is null`),
   ],
+);
+
+/**
+ * A new event its maker saved to finish later. Only the maker sees it, and it
+ * is never a row of `events`, so nothing members see can show it. Its id is the
+ * id the event will have, which the pictures and files added to it belong to
+ * while it is a draft. Publishing makes the event and deletes the draft.
+ */
+export const eventDrafts = pgTable(
+  "event_drafts",
+  {
+    id: uuid("id").primaryKey(),
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // What the event form held, as the form reads it back.
+    form: jsonb("form").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$defaultFn(now),
+  },
+  (t) => [index("event_drafts_member_idx").on(t.memberId, t.updatedAt)],
 );
 
 /**

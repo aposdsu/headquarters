@@ -93,7 +93,7 @@ function OpenEditMember({
       for (const address of result.invited) {
         toast.success(
           sentOrWaits(
-            { name: member.name, heldUntil: result.held?.[address] },
+            { name: member.name },
             result.email,
             `Invitation sent to ${address}.`,
           ),

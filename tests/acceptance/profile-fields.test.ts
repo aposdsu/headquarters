@@ -6,9 +6,8 @@
 // screens are in profile-fields.spec.ts (Playwright).
 //
 // The interface these tests build to:
-//   migration           creates the built-in fields (below) and gives members a
-//                       column for the APOonline ID (a column on `members` whose
-//                       name contains "apoonline"); the ID is on no field
+//   migration           creates the built-in fields (below); members have no
+//                       APOonline ID column (none whose name contains "apoonline")
 //   server/profile-fields.ts
 //     listProfileFields(db)  every field in the order profiles show them:
 //                       { id, key, name, kind, options, builtIn, visibility,
@@ -385,12 +384,12 @@ describe("The built-in fields", () => {
     expect(await w.byKey("last-signed-in-apoonline")).toBeFalsy();
   });
 
-  it("Confirm the APOonline ID is stored for each member in a column of its own and is on no profile field", async () => {
+  it("Confirm members have no APOonline ID column and no profile field for one", async () => {
     const w = await world();
     const { rows } = await w.client.query(
       "select column_name from information_schema.columns where table_name = 'members' and column_name ilike '%apoonline%'",
     );
-    expect(rows.length).toBeGreaterThan(0);
+    expect(rows).toHaveLength(0);
     const names = (await w.list()).map((f) => f.name);
     expect(names.join("|")).not.toMatch(/APOonline ID/i);
   });

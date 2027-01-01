@@ -10,7 +10,6 @@ import {
 import type { Database } from "../db/index.ts";
 import { chapterSettings, storedFiles } from "../db/schema.ts";
 import { fieldEntries, type FieldChange } from "../audit-changes.ts";
-import { importSendTime, moveHeldInvitations } from "../invitations.ts";
 import { queueSideEffect } from "../jobs/outbox.ts";
 import { keepingAccessInStep } from "../messages/access.ts";
 import { queueSettings } from "../messages/queue.ts";
@@ -94,7 +93,6 @@ export const changeChapterSettings = defineAction({
     const zone = "timeZone" in input;
     if (zone) await lockLastAdminCheck(tx);
     const entries = Object.entries(input) as Entries;
-    const held = await importSendTime(tx);
     const was = await getChapterSettings(tx);
     const before = was.timeZone;
     const after = input.timeZone ?? CHAPTER_SETTING_DEFAULTS.timeZone;
@@ -112,7 +110,6 @@ export const changeChapterSettings = defineAction({
     if ("name" in input || "appName" in input) await queueSettings(tx);
     if (zone) {
       await followTimeZone(tx, before, after);
-      if (held.invitationsOn) await moveHeldInvitations(tx, held.sentAt);
       // Moves the daily sweep to 6:00 am in the new zone. A new key each
       // time: the handler reads the zone when it runs, so repeats are harmless.
       await queueSideEffect(tx, {

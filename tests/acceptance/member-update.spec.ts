@@ -211,8 +211,8 @@ test("Confirm Back after an update shows an empty first step, and a second file 
   const expectEmailed = async (id: string) =>
     expect(
       await queuedKindsFor(id),
-      "the member's invitation is queued to be emailed",
-    ).toEqual(["invite-email-batch"]);
+      "the member's invitation is held, so nothing is queued",
+    ).toEqual([]);
 
   await signIn(context, officer.email);
   await page.goto(UPDATE);

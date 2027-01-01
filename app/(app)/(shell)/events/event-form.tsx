@@ -1,10 +1,11 @@
 "use client";
 
 import { addDays, format, parse as parseDate } from "date-fns";
-import { CircleAlert, Plus, X } from "lucide-react";
+import { CircleAlert, FilePen, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   Fragment,
+  startTransition,
   useEffect,
   useId,
   useMemo,
@@ -97,6 +98,11 @@ import {
   update,
 } from "./actions";
 import { LifecycleButtons } from "./event-lifecycle";
+import { DraftLine } from "./draft-line";
+import type { DraftForm } from "./draft-form";
+import { DiscardDraftDialog } from "./discard-draft";
+import { useEventDraft } from "./use-event-draft";
+import type { AddedFile } from "@/components/add-file-dialog";
 import type { ActionResult } from "@/server/actions/define";
 import type { EventFile, NewEventFile } from "@/server/event-files";
 import type { LinkChoice, LinkedSet } from "@/server/linked-events";
@@ -563,6 +569,8 @@ function whatChairsDo({
 }
 
 type FormProps = {
+  /** The draft being continued, when a new event is opened from one. */
+  draft?: { id: string; form: DraftForm; savedAt: string };
   /** The event being edited; none for a new one. */
   saved?: {
     id: string;
@@ -717,6 +725,7 @@ const nowHas = ({ by }: Clash) =>
 function FormBody({
   saved,
   files = [],
+  draft,
   initial,
   chat,
   requirements,
@@ -747,7 +756,7 @@ function FormBody({
   const router = useRouter();
   const offers = { chairCredit, checkIn, typedCodeAllowed };
   // Sent with a new event, so a double submit makes one.
-  const [newId] = useState(() => crypto.randomUUID());
+  const [newId] = useState(() => draft?.id ?? crypto.randomUUID());
   const eventId = saved?.id ?? newId;
   const opened = {
     attendCredit: keySaved(initial.attendCredit, creditName),
@@ -756,7 +765,17 @@ function FormBody({
   };
 
   const [title, setTitle] = useState(initial.title);
-  const [newFiles, setNewFiles] = useState<NewEventFile[]>([]);
+  const [newFiles, setNewFiles] = useState<NewEventFile[]>(() =>
+    (draft?.form.added ?? []).map((f) =>
+      f.type === "upload"
+        ? { type: "upload", fileId: f.fileId, name: f.name }
+        : { type: "link", url: f.url },
+    ),
+  );
+  // The files as the Files field shows them, so a draft opens with them.
+  const [addedFiles, setAddedFiles] = useState<AddedFile[]>(
+    draft?.form.added ?? [],
+  );
   const [linkedParts, setLinkedParts] = useState<Part[]>(
     linked?.set?.parts ?? [],
   );
@@ -796,7 +815,9 @@ function FormBody({
   // The lock a saved event has, or one set or cleared here. A new event has
   // none chosen until then, and its lock follows the start.
   const [chosenLock, setSignUpsLock] = useState<When | null>(
-    saved ? (initial.signUpsLock ?? { date: "", time: null }) : null,
+    saved
+      ? (initial.signUpsLock ?? { date: "", time: null })
+      : (draft?.form.lock ?? null),
   );
   const signUpsLock =
     chosenLock ??
@@ -818,10 +839,12 @@ function FormBody({
   const [checkInOpens, setCheckInOpens] = useState(initial.checkInOpens);
   const [chosenCloses, setChosenCloses] = useState(initial.checkInCloses);
   const [reminder, setReminder] = useState(initial.reminder);
-  const [makeChat, setMakeChat] = useState(false);
-  const [chatEach, setChatEach] = useState(false);
+  const [makeChat, setMakeChat] = useState(draft?.form.makeChat ?? false);
+  const [chatEach, setChatEach] = useState(draft?.form.chatEach ?? false);
   const [chosenTyped, setChosenTyped] = useState(initial.offersTypedCode);
-  const [repeatState, setRepeatState] = useState(() => noRepeat(defaultEnds));
+  const [repeatState, setRepeatState] = useState(
+    () => draft?.form.repeat ?? noRepeat(defaultEnds),
+  );
   // "Change which events?" asks first when a date of a series is saved.
   const [asking, setAsking] = useState(false);
   const [askingOutside, setAskingOutside] = useState(false);
@@ -888,8 +911,6 @@ function FormBody({
     () => Intl.DateTimeFormat().resolvedOptions().timeZone !== timeZone,
     () => false,
   );
-
-  const { go, question } = useAskBeforeLeaving({ changed, saving });
 
   useEffect(() => {
     if (!toFocus.current) return;
@@ -1066,6 +1087,28 @@ function FormBody({
     : needsApproval;
 
   const shown = asShown(loaded.values, audienceChoices);
+  // A new event saves itself as a draft once something has changed.
+  const draftForm: DraftForm = {
+    values: valuesNow(),
+    added: addedFiles.map((f) => ({ ...f, thumbnail: null })),
+    repeat: repeatState,
+    lock: chosenLock,
+    makeChat,
+    chatEach,
+  };
+  const draftSave = useEventDraft(
+    newId,
+    JSON.stringify(draftForm),
+    !saved && changed,
+    draft?.savedAt ?? null,
+  );
+  const [discarding, setDiscarding] = useState<string | null>(null);
+  const { go, question } = useAskBeforeLeaving({
+    // A new event keeps itself as a draft, so leaving it loses nothing, unless
+    // saving it has been failing.
+    changed: saved ? changed : draftSave.atRisk,
+    saving,
+  });
   const noneChosen = (a: Audience | string) =>
     typeof a !== "string" && audienceKeys(a).length === 0;
   const values = {
@@ -1582,8 +1625,12 @@ function FormBody({
                   : "Event created.",
           );
         }
-        router.push(`/events/${result.data.id}`);
-        onSaved();
+        // Both wait for the page to open, so the form stays until it does
+        // instead of going blank while the next page loads.
+        startTransition(() => {
+          router.push(`/events/${result.data.id}`);
+          onSaved();
+        });
         return;
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
@@ -1738,11 +1785,15 @@ function FormBody({
 
   return (
     <Page
-      title={saved ? "Edit event" : "New event"}
+      title={saved ? "Edit event" : draft ? "Edit draft" : "New event"}
       width="list"
       sub={
-        series?.changedAlone && (
-          <StatusLabel>Changed for this date only</StatusLabel>
+        saved ? (
+          series?.changedAlone && (
+            <StatusLabel>Changed for this date only</StatusLabel>
+          )
+        ) : (
+          <DraftLine save={draftSave.state} />
         )
       }
       actions={<div className="hidden gap-2 lg:flex">{buttons(false)}</div>}
@@ -1754,6 +1805,17 @@ function FormBody({
         noValidate
         className="pb-17.25 lg:pb-0"
       >
+        {draft && (
+          <Flash variant="info" icon={FilePen} className="mb-4">
+            <span className="block font-semibold">
+              This is a draft. Only you can see it.
+            </span>
+            <span className="block">
+              It saves itself. Its pictures and files stay with it until you
+              create the event or discard it.
+            </span>
+          </Flash>
+        )}
         {problems.length > 1 && !refusedOverLatest && (
           <Flash variant="danger" className="mb-4">
             <span className="block font-semibold">
@@ -2013,6 +2075,8 @@ function FormBody({
                 saved={files}
                 uploadSettings={uploadSettings}
                 onChange={edit(setNewFiles)}
+                startWith={draft?.form.added}
+                onAdded={setAddedFiles}
               />
 
               <section className="flex flex-col gap-6">
@@ -2485,6 +2549,17 @@ function FormBody({
             </section>
           </div>
 
+          {!saved && draftSave.state.savedAt && (
+            <div className="flex flex-wrap gap-2 border-t border-border-muted pt-6 lg:col-start-1">
+              <Button
+                variant="danger-outline"
+                onClick={() => setDiscarding(newId)}
+              >
+                <Trash2 aria-hidden />
+                Discard draft…
+              </Button>
+            </div>
+          )}
           {saved && (!saved.suggestion || saved.suggestion.mine) && (
             <div className="flex flex-wrap gap-2 border-t border-border-muted pt-6 lg:col-start-1">
               <LifecycleButtons
@@ -2507,6 +2582,18 @@ function FormBody({
           {buttons(true)}
         </div>
 
+        <DiscardDraftDialog
+          id={discarding}
+          onClose={() => setDiscarding(null)}
+          before={draftSave.stop}
+          failed={draftSave.resume}
+          onDiscarded={() => {
+            setChanged(false);
+            setDiscarding(null);
+            toast.success("Draft discarded.");
+            router.push("/events");
+          }}
+        />
         <Dialog open={askingOutside} onOpenChange={setAskingOutside}>
           <DialogContent
             title={`Let people outside the chapter see ${shownDates.several ? "these events" : (shownDates.named ?? "this event")}?`}

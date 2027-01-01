@@ -36,7 +36,6 @@ export default async function ImportPage() {
       accountTypeId={types[0]?.id ?? null}
       accountTypes={types.map((t) => ({ id: t.id, name: t.name }))}
       apoonline={apoonline}
-      canChangeZone={chapterSetup && can(access, "change-chapter-settings")}
       canOpenMembers={roster && canOpenOfficerTable(access)}
     />
   );

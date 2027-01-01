@@ -69,7 +69,6 @@ describe("an import", () => {
     name: "",
     email: "",
     apoonline: {
-      "APOonline ID": `ao-${first}`,
       "First Name": first,
       "Last Name": "Import",
       "Login Email": `${first.toLowerCase()}@example.test`,
@@ -130,18 +129,21 @@ describe("an import", () => {
     expect(changed.data).toMatchObject({ imported: 0, keptAsMade: 2 });
   });
 
-  it("adds the people it can now, invites them, and counts only the ones it kept", async () => {
+  it("adds the people it can now, holds their invitations, and counts only the ones it kept", async () => {
     const rows = [
       person("Ana", "Active"),
       person("Ben", "Associate"),
       person("Cal", "Alumnus"),
     ];
     await send(rows, { Active: active, Associate: active, Alumnus: null });
-    const batches = async () =>
-      (await t.db.select().from(s.outbox)).filter(
-        (r) => r.kind === "invite-email-batch",
-      ).length;
-    const before = await batches();
+    const held = async (id: string) =>
+      (
+        await t.db
+          .select({ reason: s.invitations.notSentReason })
+          .from(s.invitations)
+          .where(eq(s.invitations.memberId, id))
+      ).map((i) => i.reason);
+    expect(await held(rows[2]!.id)).toEqual([]);
 
     const changed = await send(rows, {
       Active: active,
@@ -156,7 +158,8 @@ describe("an import", () => {
       keptAsMade: 1,
     });
     expect(await typeOf(rows[2]!.id)).toEqual([alumni]);
-    expect(await batches()).toBe(before + 1);
+    // Invited like the others, held until someone sends them.
+    expect(await held(rows[2]!.id)).toEqual(["held"]);
   });
 
   it("has nothing to say when the change was only about people it adds now", async () => {
@@ -196,7 +199,7 @@ describe("an import", () => {
     });
   });
 
-  it("still calls a second row with the same APOonline ID a duplicate, and fills nothing in from it", async () => {
+  it("still calls a second row with the same email a duplicate, and fills nothing in from it", async () => {
     const first = person("Ana", "Active");
     const twin = {
       ...person("Ana", "Active"),
@@ -221,7 +224,7 @@ describe("an import", () => {
     expect(after.rows.map((r) => r.result)).toEqual(["existing", "duplicate"]);
     expect(after).toMatchObject({ ready: 0, existing: 1, fromFirstTry: 1 });
     const again = await send([first, twin], kinds);
-    expect(again.data).toMatchObject({ imported: 0, updated: 0, skipped: 1 });
+    expect(again.data).toMatchObject({ imported: 0, skipped: 1 });
     const [ana] = await t.db
       .select({ phone: s.members.phone })
       .from(s.members)

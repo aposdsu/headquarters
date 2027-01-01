@@ -13,23 +13,13 @@ import {
 import { followAccountTypes } from "../dues-tasks.ts";
 import { isOn } from "../features/check.ts";
 import { requestOf, sentSomethingElse } from "../first-try.ts";
-import {
-  bookHeldInvitations,
-  heldUntil,
-  importSendTime,
-  INVITE_BATCH_KIND,
-  INVITE_BATCH_SIZE,
-  invitationExpiry,
-  newInvitationToken,
-} from "../invitations.ts";
-import { queueSideEffect } from "../jobs/outbox.ts";
+import { heldInvitation, newInvitationToken } from "../invitations.ts";
 import {
   exportDate,
   NEVER_IMPORTED,
   readExportRow,
   type ExportPerson,
 } from "../members/apoonline-export.ts";
-import { deletedApoonlineId } from "../members/apoonline-id.ts";
 import { lockMembers } from "../members/lock.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { listProfileFields } from "../profile-fields.ts";
@@ -45,7 +35,6 @@ import {
 } from "./define.ts";
 import { checkAnswer } from "./members.ts";
 import { formatPhone } from "../../lib/phone.ts";
-import { randomUUID } from "node:crypto";
 
 // Importing a spreadsheet of people into the invitation list. The browser
 // reads the file and sends only the mapped cells; HQ never receives or keeps
@@ -132,18 +121,13 @@ function readRow(row: Row): Person {
 
 /**
  * What would happen to each row. A problem is reported once, in this order:
- * an Account Type that isn't brought across, a member removed from the chapter,
- * a member already in HQ, missing name, bad email, duplicate. An address or
- * APOonline ID counts as taken by the first row that could be imported with
- * it, or by a member who already has it. `madeBefore` are the members an earlier
- * try of this file made, whose rows aren't among these: another row with the
- * same ID is still a duplicate of theirs.
+ * an Account Type that isn't brought across, missing name, bad email, duplicate. An address counts as taken by the first
+ * row that could be imported with it, or by a member who already has it.
  */
 async function checkRows(
   db: Database,
   people: Person[],
   kinds: Kinds | undefined,
-  madeBefore: MadeBefore,
 ): Promise<ImportResult[]> {
   const addresses = [
     ...new Set(people.map((p) => p.email.toLowerCase()).filter(validEmail)),
@@ -156,56 +140,18 @@ async function checkRows(
       .where(inArray(sql`lower(${members.email})`, addresses));
     for (const f of found) taken.add(f.address);
   }
-  const known = await apoonlineMembers(db, people);
-  const seen = new Set([...madeBefore.values()].flatMap((id) => id ?? []));
   return people.map((person) => {
-    const id = person.apoonline?.apoonlineId;
     if (person.apoonline) {
       const kind = person.apoonline.kind;
       if (kind === NEVER_IMPORTED || !kinds?.[kind]) return "not-imported";
-      const member = id ? known.get(id) : undefined;
-      if (member) {
-        // Importing never undoes a removal or refills a deleted account.
-        if (member.removed) return "not-imported";
-        if (seen.has(id!)) return "duplicate";
-        seen.add(id!);
-        return "existing";
-      }
     }
     if (!person.name) return "missing-name";
     const address = person.email.toLowerCase();
     if (address && !validEmail(address)) return "bad-email";
-    if ((address && taken.has(address)) || (id && seen.has(id))) {
-      return "duplicate";
-    }
+    if (address && taken.has(address)) return "duplicate";
     if (address) taken.add(address);
-    if (id) seen.add(id);
     return address ? "ready" : "no-email";
   });
-}
-
-/** The members already in HQ for the rows' APOonline IDs, by that ID. */
-async function apoonlineMembers(db: Database, people: Person[]) {
-  const ids = people.flatMap((p) => p.apoonline?.apoonlineId || []);
-  if (ids.length === 0) {
-    return new Map<string, { id: string; removed: boolean }>();
-  }
-  // A deleted account keeps only a mark of its ID.
-  const deletedIds = new Map(ids.map((id) => [deletedApoonlineId(id), id]));
-  const found = await db
-    .select({
-      id: members.id,
-      apoonlineId: members.apoonlineId,
-      removedAt: members.removedAt,
-    })
-    .from(members)
-    .where(inArray(members.apoonlineId, [...ids, ...deletedIds.keys()]));
-  return new Map(
-    found.map((f) => [
-      deletedIds.get(f.apoonlineId!) ?? f.apoonlineId!,
-      { id: f.id, removed: f.removedAt !== null },
-    ]),
-  );
 }
 
 const nameKey = (first: string, last: string) =>
@@ -224,6 +170,9 @@ const SAME_NAME: Record<SameName, string> = {
     "Same name as someone whose account was deleted. Check they aren't the same person.",
   "in-file": "Same name as another row. Check they aren't the same person.",
 };
+
+const NO_EMAIL_SAME_NAME =
+  "No email, and someone in APO App has the same name. Check they aren't the same person.";
 
 /**
  * For each row that would make a member, whether someone else has the same
@@ -326,33 +275,21 @@ async function checkApoonlineSwitch(db: Database, actor: Actor, rows: Row[]) {
 const importable = (result: ImportResult) =>
   result === "ready" || result === "no-email";
 
-/** Members an earlier try of the same file made, by row id, with their APOonline ID. */
-type MadeBefore = Map<string, string | null>;
+/** Members an earlier try of the same file made, by row id. */
+type MadeBefore = Set<string>;
 
 async function membersMade(
   db: Database,
   rows: { id?: string }[],
 ): Promise<MadeBefore> {
   const ids = rows.flatMap((r) => r.id ?? []);
-  if (ids.length === 0) return new Map();
+  if (ids.length === 0) return new Set();
   const made = await db
-    .select({ id: members.id, apoonlineId: members.apoonlineId })
+    .select({ id: members.id })
     .from(members)
     .where(inArray(members.id, ids));
-  return new Map(made.map((m) => [m.id, m.apoonlineId]));
+  return new Set(made.map((m) => m.id));
 }
-
-/**
- * When invitations from an import or an update would go out, for a page to read
- * again after the chapter's time zone may have changed.
- */
-export const readInvitationsFrom = defineRead({
-  input: z.object({}),
-  // Both flows ask, each with its own permission, and it names nobody.
-  permission: "any-member",
-  feature: "invitations",
-  run: ({ db }) => heldUntil(db),
-});
 
 /** What an import would do, for the preview: nothing is saved. */
 export const previewPeopleImport = defineRead({
@@ -377,7 +314,6 @@ export const previewPeopleImport = defineRead({
       db,
       people.filter((_, i) => !isMade[i]),
       input.kinds,
-      madeBefore,
     );
     const results = isMade.map((made): ImportResult =>
       made ? "existing" : checked.shift()!,
@@ -406,7 +342,16 @@ export const previewPeopleImport = defineRead({
           // The officer has to act on these; the other warnings need nothing.
           toCheck: sameName !== null,
           nameInHq: isInHq(sameName),
-          warnings: [...(sameName ? [SAME_NAME[sameName]] : []), ...dropped],
+          warnings: [
+            ...(sameName
+              ? [
+                  result === "no-email" && row && isInHq(sameName)
+                    ? NO_EMAIL_SAME_NAME
+                    : SAME_NAME[sameName],
+                ]
+              : []),
+            ...dropped,
+          ],
         };
       }),
       ready,
@@ -416,7 +361,6 @@ export const previewPeopleImport = defineRead({
       existing,
       fromFirstTry: madeBefore.size,
       wontImport: results.length - ready - existing,
-      invitationsFrom: await heldUntil(db),
     };
   },
 });
@@ -569,7 +513,7 @@ export const importPeople = defineAction({
       asked > 0 ? { keptAsMade: asked } : {};
     const sent = input.rows.filter((r) => !madeBefore.has(r.id));
     const rows = sent.map((r) => ({ id: r.id, ...readRow(r) }));
-    const results = await checkRows(tx, rows, input.kinds, madeBefore);
+    const results = await checkRows(tx, rows, input.kinds);
     // HQ may have changed since the preview: an earlier import finished late,
     // or another officer added someone or freed an email address. The officer
     // looks again before anyone is added or left out unnoticed.
@@ -588,32 +532,15 @@ export const importPeople = defineAction({
     const people = rows.flatMap((row, i) =>
       importable(results[i]) ? [{ ...row, ...row.name! }] : [],
     );
-    const known = await apoonlineMembers(tx, rows);
-    const matched = rows.flatMap((row, i) =>
-      results[i] === "existing"
-        ? [
-            {
-              ...row.apoonline!,
-              memberId: known.get(row.apoonline!.apoonlineId)!.id,
-            },
-          ]
-        : [],
-    );
     const withEmail = people.filter((p) => p.email);
-    // Only an APOonline import can find members already in HQ.
-    const updated = (n: number): { updated?: number } =>
-      input.rows.some((r) => r.apoonline) ? { updated: n } : {};
-    const skipped = rows.length - people.length - matched.length;
-    const { sentAt, invitationsOn } = await importSendTime(tx);
-    if (people.length === 0 && matched.length === 0) {
+    const skipped = rows.length - people.length;
+    if (people.length === 0) {
       return {
         imported: 0,
         withoutEmail: 0,
         skipped,
         madeBefore: madeBefore.size,
         ...kept,
-        ...updated(0),
-        invitationsOn,
       };
     }
 
@@ -633,12 +560,7 @@ export const importPeople = defineAction({
       }
       return id;
     };
-    const typeIds = [
-      ...new Set([
-        ...people.map(typeOf),
-        ...matched.map((m) => typeOf({ apoonline: m })),
-      ]),
-    ];
+    const typeIds = [...new Set(people.map(typeOf))];
     const types = await tx
       .select({ id: accountTypes.id })
       .from(accountTypes)
@@ -680,115 +602,20 @@ export const importPeople = defineAction({
       if (answers.length > 0) await tx.insert(profileAnswers).values(answers);
     }
 
-    if (matched.length > 0) {
-      await lockMembers(
-        tx,
-        matched.map((m) => m.memberId),
-      );
-      // One statement each, so a second import of a whole export stays quick.
-      const read = matched.map((m) => ({ person: m, ...reader.read(m) }));
-      const excluded = (column: { name: string }) =>
-        sql`excluded.${sql.identifier(column.name)}`;
-      // Only what the member doesn't have yet: HQ's own edits win.
-      await tx
-        .insert(members)
-        .values(
-          read.map((m) => ({
-            id: m.person.memberId,
-            firstName: m.person.firstName,
-            lastName: m.person.lastName,
-            ...m.columns,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: members.id,
-          set: Object.fromEntries(
-            Object.keys(read[0].columns).map((key) => {
-              const column = members[key as keyof (typeof read)[0]["columns"]];
-              return [key, sql`coalesce(${column}, ${excluded(column)})`];
-            }),
-          ),
-        });
-      const given = await tx
-        .insert(memberAccountTypes)
-        .values(
-          read.map((m) => ({
-            memberId: m.person.memberId,
-            termId: term.id,
-            accountTypeId: typeOf({ apoonline: m.person }),
-          })),
-        )
-        .onConflictDoNothing()
-        .returning();
-      await carryStatusChanges(
-        tx,
-        term.id,
-        given.map((g) => ({
-          memberId: g.memberId,
-          from: undefined,
-          to: g.accountTypeId,
-        })),
-      );
-      const answers = read.flatMap((m) =>
-        m.answers.map((a) => ({ memberId: m.person.memberId, ...a })),
-      );
-      if (answers.length > 0) {
-        await tx
-          .insert(profileAnswers)
-          .values(answers)
-          .onConflictDoUpdate({
-            target: [profileAnswers.memberId, profileAnswers.fieldId],
-            // A blank answer is filled; one the member gave is kept, except
-            // the APOonline dates, which only an import writes.
-            set: {
-              value: sql`case when ${inArray(profileAnswers.fieldId, [...reader.importOnly])} then ${excluded(profileAnswers.value)} else coalesce(${profileAnswers.value}, ${excluded(profileAnswers.value)}) end`,
-            },
-          });
-      }
-    }
-
-    await followAccountTypes(tx, [
-      ...people.map((p) => p.id),
-      ...matched.map((m) => m.memberId),
-    ]);
+    await followAccountTypes(
+      tx,
+      people.map((p) => p.id),
+    );
 
     if (people.length > 0) {
       const links = people.map((p) => ({ person: p, ...newInvitationToken() }));
-      const made = await tx
-        .insert(invitations)
-        .values(
-          links.map((l) => ({
-            memberId: l.person.id,
-            tokenHash: l.tokenHash,
-            sentAt,
-            expiresAt: invitationExpiry(sentAt),
-            invitedByMemberId: actor.memberId,
-          })),
-        )
-        .returning({ id: invitations.id, memberId: invitations.memberId });
-      const invitationOf = new Map(made.map((m) => [m.memberId, m.id]));
-
-      const toEmail = links
-        .filter((l) => l.person.email)
-        .map((l) => ({
-          invitationId: invitationOf.get(l.person.id)!,
-          sendId: randomUUID(),
-          token: l.token,
-        }));
-      for (let n = 0; n * INVITE_BATCH_SIZE < toEmail.length; n++) {
-        await queueSideEffect(tx, {
-          key: `${INVITE_BATCH_KIND}:${input.id}:${n}`,
-          kind: INVITE_BATCH_KIND,
-          payload: {
-            batchId: `${input.id}:${n}`,
-            invitations: toEmail.slice(
-              n * INVITE_BATCH_SIZE,
-              (n + 1) * INVITE_BATCH_SIZE,
-            ),
-          },
-        });
-      }
-      await bookHeldInvitations(tx);
+      await tx.insert(invitations).values(
+        links.map((l) => ({
+          memberId: l.person.id,
+          tokenHash: l.tokenHash,
+          ...heldInvitation(actor.memberId),
+        })),
+      );
     }
     return {
       imported: people.length,
@@ -796,21 +623,16 @@ export const importPeople = defineAction({
       skipped,
       madeBefore: madeBefore.size,
       ...kept,
-      ...updated(matched.length),
-      invitationsOn,
     };
   },
   audit: (input, result) =>
-    result.imported + (result.updated ?? 0) === 0
+    result.imported === 0
       ? null
       : {
           summary: "Imported people from a spreadsheet",
           recordType: "import",
           recordId: input.id,
-          recordName: [
-            `${result.imported} ${result.imported === 1 ? "person" : "people"}`,
-            ...(result.updated ? [`${result.updated} already added`] : []),
-          ].join(", "),
+          recordName: `${result.imported} ${result.imported === 1 ? "person" : "people"}`,
         },
 });
 
@@ -869,7 +691,6 @@ async function exportReader(db: Database) {
         );
       }
       const columns = {
-        apoonlineId: p.apoonlineId || null,
         importedPnmClass: term ?? (p.pnmClass || null),
         preferredFirstName: keep(
           "Preferred first name",
@@ -893,18 +714,19 @@ async function exportReader(db: Database) {
       for (const [key, raw] of Object.entries(p.answers)) {
         const field = fields.get(key);
         if (!raw || !field) continue;
-        if (key === "graduation-class" && !terms.has(squash(raw))) {
-          dropped.push(
-            `Graduation class “${raw}” isn't one of the chapter's terms, so it wasn't imported.`,
-          );
+        if (key === "graduation-class") {
+          // Kept either way, as the PNM class is: a class from before HQ's
+          // terms is still theirs.
+          const term = terms.get(squash(raw));
+          if (!term) {
+            dropped.push(
+              `Graduation class “${raw}” isn't one of the chapter's terms. It's kept as written.`,
+            );
+          }
+          answers.push({ fieldId: field.id, value: term ?? raw });
           continue;
         }
-        const value =
-          field.kind === "date"
-            ? exportDate(raw)
-            : key === "graduation-class"
-              ? terms.get(squash(raw))!
-              : raw;
+        const value = field.kind === "date" ? exportDate(raw) : raw;
         if (keep(field.name, raw, passes(key, value) ? value : null)) {
           answers.push({ fieldId: field.id, value: value! });
         }
