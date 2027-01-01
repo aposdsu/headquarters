@@ -63,6 +63,7 @@ export default async function SystemAdminsPage() {
   return (
     <Page
       title="System admins"
+      phoneActionsRow
       width="list"
       sub={
         <PeopleLine>
