@@ -7,7 +7,8 @@ import { expect, it } from "vitest";
 const EXEMPT: Record<string, string> = {
   "app/api/auth/[...all]/route.ts": "Better Auth checks origins itself",
   "app/api/system-auth/[...all]/route.ts": "Better Auth checks origins itself",
-  "app/api/error-check/route.ts": "answers only to the system admin check",
+  "app/api/error-check/route.ts":
+    "fails on purpose and changes nothing; not found for anyone else",
   "app/api/jobs/deliver/route.ts": "called by the job queue, signed",
   "app/api/jobs/sweep/route.ts": "called by the job queue, signed",
   "app/api/messages/push/route.ts": "called by the messages service, signed",
@@ -21,7 +22,7 @@ const EXEMPT: Record<string, string> = {
 };
 
 const CHANGES =
-  /export\s+(?:async\s+)?(?:function|const)\s+(POST|PUT|PATCH|DELETE)\b/;
+  /export\s+(?:async\s+)?(?:function|const)\s+(?:POST|PUT|PATCH|DELETE)\b|export\s*\{[^}]*\bas\s+(?:POST|PUT|PATCH|DELETE)\b/;
 
 it("every route that changes something checks the request's origin", () => {
   const routes = globSync("app/**/route.ts").map((p) =>

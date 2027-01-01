@@ -1,10 +1,8 @@
 import {
   and,
   eq,
-  gte,
   inArray,
   isNotNull,
-  lte,
   notExists,
   sql,
   type SQLWrapper,

@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 // shows the preferred first name. Joining the columns by hand shows the full
 // first name, which is private.
 const JOINED = /\.firstName\}\s+\$\{[\w.]+\.lastName\}/;
+// The joiners left: the private full name for forgetting a member, seed data, and a name read from an import file before the member exists.
 const ALLOWED = [
   "server/members/name.ts",
   "server/members/forget.ts",
