@@ -3,8 +3,7 @@
 //   pnpm finish-deletions              says how many accounts it would go through
 //   pnpm finish-deletions --go-ahead   does it, one account at a time
 // Without --go-ahead it only reads, and only a database on this computer.
-// BETTER_AUTH_SECRET has to be the one the app uses with that database: the
-// mark it leaves of an APOonline ID can't be made again with another.
+// BETTER_AUTH_SECRET has to be the one the app uses with that database.
 // CHAPTER_CONTACT_EMAIL has to be the app's too, so that address keeps the
 // calendars shared with it.
 

@@ -20,6 +20,8 @@ export type AttendanceRow = {
   memberId: string;
   name: string;
   initials: string;
+  /** A link to their photo, or null for their initials. */
+  photoUrl: string | null;
   /** False once their account is deleted: the name stays, as plain text. */
   hasProfile: boolean;
   /** Keyed by event id; no entry means they never signed up for it. */

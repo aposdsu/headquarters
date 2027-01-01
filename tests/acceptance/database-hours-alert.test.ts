@@ -570,23 +570,11 @@ describe("Data transfer alert", () => {
     expect(about(w.sent().slice(2), DATA)).toEqual(BOTH);
   });
 
-  it("Confirm turning the database-hours alert off stops the data transfer emails too", async () => {
-    const { getAlertSettings, storeAlert } = await load(
-      "@root/server/meter-alerts.ts",
-    );
-    const off = await world();
-    const saved = (await getAlertSettings(off.db))["database-hours"];
-    await storeAlert(off.db, "database-hours", { ...saved, on: false });
-    off.usage(quietHours(4.5 * GB));
-    await off.sweep("2027-02-27T12:00:00Z");
-    expect(off.sent()).toHaveLength(0);
-
-    // The same figures with the alert left on do send, so it's the switch that
-    // stopped them.
-    const on = await world();
-    on.usage(quietHours(4.5 * GB));
-    await on.sweep("2027-02-27T12:00:00Z");
-    expect(about(on.sent(), DATA)).toEqual(BOTH);
+  it("Confirm the data transfer emails need no setting: with nothing saved about alerts, 4.5 GB sends them to the system admin and the advisor", async () => {
+    const w = await world();
+    w.usage(quietHours(4.5 * GB));
+    await w.sweep("2027-02-27T12:00:00Z");
+    expect(about(w.sent(), DATA)).toEqual(BOTH);
   });
 });
 

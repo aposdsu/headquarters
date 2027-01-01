@@ -35,7 +35,20 @@ needsDatabase();
 
 const PATH = "/admin/audit";
 const main = (page: Page) => page.getByRole("main");
-const HERE = new Date().getUTCFullYear();
+// The app compares years in the chapter's time zone, so the current year must too.
+const HERE = Number(
+  new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+  }).format(new Date()),
+);
+// Seeds sit in March/April, so before that date in the chapter's year they
+// would be in the future (and sort above entries made now). Use the latest
+// such year that keeps every seed at least ten days in the past.
+const YEAR = Date.now() > Date.UTC(HERE, 2, 29) ? HERE : HERE - 1;
+// The app adds the year to a time only when it isn't the current one.
+const withYear = (text: string) =>
+  YEAR === HERE ? text : text.replace(/^(\w+ \d+),/, `$1, ${YEAR},`);
 
 type Seed = {
   id?: string;
@@ -173,12 +186,12 @@ test("Confirm the log opens as a table with Time, Person, Action, Record, Field,
   const actor = await makeMember({ firstName: "Quinn", lastName: `Cols${t}` });
   await seed([
     {
-      at: `${HERE}-03-14T20:00:00Z`,
+      at: `${YEAR}-03-14T20:00:00Z`,
       actorId: actor.id,
       record: `Old flyer ${t}`,
     },
     {
-      at: `${HERE}-03-14T22:00:00Z`,
+      at: `${YEAR}-03-14T22:00:00Z`,
       actorId: actor.id,
       record: `Mid flyer ${t}`,
       verb: "changed",
@@ -188,7 +201,7 @@ test("Confirm the log opens as a table with Time, Person, Action, Record, Field,
     },
     // 16:41 UTC is 9:41 AM in Pacific time (daylight saving).
     {
-      at: `${HERE}-03-15T16:41:00Z`,
+      at: `${YEAR}-03-15T16:41:00Z`,
       actorId: actor.id,
       record: `New flyer ${t}`,
     },
@@ -219,7 +232,7 @@ test("Confirm the log opens as a table with Time, Person, Action, Record, Field,
     .poll(() => recordsShown(page, t))
     .toEqual([`New flyer ${t}`, `Mid flyer ${t}`, `Old flyer ${t}`]);
   const newest = rowsOf(page, `New flyer ${t}`);
-  expect(await cellOf(page, newest, "Time")).toBe("Mar 15, 9:41 AM");
+  expect(await cellOf(page, newest, "Time")).toBe(withYear("Mar 15, 9:41 AM"));
   expect(await cellOf(page, newest, "Person")).toBe(`Quinn Cols${t}`);
   // An entry from before values were kept has nothing to put in these.
   for (const column of ["Field", "Before", "After"]) {
@@ -249,13 +262,13 @@ test("Confirm pressing Time, Person, Action, Record or Type sorts the list and p
   const first = await makeMember({ firstName: "Aaron", lastName: `Aaa${t}` });
   const last = await makeMember({ firstName: "Zed", lastName: `Zzz${t}` });
   await seed([
-    { at: `${HERE}-03-10T10:00:00Z`, actorId: last.id, record: `Bravo ${t}` },
+    { at: `${YEAR}-03-10T10:00:00Z`, actorId: last.id, record: `Bravo ${t}` },
     {
-      at: `${HERE}-03-11T10:00:00Z`,
+      at: `${YEAR}-03-11T10:00:00Z`,
       actorId: first.id,
       record: `Charlie ${t}`,
     },
-    { at: `${HERE}-03-12T10:00:00Z`, actorId: last.id, record: `Alpha ${t}` },
+    { at: `${YEAR}-03-12T10:00:00Z`, actorId: last.id, record: `Alpha ${t}` },
   ]);
   await signIn(context, SEEDED.admin);
   await open(page);
@@ -360,9 +373,9 @@ test("Confirm searching and filtering by person, action, type and dates leaves o
   const ana = await makeMember({ firstName: "Ana", lastName: `Find${t}` });
   const ben = await makeMember({ firstName: "Ben", lastName: `Find${t}` });
   await seed([
-    { at: `${HERE}-03-10T10:00:00Z`, actorId: ana.id, record: `Rota ${t}` },
-    { at: `${HERE}-03-11T10:00:00Z`, actorId: ana.id, record: `Menu ${t}` },
-    { at: `${HERE}-03-12T10:00:00Z`, actorId: ben.id, record: `Rota ${t}` },
+    { at: `${YEAR}-03-10T10:00:00Z`, actorId: ana.id, record: `Rota ${t}` },
+    { at: `${YEAR}-03-11T10:00:00Z`, actorId: ana.id, record: `Menu ${t}` },
+    { at: `${YEAR}-03-12T10:00:00Z`, actorId: ben.id, record: `Rota ${t}` },
   ]);
   await signIn(context, SEEDED.admin);
   await open(page);
@@ -466,28 +479,28 @@ test("Confirm pressing an entry opens all of it beside the list, with the other 
   await seed([
     {
       id: ids[0],
-      at: `${HERE}-03-10T16:00:07Z`,
+      at: `${YEAR}-03-15T16:00:07Z`,
       actorId: actor.id,
       record: `Uploads ${t}`,
       recordId,
     },
     {
       id: ids[1],
-      at: `${HERE}-03-11T16:00:00Z`,
+      at: `${YEAR}-03-16T16:00:00Z`,
       actorId: actor.id,
       record: `Uploads ${t}`,
       recordId,
     },
     {
       id: ids[2],
-      at: `${HERE}-03-12T16:00:00Z`,
+      at: `${YEAR}-03-17T16:00:00Z`,
       actorId: actor.id,
       record: `Uploads ${t}`,
       recordId,
     },
     {
       id: lone,
-      at: `${HERE}-03-13T16:00:00Z`,
+      at: `${YEAR}-03-18T16:00:00Z`,
       actorId: actor.id,
       record: `Blog ${t}`,
     },
@@ -583,7 +596,7 @@ test("Confirm an entry that kept its role, verb, field and values shows every fa
   await seed([
     {
       id,
-      at: `${HERE}-03-10T16:00:07Z`,
+      at: `${YEAR}-03-15T16:00:07Z`,
       actorId: actor.id,
       record: `Uploads ${t}`,
       role: "admin",
@@ -641,12 +654,12 @@ test("Confirm Filter by person in an entry closes it and narrows the list to tha
   await seed([
     {
       id: target,
-      at: `${HERE}-03-10T10:00:00Z`,
+      at: `${YEAR}-03-10T10:00:00Z`,
       actorId: ana.id,
       record: `One ${t}`,
     },
-    { at: `${HERE}-03-11T10:00:00Z`, actorId: ana.id, record: `Two ${t}` },
-    { at: `${HERE}-03-12T10:00:00Z`, actorId: ben.id, record: `Three ${t}` },
+    { at: `${YEAR}-03-11T10:00:00Z`, actorId: ana.id, record: `Two ${t}` },
+    { at: `${YEAR}-03-12T10:00:00Z`, actorId: ben.id, record: `Three ${t}` },
   ]);
   await signIn(context, SEEDED.admin);
   await open(page);
@@ -670,9 +683,9 @@ test("Confirm the View menu's row height, grouping and columns change the table 
   const ana = await makeMember({ firstName: "Ana", lastName: `Grp${t}` });
   const ben = await makeMember({ firstName: "Ben", lastName: `Grp${t}` });
   await seed([
-    { at: `${HERE}-03-10T10:00:00Z`, actorId: ana.id, record: `Rota ${t}` },
-    { at: `${HERE}-03-11T10:00:00Z`, actorId: ana.id, record: `Menu ${t}` },
-    { at: `${HERE}-03-12T10:00:00Z`, actorId: ben.id, record: `Rota ${t}` },
+    { at: `${YEAR}-03-10T10:00:00Z`, actorId: ana.id, record: `Rota ${t}` },
+    { at: `${YEAR}-03-11T10:00:00Z`, actorId: ana.id, record: `Menu ${t}` },
+    { at: `${YEAR}-03-12T10:00:00Z`, actorId: ben.id, record: `Rota ${t}` },
   ]);
   await signIn(context, reader.email);
   await open(page);
@@ -737,7 +750,7 @@ test("Confirm the Rows per page chosen on the audit log is still chosen after si
   const actor = await makeMember({ firstName: "Pia", lastName: `Many${t}` });
   await seed(
     Array.from({ length: 120 }, (_, i) => ({
-      at: new Date(Date.UTC(HERE, 2, 1, 10, 0, 0) + i * 60_000).toISOString(),
+      at: new Date(Date.UTC(YEAR, 2, 1, 10, 0, 0) + i * 60_000).toISOString(),
       actorId: actor.id,
       record: `Item${String(i).padStart(3, "0")} ${t}`,
     })),
@@ -781,7 +794,7 @@ test("Confirm Download CSV has every matching entry, not only the page, with all
   await seed(
     Array.from({ length: 60 }, (_, i) => ({
       id: i === 0 ? firstId : undefined,
-      at: new Date(Date.UTC(HERE, 2, 1, 17, 41, 9) + i * 60_000).toISOString(),
+      at: new Date(Date.UTC(YEAR, 2, 1, 17, 41, 9) + i * 60_000).toISOString(),
       actorId: actor.id,
       record: `Row${String(i).padStart(2, "0")} ${t}`,
     })),
@@ -966,7 +979,7 @@ test("Confirm entries offer no way to edit or delete them, in the table, the ent
   const t = tag();
   const actor = await makeMember({ firstName: "Una", lastName: `Fixed${t}` });
   await seed([
-    { at: `${HERE}-03-10T10:00:00Z`, actorId: actor.id, record: `Locked ${t}` },
+    { at: `${YEAR}-03-10T10:00:00Z`, actorId: actor.id, record: `Locked ${t}` },
   ]);
   await signIn(context, SEEDED.admin);
   await open(page);
@@ -995,7 +1008,7 @@ test("Confirm on a tablet the table shows Time, Person, Action, Record and Field
   const t = tag();
   const actor = await makeMember({ firstName: "Tab", lastName: `Let${t}` });
   await seed([
-    { at: `${HERE}-03-10T10:00:00Z`, actorId: actor.id, record: `Slate ${t}` },
+    { at: `${YEAR}-03-10T10:00:00Z`, actorId: actor.id, record: `Slate ${t}` },
   ]);
   await page.setViewportSize({ width: 820, height: 1100 });
   await signIn(context, SEEDED.admin);
@@ -1031,7 +1044,7 @@ test("Confirm on a phone each entry is a row with Sort and Filter, and pressing 
   await seed([
     {
       id,
-      at: `${HERE}-03-15T16:12:00Z`,
+      at: `${YEAR}-03-15T16:12:00Z`,
       actorId: actor.id,
       record: `Uploads ${t}`,
     },
@@ -1047,7 +1060,7 @@ test("Confirm on a phone each entry is a row with Sort and Filter, and pressing 
   const row = main(page).getByText(`Uploads ${t}`).first();
   await expect(row).toBeVisible();
   await expect(
-    main(page).getByText(`Morgan Ellis${t} · Mar 15, 9:12 AM`),
+    main(page).getByText(`Morgan Ellis${t} · ${withYear("Mar 15, 9:12 AM")}`),
   ).toBeVisible();
   await shot(page, testInfo, "audit-log-phone");
   await click(row);
@@ -1068,7 +1081,7 @@ test("Confirm the audit log is drawn with each width's own layout and filter con
   const reader = await makeReader(`Draw${t}`);
   await seed(
     [1, 2, 3].map((n) => ({
-      at: `2026-03-1${n}T12:00:00Z`,
+      at: `${YEAR}-03-1${n}T12:00:00Z`,
       actorId: reader.id,
       record: `Drawn ${t} ${n}`,
     })),

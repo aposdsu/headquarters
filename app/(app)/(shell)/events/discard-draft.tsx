@@ -14,11 +14,17 @@ export function DiscardDraftDialog({
   id,
   onClose,
   onDiscarded,
+  before,
+  failed: onFailed,
 }: {
   /** The draft being asked about; null while closed. */
   id: string | null;
   onClose: () => void;
   onDiscarded: (id: string) => void;
+  /** Runs first, and is waited for: the form stops saving the draft. */
+  before?: () => Promise<void>;
+  /** Runs when the draft couldn't be discarded. */
+  failed?: () => void;
 }) {
   // What was counted for a draft, with whose it is, so another one never shows it.
   const [counted, setCounted] = useState<{ id: string; files: number } | null>(
@@ -45,6 +51,7 @@ export function DiscardDraftDialog({
     setWorking(true);
     setFailedFor(null);
     try {
+      await before?.();
       const result = await within15s(discardDraft({ id }));
       // A draft that's gone already is as discarded as one just deleted.
       if (result.ok || result.error === "not-found") {
@@ -52,8 +59,10 @@ export function DiscardDraftDialog({
         return;
       }
       setFailedFor(id);
+      onFailed?.();
     } catch {
       setFailedFor(id);
+      onFailed?.();
     } finally {
       setWorking(false);
     }

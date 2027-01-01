@@ -71,9 +71,6 @@ export const members = pgTable(
     // The birthday without its year, which profiles never show.
     birthdayMonth: smallint("birthday_month"),
     birthdayDay: smallint("birthday_day"),
-    // Their id on APOonline, the national site, set by its import so a second
-    // import finds them instead of adding them again. No profile shows it.
-    apoonlineId: text("apoonline_id").unique(),
     // The PNM class their APOonline record names, kept as written and shown in
     // place of the one worked out from their terms, unless an officer corrected
     // it (pnmClassCorrections). Null for everyone else.
@@ -1753,6 +1750,7 @@ export const invitations = pgTable("invitations", {
     | "no-email"
     | "expired"
     | "too-late"
+    | "held"
     | "not-delivered"
     | "email-changed"
   >(),

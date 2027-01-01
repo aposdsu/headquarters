@@ -14,7 +14,7 @@ import { useMessages, useModel } from "../context";
 import type { MessagesModel } from "../model";
 import type { MessagesService } from "../service";
 import { TextButton } from "../states";
-import { chatName, firstName } from "../words";
+import { chatName, firstName, isYourself } from "../words";
 
 // After a member's first message ever: whether to turn on push on this device.
 
@@ -53,7 +53,8 @@ export function PushQuestion({ chat }: { chat: ChatView }) {
   );
   const [busy, setBusy] = useState(false);
   const setup = service?.push?.setup;
-  if (!setup || question?.chatId !== chat.chatId) return null;
+  if (!setup || question?.chatId !== chat.chatId || isYourself(chat))
+    return null;
   const done = () => model.keep(KEPT, null);
 
   async function turnOn({ ready }: Question, publicKey: string) {

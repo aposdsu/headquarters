@@ -20,7 +20,7 @@ import {
   memberNameColumns,
   shownFirstName,
 } from "../members/name.ts";
-import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
+import { escapeHtml, sendEmails, type Email } from "./send.ts";
 import { isTooLate } from "./too-late.ts";
 
 // The email with a link to set a new password: queued by Better Auth's
@@ -208,9 +208,9 @@ function emailWith(
     to: { address },
     subject,
     text: `${greeting}\n\n${what}\n${url}\n\n${ending.join("\n\n")}\n`,
-    html: [greeting, what, link(url, label), ...ending]
-      .map((p, i) => `<p>${i === 2 ? p : escapeHtml(p)}</p>`)
-      .join("\n"),
+    html: [greeting, what].map((p) => `<p>${escapeHtml(p)}</p>`).join("\n"),
+    after: ending.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n"),
+    action: { label, url },
     footer: `This email is about your ${app} account, so it always comes.`,
   };
 }

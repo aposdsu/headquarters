@@ -21,7 +21,7 @@ export function ImportExamples() {
         <FileUploadField
           id="empty"
           label="Choose a file"
-          hint="A CSV file with a column of names and, if you have them, a column of emails."
+          hint="A CSV file with names and, optionally, emails."
           accept=".csv"
           file={null}
           onChoose={noop}
@@ -32,7 +32,7 @@ export function ImportExamples() {
         <FileUploadField
           id="chosen"
           label="Choose a file"
-          hint="A CSV file with a column of names and, if you have them, a column of emails."
+          hint="A CSV file with names and, optionally, emails."
           accept=".csv"
           file={{ name: "new-members.csv", detail: "CSV · 200 people" }}
           onChoose={noop}
@@ -43,7 +43,7 @@ export function ImportExamples() {
         <FileUploadField
           id="error"
           label="Choose a file"
-          hint="A CSV file with a column of names and, if you have them, a column of emails."
+          hint="A CSV file with names and, optionally, emails."
           accept=".csv"
           file={null}
           error="The app can't use this kind of file. Choose a CSV."

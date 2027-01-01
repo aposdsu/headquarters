@@ -167,8 +167,15 @@ test("Confirm anyone not signed in who opens / sees the sign-in screen with emai
   ).toHaveAttribute("href", "/privacy");
 
   // No explanation of HQ: every line of text is one of the screen's own.
+  // On a computer the heading is on two lines: "Sign in to" over the app's name.
+  const headingLines = (await page.getByRole("heading").first().innerText())
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  expect(headingLines.join(" ")).toBe(SIGN_IN_HEADING);
   const allowed = new Set([
     SIGN_IN_HEADING,
+    ...headingLines,
     "Email",
     "Password",
     "Forgot password?",

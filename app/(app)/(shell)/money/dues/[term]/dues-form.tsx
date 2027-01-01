@@ -212,9 +212,8 @@ function OpenDuesForm({
       <div>
         <p className="font-semibold">Amounts</p>
         <p className={cn("mt-1 text-fg-muted", TYPE.small)}>
-          Leave one empty to use the account type it builds on. A type that
-          builds on nothing and has no amount doesn&apos;t pay dues. Enter 0.00
-          for dues of $0.
+          Leave empty to use the amount of the type it builds on. Enter 0.00 for
+          no dues.
         </p>
         <ul className="mt-2 grid grid-cols-[minmax(0,1fr)_minmax(120px,max-content)] overflow-hidden rounded-md border border-border-default bg-canvas">
           {rows.map(({ t, base, inherited, typed, reading }) => (

@@ -76,7 +76,18 @@ export async function listEventDrafts(
   }));
 }
 
-/** The files and pictures still there that belong to these drafts. */
+/**
+ * Waits its turn for an event's id, so saving a draft and creating the event
+ * from it can't run at once: one finishes before the other looks.
+ */
+export async function lockDraftId(db: Database, id: string): Promise<void> {
+  await db.execute(sql`select pg_advisory_xact_lock(hashtext(${id}))`);
+}
+
+/**
+ * The files and pictures still there that belong to these drafts, leaving out
+ * any whose id is an event's already: they are the event's now.
+ */
 export async function draftFiles(
   db: Database,
   draftIds: string[],
@@ -89,6 +100,9 @@ export async function draftFiles(
       and(
         eq(storedFiles.belongsToType, "event"),
         inArray(storedFiles.belongsToId, draftIds),
+        notExists(
+          sql`(select 1 from ${events} where ${events.id}::text = ${storedFiles.belongsToId})`,
+        ),
         isNull(storedFiles.deletedAt),
       ),
     );

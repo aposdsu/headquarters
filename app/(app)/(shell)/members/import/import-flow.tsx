@@ -30,12 +30,7 @@ import {
 } from "@/server/members/apoonline-export";
 import { FormButtons } from "../form-buttons";
 import type { EmailState } from "@/server/email/state";
-import type { HeldUntil } from "@/server/invitations";
-import {
-  InvitationsGoOut,
-  invitationsWentOut,
-  useInvitationsFrom,
-} from "../invitations-go-out";
+import { importedNotInvited } from "../invitations-go-out";
 import { useSteps } from "../use-steps";
 import { preview, runImport } from "./actions";
 import {
@@ -81,16 +76,11 @@ type Previewed = {
   /** How many of those an earlier try of this file made, whose answer never came. */
   fromFirstTry: number;
   wontImport: number;
-  invitationsFrom: HeldUntil;
 };
 type Done = {
   imported: number;
-  updated: number;
-  invitationsOn: string | null;
   /** How many of them have an email to be invited at. */
   invited: number;
-  /** Whether what it sent goes now. */
-  email: EmailState;
 };
 type Tab = "all" | "check" | "ready" | "wont";
 
@@ -197,15 +187,12 @@ export function ImportFlow({
   accountTypeId,
   accountTypes,
   apoonline,
-  canChangeZone,
   canOpenMembers,
 }: {
   accountTypeId: string | null;
   accountTypes: { id: string; name: string }[];
   /** Whether an APOonline export is recognised (its feature switch). */
   apoonline: boolean;
-  /** They can open the chapter setting for the time zone. */
-  canChangeZone: boolean;
   /** They can open Membership's Members tab. */
   canOpenMembers: boolean;
 }) {
@@ -223,9 +210,6 @@ export function ImportFlow({
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<Tab>("all");
   const [importing, setImporting] = useState(false);
-  useInvitationsFrom(checked?.invitationsFrom != null, (invitationsFrom) =>
-    setChecked((c) => c && { ...c, invitationsFrom }),
-  );
   const [done, setDone] = useState<Done | null>(null);
   // Set when HQ's members changed after the preview, so nothing was imported.
   const [changed, setChanged] = useState<LookKey | null>(null);
@@ -413,7 +397,7 @@ export function ImportFlow({
         return;
       }
       if (!result.ok) throw new Error(result.error);
-      const { madeBefore, updated = 0, invitationsOn, email } = result.data;
+      const { madeBefore } = result.data;
       // An earlier try that timed out may have made them. Those the preview
       // already said are in HQ from it aren't counted again.
       const imported = result.data.imported + madeBefore - checked.fromFirstTry;
@@ -433,17 +417,11 @@ export function ImportFlow({
         if (another) return;
       }
       if (another) {
-        toast.success(
-          imported === 0
-            ? `${people(updated)} updated from ${name}.`
-            : `${people(imported)} imported from ${name}.`,
-        );
+        toast.success(`${people(imported)} imported from ${name}.`);
         return;
       }
       chosenFile.current++;
-      const invited = imported - result.data.withoutEmail;
-      setDone({ imported, updated, invitationsOn, invited, email });
-      // Going back to change a match had cleared it, and Done names the day.
+      setDone({ imported, invited: imported });
       setChecked((c) => c ?? checked);
       // Nothing of the file stays once it's imported.
       dropPreview();
@@ -538,7 +516,7 @@ export function ImportFlow({
             <FileUploadField
               id="import-file"
               label="Choose a file"
-              hint="A CSV file with a column of names and, if you have them, a column of emails."
+              hint="A CSV file with names and, optionally, emails."
               accept=".csv,text/csv"
               file={file}
               error={fileError}
@@ -728,12 +706,11 @@ export function ImportFlow({
                 </span>
               )}
             </p>
-            {checked.ready > checked.noEmail && checked.invitationsFrom && (
-              <InvitationsGoOut
-                held={checked.invitationsFrom}
-                canChangeZone={canChangeZone}
-                before="import"
-              />
+            {checked.ready > 0 && (
+              <p className="mt-3">
+                Imported people aren&apos;t invited yet. Send their invitations
+                from Membership › Invitations.
+              </p>
             )}
             <UnderlineTabs
               label="Rows"
@@ -915,26 +892,22 @@ export function ImportFlow({
           <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
             <Users aria-hidden className="size-6 text-fg-muted" />
             <p className={TYPE.sectionTitle}>
-              {done.imported === 0 && done.updated > 0
-                ? `${people(done.updated)} updated`
-                : `${people(done.imported)} imported`}
+              {people(done.imported)} imported
             </p>
             {done.invited > 0 && (
               <p className="text-fg-muted">
-                {invitationsWentOut(
-                  done.invitationsOn
-                    ? (checked?.invitationsFrom ?? null)
-                    : null,
-                  undefined,
-                  { count: done.invited, email: done.email },
-                )}
+                {importedNotInvited(done.invited)}
               </p>
             )}
             <Link
-              href="/members/invitations"
+              href={
+                done.invited > 0
+                  ? "/members/invitations?show=held"
+                  : "/members/manage"
+              }
               className={cn(buttonClass("default"), "mt-2")}
             >
-              See invitations
+              {done.invited > 0 ? "See invitations" : "Back to Membership"}
             </Link>
           </div>
         )}

@@ -1,7 +1,7 @@
 import type { ScreenPart } from "../part";
 import { BlockFromChat } from "../blocking/settings";
 import { blockedOther, unblockPerson } from "../blocking/use-blocked";
-import { firstName } from "../words";
+import { firstName, isYourself } from "../words";
 
 const youBlocked = (name: string) => `You blocked ${firstName(name)}.`;
 
@@ -11,10 +11,11 @@ export default {
     {
       order: 40,
       name: "Settings",
-      has: ({ kind, first: [other] }) =>
-        kind === "direct" &&
-        other !== undefined &&
-        other.gone !== "account-deleted",
+      has: (chat) =>
+        chat.kind === "direct" &&
+        chat.first[0] !== undefined &&
+        chat.first[0].gone !== "account-deleted" &&
+        !isYourself(chat),
       Show: BlockFromChat,
     },
   ],

@@ -4,7 +4,7 @@ import { refresh, updateTag } from "next/cache";
 import { headers } from "next/headers";
 import {
   saveAdvisorEmail,
-  saveAlertSettings,
+  saveAlertRecipients,
 } from "@/server/actions/alert-settings";
 import type { ActionOptions, ActionResult } from "@/server/actions/define";
 import { saveMessageSettings } from "@/server/actions/message-settings";
@@ -41,8 +41,8 @@ async function asSystemAdmin(
   return { ...result, data: undefined };
 }
 
-export const saveAlert = async (input: unknown) =>
-  asSystemAdmin(saveAlertSettings, input);
+export const saveRecipients = async (input: unknown) =>
+  asSystemAdmin(saveAlertRecipients, input);
 export const saveAdvisor = async (input: unknown) =>
   asSystemAdmin(saveAdvisorEmail, input);
 export const saveUploads = async (input: unknown) =>

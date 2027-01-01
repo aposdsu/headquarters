@@ -51,7 +51,7 @@ const start = defineAction({
   input: z.object({
     // Made by the browser, so starting it twice makes one.
     id: z.uuid().lowercase(),
-    /** Everyone but whoever starts it. */
+    /** Everyone but whoever starts it, or only them for a chat with themself. */
     memberIds: z.array(z.uuid().lowercase()).min(1).max(LIMITS.people),
     name: z.string().trim().max(LIMITS.chatName).optional(),
   }),
@@ -61,8 +61,11 @@ const start = defineAction({
     const others = [...new Set(input.memberIds)].filter(
       (id) => id !== actor.memberId,
     );
-    if (others.length === 0) throw new NotFound("That member");
-    const kind = others.length === 1 ? "direct" : "group";
+    // Choosing only yourself opens your own chat, where you are the one member.
+    const yourself =
+      others.length === 0 && input.memberIds.includes(actor.memberId);
+    if (others.length === 0 && !yourself) throw new NotFound("That member");
+    const kind = others.length <= 1 ? "direct" : "group";
     // Nobody in it is removed while it's saved. Then one at a time from here,
     // so two people starting the same chat at once get one, and tries sent
     // together are each counted.
@@ -73,14 +76,16 @@ const start = defineAction({
       job: existing ? null : chatJobKey(chat),
     });
 
-    const people = [actor.memberId, ...others];
+    const people = yourself ? [actor.memberId] : [actor.memberId, ...others];
     const theirs = await findChat(tx, kind, people);
     // Their chat with someone they blocked still opens: it says so there.
-    if (theirs && kind === "direct") {
+    if (theirs && kind === "direct" && !yourself) {
       const { blocked } = await blocksBetween(tx, actor.memberId, others);
       if (blocked.size > 0) return answer(theirs, true);
     }
-    await everyoneCanGetMessages(tx, actor.memberId, others, kind);
+    if (!yourself) {
+      await everyoneCanGetMessages(tx, actor.memberId, others, kind);
+    }
     if (theirs) return answer(theirs, true);
     await refuseSendingOff(tx, actor.memberId);
 

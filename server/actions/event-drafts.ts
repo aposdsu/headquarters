@@ -3,7 +3,12 @@ import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { eventDrafts, events } from "../db/schema.ts";
-import { countDraftFiles, draftFiles, getEventDraft } from "../event-drafts.ts";
+import {
+  countDraftFiles,
+  draftFiles,
+  getEventDraft,
+  lockDraftId,
+} from "../event-drafts.ts";
 import { can, editsACalendar, loadAccess } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { defineAction, defineRead, Forbidden, NotFound } from "./define.ts";
@@ -32,12 +37,16 @@ export const saveEventDraft = defineAction({
     if (!editsACalendar(access) && !can(access, "suggest-events")) {
       throw new Forbidden();
     }
+    await lockDraftId(tx, input.id);
     // Once the event is made, the draft is gone and stays gone.
     const [made] = await tx
       .select({ id: events.id })
       .from(events)
       .where(eq(events.id, input.id));
-    if (made) return { saved: false as const };
+    if (made) {
+      await dropDraftOfEvent(tx, actor.memberId, input.id);
+      return { saved: false as const };
+    }
     const [other] = await tx
       .select({ memberId: eventDrafts.memberId })
       .from(eventDrafts)
@@ -70,6 +79,7 @@ export const discardEventDraft = defineAction({
   permission: "any-member",
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
+    await lockDraftId(tx, input.id);
     const [draft] = await tx
       .select({ id: eventDrafts.id, form: eventDrafts.form })
       .from(eventDrafts)

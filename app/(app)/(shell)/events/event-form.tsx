@@ -5,6 +5,7 @@ import { CircleAlert, FilePen, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   Fragment,
+  startTransition,
   useEffect,
   useId,
   useMemo,
@@ -117,6 +118,19 @@ import {
   RepeatFields,
   seriesSentence,
 } from "./repeat-fields";
+
+/** A description with no words, picture or table in it. */
+const noContent = (html: string) => {
+  if (/<(img|table)\b/.test(html)) return false;
+  // Walks the text outside the tags: any character but a space is content.
+  let inTag = false;
+  for (const char of html) {
+    if (char === "<") inTag = true;
+    else if (char === ">") inTag = false;
+    else if (!inTag && char.trim() !== "") return false;
+  }
+  return true;
+};
 
 // The event form, after Google Calendar's: "New event" opens it empty with
 // sensible defaults, and "Edit event" opens it filled in. Desktop has two
@@ -913,12 +927,6 @@ function FormBody({
     () => false,
   );
 
-  const { go, question } = useAskBeforeLeaving({
-    // A new event keeps itself as a draft, so leaving it loses nothing.
-    changed: saved ? changed : false,
-    saving,
-  });
-
   useEffect(() => {
     if (!toFocus.current) return;
     document.getElementById(toFocus.current)?.focus();
@@ -1110,6 +1118,12 @@ function FormBody({
     draft?.savedAt ?? null,
   );
   const [discarding, setDiscarding] = useState<string | null>(null);
+  const { go, question } = useAskBeforeLeaving({
+    // A new event keeps itself as a draft, so leaving it loses nothing, unless
+    // saving it has been failing.
+    changed: saved ? changed : draftSave.atRisk,
+    saving,
+  });
   const noneChosen = (a: Audience | string) =>
     typeof a !== "string" && audienceKeys(a).length === 0;
   const values = {
@@ -1152,6 +1166,8 @@ function FormBody({
 
   // Moving the start moves the end with it, keeping the event's length.
   const moveStart = (next: When) => {
+    // A time field reports its time when it loses focus, changed or not.
+    if (next.date === start.date && next.time === start.time) return;
     const length = between(start, end);
     const minutes = (next.time ?? 0) + length;
     const days = Math.floor(minutes / 1440);
@@ -1626,8 +1642,12 @@ function FormBody({
                   : "Event created.",
           );
         }
-        router.push(`/events/${result.data.id}`);
-        onSaved();
+        // Both wait for the page to open, so the form stays until it does
+        // instead of going blank while the next page loads.
+        startTransition(() => {
+          router.push(`/events/${result.data.id}`);
+          onSaved();
+        });
         return;
       }
       if (result.error !== "invalid-input") throw new Error(result.error);
@@ -1782,7 +1802,7 @@ function FormBody({
 
   return (
     <Page
-      title={saved ? "Edit event" : "New event"}
+      title={saved ? "Edit event" : draft ? "Edit draft" : "New event"}
       width="list"
       sub={
         saved ? (
@@ -1800,7 +1820,7 @@ function FormBody({
         id="event-form"
         onSubmit={save}
         noValidate
-        className="pb-17.25 lg:pb-0"
+        className="pb-21 lg:pb-0"
       >
         {draft && (
           <Flash variant="info" icon={FilePen} className="mb-4">
@@ -1948,7 +1968,9 @@ function FormBody({
                       describedBy={saysTime(wrongEndTime)}
                       label="End time"
                       value={end.time}
-                      onChange={(m) => edit(setEnd)({ ...end, time: m })}
+                      onChange={(m) => {
+                        if (m !== end.time) edit(setEnd)({ ...end, time: m });
+                      }}
                       onTypo={typo("end")}
                       options={endOptions(start, end)}
                       error={wrongEndTime}
@@ -1960,7 +1982,9 @@ function FormBody({
                   describedBy={saysTime(wrongEndDate)}
                   label="End"
                   value={end.date}
-                  onChange={(d) => d && edit(setEnd)({ ...end, date: d })}
+                  onChange={(d) => {
+                    if (d && d !== end.date) edit(setEnd)({ ...end, date: d });
+                  }}
                   today={today}
                   className={cn(line.date, wrongEndDate && "border-danger-fg")}
                 />
@@ -2059,7 +2083,13 @@ function FormBody({
                     id="event-description"
                     label="Description"
                     initialHtml={descriptionStart.html}
-                    onChange={edit(setDescription)}
+                    onChange={(html) => {
+                      // The editor reports its empty state when it's focused,
+                      // which is no change.
+                      if (html === description) return;
+                      if (noContent(html) && noContent(description)) return;
+                      edit(setDescription)(html);
+                    }}
                     placeholder="What to bring, where to meet, who to ask."
                     uploadImage={uploadImage}
                     readPreview={linkPreview}
@@ -2583,8 +2613,9 @@ function FormBody({
         <DiscardDraftDialog
           id={discarding}
           onClose={() => setDiscarding(null)}
+          before={draftSave.stop}
+          failed={draftSave.resume}
           onDiscarded={() => {
-            draftSave.stop();
             setChanged(false);
             setDiscarding(null);
             toast.success("Draft discarded.");
@@ -2931,7 +2962,11 @@ function DateAndTime({
           describedBy={bad ? `${hintId}-error` : undefined}
           label={`${label} time`}
           value={value.time}
-          onChange={(time) => onChange({ date: value.date || today, time })}
+          onChange={(time) => {
+            if (time !== value.time) {
+              onChange({ date: value.date || today, time });
+            }
+          }}
           onTypo={onTypo}
           error={bad}
           className="w-28 shrink-0 grow"

@@ -104,7 +104,7 @@ export function NewMessage() {
     <DialogContent
       title={group ? "New group" : "New message"}
       changed={chosen.length > 0 || name.trim() !== ""}
-      bodyClassName="flex flex-col"
+      bodyClassName="flex flex-col pt-1"
       className="md:max-h-[min(82dvh,calc(100dvh-var(--toast-room,0px)-8px))]"
       footer={
         group ? (
@@ -352,10 +352,25 @@ export function PeopleList({
   const found = [...people.values()]
     .filter(
       (person) =>
-        person.id !== me && person.name.toLocaleLowerCase().includes(words),
+        // You are listed, as "(You)", only when choosing one person to write to.
+        (person.id !== me || chosen === null) &&
+        (person.id === me ? `${person.name} (You)` : person.name)
+          .toLocaleLowerCase()
+          .includes(words),
     )
-    .sort((a, b) => a.name.localeCompare(b.name));
+    // You come first, then everyone else from A to Z.
+    .sort(
+      (a, b) =>
+        Number(b.id === me) - Number(a.id === me) ||
+        a.name.localeCompare(b.name),
+    );
   if (found.length === 0) {
+    if (!search)
+      return (
+        <p role="status" className="py-2 text-fg-muted">
+          No other members.
+        </p>
+      );
     return (
       <p role="status" className="py-6 text-center text-fg-muted">
         {`No members match "${search}".`}
@@ -368,6 +383,7 @@ export function PeopleList({
         <li key={person.id}>
           <PersonLine
             person={person}
+            yours={person.id === me}
             checked={chosen?.includes(person.id) ?? null}
             busy={starting !== null}
             off={
@@ -389,6 +405,7 @@ export function PeopleList({
 
 function PersonLine({
   person,
+  yours,
   checked,
   busy,
   off,
@@ -396,6 +413,8 @@ function PersonLine({
   onChoose,
 }: {
   person: Person;
+  /** Whether this is the member themself. */
+  yours: boolean;
   checked: boolean | null;
   busy: boolean;
   /** Why they can't be chosen. */
@@ -415,7 +434,7 @@ function PersonLine({
       <span className="min-w-0 flex-1 wrap-anywhere">
         {/* With large text there's too little of a name left to cut it short. */}
         <span className="block truncate @max-[18rem]:whitespace-normal">
-          {person.name}
+          {yours ? `${person.name} (You)` : person.name}
         </span>
         <span
           className={cn(

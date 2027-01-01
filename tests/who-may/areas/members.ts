@@ -181,5 +181,4 @@ export default {
     input: () => ({ query: { q: "beach" } }),
     allowed: ["plain"],
   },
-  "GET /api/invitations-from": { who: "everyone", allowed: ["plain"] },
 } satisfies Area;

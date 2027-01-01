@@ -6,10 +6,5 @@ export default {
   name: "messages",
   label: "Private messages",
   covers: "Messages between members, and Message reports",
-  paths: [
-    "/messages",
-    "/message-reports",
-    "/system/settings/messages",
-    "/system/settings/alerts/messages",
-  ],
+  paths: ["/messages", "/message-reports", "/system/settings/messages"],
 } as const satisfies FeatureEntry;

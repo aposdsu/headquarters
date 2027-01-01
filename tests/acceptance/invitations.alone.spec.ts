@@ -10,7 +10,6 @@ import { test, expect } from "../support/test";
 import { clearHeldInvitations } from "./google-connection-helpers";
 import {
   chooseType,
-  holdFor,
   invitationRow,
   invitationRows,
   makeAccountType,
@@ -121,12 +120,11 @@ async function goingOut(names: string[]) {
   return { t, officer, type, people };
 }
 
-test("Confirm while some are going out, their count sits between No email and Waiting, and an empty Not sent says when held ones go out, or None so far with none held", async ({
+test("Confirm while some are going out, their count sits between Not invited yet and Waiting, and an empty Not sent says None so far", async ({
   context,
   page,
 }) => {
-  const { officer, people } = await goingOut(["Due", "Held"]);
-  await holdFor(people[1]!.memberId, 10);
+  const { officer } = await goingOut(["Due", "AlsoDue"]);
   await signIn(context, officer.email);
   await openInvitations(page);
 
@@ -140,19 +138,10 @@ test("Confirm while some are going out, their count sits between No email and Wa
   if (!native) await page.keyboard.press("Escape");
   const at = (start: string) => options.findIndex((o) => o.startsWith(start));
   expect(options[at("Going out")]).toBe("Going out (2)");
-  expect(at("Going out")).toBe(at("No email") + 1);
+  expect(at("Not invited yet")).toBe(at("No email") + 1);
+  expect(at("Going out")).toBe(at("Not invited yet") + 1);
   expect(at("Waiting")).toBe(at("Going out") + 1);
 
-  await showOnly(page, /^Going out \(2\)/);
-  await expect(invitationRows(page)).toHaveCount(2);
-  await showOnly(page, /^Not sent \(0\)/);
-  await expect(page.getByText(/^Invitations go out on /)).toBeVisible();
-  await expect(page.getByText("None so far.", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Every invitation went out.")).toHaveCount(0);
-
-  // The held one is due now, so both are going out and none waits for a day.
-  await holdFor(people[1]!.memberId, 0);
-  await openInvitations(page);
   await showOnly(page, /^Going out \(2\)/);
   await expect(invitationRows(page)).toHaveCount(2);
   await showOnly(page, /^Not sent \(0\)/);
@@ -234,9 +223,7 @@ test("Confirm while invitations are due and haven't gone, the page says how many
   page,
 }, testInfo) => {
   test.setTimeout(300_000);
-  const { officer, people } = await goingOut(["First", "Second", "Later"]);
-  // Not due yet, so it isn't counted.
-  await holdFor(people[2]!.memberId, 10);
+  const { officer, people } = await goingOut(["First", "Second"]);
   await signIn(context, officer.email);
   await openInvitations(page);
 

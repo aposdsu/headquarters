@@ -305,7 +305,9 @@ async function checkedImage(
         isNotNull(storedFiles.confirmedAt),
         isNull(storedFiles.deletedAt),
       ),
-    );
+    )
+    // Held, so the daily clean-up can't delete it while the save commits.
+    .for("share");
   if (!file)
     throw new InvalidInput(
       "imageFileId",

@@ -5453,6 +5453,18 @@ async function savedDescription(id: string) {
     .descriptionHtml;
 }
 
+// With the cursor in a table, the toolbar swaps its Table button for one that
+// opens a menu, a moment after the cursor moves. Saying which of the two is
+// wanted waits for the swap, so the one about to be replaced is never taken.
+const menuTableButton = (page: Page) =>
+  page
+    .getByRole("button", { name: "Table", exact: true })
+    .and(page.locator('[aria-haspopup="menu"]'));
+const addTableButton = (page: Page) =>
+  page
+    .getByRole("button", { name: "Table", exact: true })
+    .and(page.locator(":not([aria-haspopup])"));
+
 /** Saves the open Edit event form and waits until the saved description satisfies `done`. */
 async function saveDescription(
   page: Page,
@@ -5527,10 +5539,7 @@ test(
       await page.goto(`/events/${ev.id}/edit`);
       const description = page.getByRole("textbox", { name: "Description" });
       await click(description.locator("td").first());
-      const tableButton = page.getByRole("button", {
-        name: "Table",
-        exact: true,
-      });
+      const tableButton = menuTableButton(page);
       await tableButton.scrollIntoViewIfNeeded();
       await click(tableButton);
       const menu = page.getByRole("menu");
@@ -5573,10 +5582,10 @@ test(
     const ev = await makeSignUpEvent({ description: TABLE_HTML });
     await page.goto(`/events/${ev.id}/edit`);
     const description = page.getByRole("textbox", { name: "Description" });
-    const table = page.getByRole("button", { name: "Table", exact: true });
     await click(description.locator("td").first());
-    await table.scrollIntoViewIfNeeded();
-    await click(table);
+    const opensMenu = menuTableButton(page);
+    await opensMenu.scrollIntoViewIfNeeded();
+    await click(opensMenu);
     await click(
       page.getByRole("menu").getByRole("menuitem", {
         name: "Delete table",
@@ -5585,8 +5594,9 @@ test(
     );
     await expect(description.locator("table")).toHaveCount(0);
 
-    await table.scrollIntoViewIfNeeded();
-    await click(table);
+    const adds = addTableButton(page);
+    await adds.scrollIntoViewIfNeeded();
+    await click(adds);
     await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(description.locator("table")).toHaveCount(1);
     await saveDescription(page, ev.id, (p) => p.tables === 1);

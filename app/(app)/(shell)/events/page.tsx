@@ -25,6 +25,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
+import { calendars } from "@/server/db/schema";
 import { listEventDrafts } from "@/server/event-drafts";
 import { logError } from "@/server/log";
 import { isOn } from "@/server/features/check";
@@ -141,11 +142,25 @@ export default async function EventsPage({ searchParams }: Props) {
 async function draftRows(memberId: string): Promise<DraftRow[] | null> {
   try {
     const { timeZone } = await getChapterSettings(getDb());
-    return (await listEventDrafts(getDb(), memberId)).map((d) => {
-      const { title, date, time } = draftSummary(d.form);
+    const found = await listEventDrafts(getDb(), memberId);
+    const all = await getDb().select().from(calendars);
+    const named = new Map(all.map((c) => [c.id, c]));
+    return found.map((d) => {
+      const { title, date, time, calendar, mainRequirement } = draftSummary(
+        d.form,
+      );
+      const on =
+        calendar === "main"
+          ? all.find(
+              (c) => c.requirementId && c.requirementId === mainRequirement,
+            )
+          : calendar
+            ? named.get(calendar)
+            : undefined;
       return {
         id: d.id,
         title,
+        calendar: on ? { name: on.name, color: on.color } : null,
         when: date ? dateLine(date, time, timeZone) : null,
         savedAt: d.updatedAt.toISOString(),
       };

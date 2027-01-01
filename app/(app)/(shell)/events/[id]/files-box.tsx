@@ -75,9 +75,9 @@ export function FilesBox({
             </h2>
             <Counter>{files.filter((f) => !f.removedOn).length}</Counter>
             {editable && (
-              <span className="ml-auto hidden md:block">
-                {add("control", "lg:hidden")}
-                {add("small", "hidden lg:inline-flex")}
+              <span className="ml-auto hidden page-md:block">
+                {add("control", "page-lg:hidden")}
+                {add("small", "hidden page-lg:inline-flex")}
               </span>
             )}
           </div>
@@ -88,7 +88,7 @@ export function FilesBox({
                   <li
                     key={file.id}
                     className={cn(
-                      "px-4 py-2.5 text-fg-muted not-first:border-t not-first:border-border-muted md:py-3",
+                      "px-4 py-2.5 text-fg-muted not-first:border-t not-first:border-border-muted page-md:py-3",
                       TYPE.small,
                     )}
                   >
@@ -128,7 +128,7 @@ export function FilesBox({
             </p>
           )}
           {editable && (
-            <div className="border-t border-border-muted px-4 py-3 md:hidden">
+            <div className="border-t border-border-muted px-4 py-3 page-md:hidden">
               {add("control", "w-full")}
             </div>
           )}
@@ -142,7 +142,7 @@ export function FilesBox({
             </h2>
             <Counter>{photos.length}</Counter>
           </div>
-          <ul className="grid grid-cols-2 gap-2 p-4 md:grid-cols-4">
+          <ul className="grid grid-cols-2 gap-2 p-4 page-md:grid-cols-4">
             {photos.map((photo) => (
               <li key={photo.id} className="relative">
                 <a
