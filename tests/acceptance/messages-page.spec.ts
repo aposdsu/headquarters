@@ -1849,7 +1849,12 @@ test("Confirm the New message search field's whole focus ring shows, not cut off
       right: box.right + reach,
       bottom: box.bottom + reach,
     };
-    const clippers: { top: number; left: number; right: number; bottom: number }[] = [];
+    const clippers: {
+      top: number;
+      left: number;
+      right: number;
+      bottom: number;
+    }[] = [];
     for (let p = el.parentElement; p; p = p.parentElement) {
       const s = getComputedStyle(p);
       if (/(auto|scroll|hidden|clip)/.test(s.overflowX + s.overflowY)) {
