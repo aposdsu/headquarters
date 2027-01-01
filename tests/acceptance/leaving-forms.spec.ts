@@ -1,7 +1,12 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { rolePermissions, roles } from "../../server/db/schema.ts";
+import {
+  eventDrafts,
+  members,
+  rolePermissions,
+  roles,
+} from "../../server/db/schema.ts";
 import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -471,11 +476,31 @@ test("Confirm Back leaves a new event with a title typed without asking, and kee
   );
   await atPath(page, "/events/new");
   const title = textbox(page, "Title");
-  await typeInto(title, "Unsaved event");
+  const typed = `Unsaved event ${tag()}`;
+  await typeInto(title, typed);
 
   await back(page);
   await atPath(page, "/events");
   await expectNoDialog(page);
+
+  const [exec] = await getDb()
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.email, SEEDED.exec));
+  await expect
+    .poll(
+      async () => {
+        const drafts = await getDb()
+          .select()
+          .from(eventDrafts)
+          .where(eq(eventDrafts.memberId, exec!.id));
+        return drafts
+          .map((d) => JSON.stringify(d.form))
+          .filter((form) => form.includes(typed)).length;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(1);
 });
 
 test("Confirm Back asks before leaving a new announcement with something typed, and Leave goes back to Manage announcements", async ({
