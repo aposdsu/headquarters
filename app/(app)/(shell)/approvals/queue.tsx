@@ -10,10 +10,8 @@ import { Counter } from "@/components/ui/label";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
 import { cn } from "@/lib/utils";
+import type { ApprovalKind } from "@/server/approvals";
 import type { CreditLabel } from "@/server/closing";
-
-export type ApprovalKindName =
-  "closed-events" | "suggested-events" | "blog-posts" | "form-answers";
 
 /** One waiting item: where it opens and how its row reads. */
 export type ApprovalRow = {
@@ -30,7 +28,7 @@ export type ApprovalRow = {
 };
 
 export type ApprovalBox = {
-  kind: ApprovalKindName;
+  kind: ApprovalKind;
   /** "Closed events" */
   title: string;
   /** "No closed events to approve." */
@@ -144,7 +142,7 @@ export function Approvals({
   const router = useRouter();
   const openKey = panel?.key;
   // A shared link opens the tab its item is in.
-  const [tab, setTab] = useState<"all" | ApprovalKindName>(() => {
+  const [tab, setTab] = useState<"all" | ApprovalKind>(() => {
     const own = boxes.find((b) => b.rows.some((r) => r.key === openKey));
     return boxes.length > 1 && own ? own.kind : "all";
   });
