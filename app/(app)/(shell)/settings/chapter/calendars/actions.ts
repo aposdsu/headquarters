@@ -14,6 +14,12 @@ import {
   unsubscribeCalendar,
   updateCalendar,
 } from "@/server/actions/calendars";
+import {
+  addCalendarSuggesters,
+  describeSuggestingOff,
+  removeCalendarSuggesters,
+  setSuggestingEvents,
+} from "@/server/actions/calendar-suggesters";
 import { eq, or } from "drizzle-orm";
 import { googleCalendarId } from "@/lib/google-calendar-id";
 import { getDb } from "@/server/db";
@@ -113,3 +119,12 @@ export async function updateNow(input: { calendarId: string }) {
     unreadable: !done && after?.failed?.getTime() !== before?.failed?.getTime(),
   };
 }
+
+export const changeSuggesting = async (input: unknown) =>
+  run(setSuggestingEvents, input);
+export const askSuggestingOff = async () =>
+  describeSuggestingOff(getDb(), await getRequestActor(), {});
+export const addSuggesters = async (input: unknown) =>
+  run(addCalendarSuggesters, input);
+export const removeSuggesters = async (input: unknown) =>
+  run(removeCalendarSuggesters, input);

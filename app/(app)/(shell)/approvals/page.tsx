@@ -100,7 +100,7 @@ export default async function ApprovalsPage({
   if (!access) return null;
   const db = getDb();
   const { open: asked } = await searchParams;
-  const [approvals, { timeZone }] = await Promise.all([
+  const [approvals, { timeZone, suggestingEvents }] = await Promise.all([
     listApprovals(db, access),
     getChapterSettings(db),
   ]);
@@ -151,6 +151,11 @@ export default async function ApprovalsPage({
     title: KIND_TEXT[kind].title,
     empty: KIND_TEXT[kind].empty,
     rows: rows[kind],
+    // What waits can still be approved or declined once suggesting is off.
+    note:
+      kind === "suggested-events" && !suggestingEvents
+        ? "Suggesting is turned off, so no new ones come in. You can still approve or decline these."
+        : undefined,
   }));
 
   // Only an item that is waiting opens; anything else opens nothing.

@@ -19,6 +19,7 @@ import {
   editsACalendar,
 } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
+import { SuggestingEvents } from "./suggesting-events";
 import { listRequirements } from "@/server/requirements";
 import { listSubscribedCalendars } from "@/server/subscribed-calendars";
 import { loadCalendarAudiences, whoCanSeeCalendar } from "@/server/calendars";
@@ -126,7 +127,8 @@ export default async function CalendarsPage() {
   const manages = can(access, "manage-calendars");
   // Editing a calendar's events belongs to events, so its editors come in
   // only while that feature is on.
-  const editor = (await isOn(db, "events", access)) && editsACalendar(access);
+  const eventsOn = await isOn(db, "events", access);
+  const editor = eventsOn && editsACalendar(access);
   if (!manages && !editor) return <NoPermission />;
   const all = (await listCalendars(db)).filter(
     (c) => manages || canEditCalendar(access, c.id),
@@ -187,6 +189,11 @@ export default async function CalendarsPage() {
         here{theirs && ", and add calendars other chapters share with you"}.
       </p>
       <div className="flex flex-col gap-6">
+        {manages && eventsOn && (
+          <SuggestingEvents
+            on={(await getChapterSettings(db)).suggestingEvents}
+          />
+        )}
         <div>
           <Box
             id="requirement-calendars"

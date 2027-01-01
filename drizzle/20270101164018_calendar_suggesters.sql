@@ -1,0 +1,34 @@
+CREATE TABLE "calendar_suggesters" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"calendar_id" uuid NOT NULL,
+	"account_type_id" uuid,
+	"group_id" uuid,
+	"position_id" uuid,
+	CONSTRAINT "calendar_suggesters_one" CHECK (num_nonnulls("calendar_suggesters"."account_type_id", "calendar_suggesters"."group_id", "calendar_suggesters"."position_id") = 1)
+);
+--> statement-breakpoint
+ALTER TABLE "calendar_suggesters" ADD CONSTRAINT "calendar_suggesters_calendar_id_calendars_id_fk" FOREIGN KEY ("calendar_id") REFERENCES "public"."calendars"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "calendar_suggesters" ADD CONSTRAINT "calendar_suggesters_account_type_id_account_types_id_fk" FOREIGN KEY ("account_type_id") REFERENCES "public"."account_types"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "calendar_suggesters" ADD CONSTRAINT "calendar_suggesters_group_id_groups_id_fk" FOREIGN KEY ("group_id") REFERENCES "public"."groups"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "calendar_suggesters" ADD CONSTRAINT "calendar_suggesters_position_id_positions_id_fk" FOREIGN KEY ("position_id") REFERENCES "public"."positions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "calendar_suggesters_who" ON "calendar_suggesters" USING btree ("calendar_id",coalesce("account_type_id", "group_id", "position_id"));
+--> statement-breakpoint
+-- Suggesting used to be one permission for the whole chapter. Anyone who held
+-- it through an account type, group or position can now suggest on every
+-- calendar that members can suggest on, and suggesting is on if anyone had it.
+INSERT INTO "calendar_suggesters" ("calendar_id", "account_type_id", "group_id", "position_id")
+SELECT DISTINCT c."id", g."account_type_id", g."group_id", g."position_id"
+FROM "grants" g
+JOIN "role_permissions" rp ON rp."role_id" = g."role_id" AND rp."permission" = 'suggest-events'
+CROSS JOIN "calendars" c
+WHERE c."subscribed_google_id" IS NULL
+  AND g."needs_approval" = false
+  AND num_nonnulls(g."account_type_id", g."group_id", g."position_id") = 1;--> statement-breakpoint
+INSERT INTO "chapter_settings" ("name", "value")
+SELECT 'suggestingEvents', 'true'
+WHERE EXISTS (
+  SELECT 1 FROM "grants" g
+  JOIN "role_permissions" rp ON rp."role_id" = g."role_id" AND rp."permission" = 'suggest-events'
+)
+ON CONFLICT ("name") DO UPDATE SET "value" = 'true';--> statement-breakpoint
+DELETE FROM "role_permissions" WHERE "permission" = 'suggest-events';

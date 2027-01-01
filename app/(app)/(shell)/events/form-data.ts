@@ -1,4 +1,5 @@
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { suggestableCalendarIds } from "@/server/calendar-suggesters";
 import { getCheckInSettings } from "@/server/check-in";
 import { formatDuration } from "@/lib/duration";
 import { addDays, repeatWords } from "@/lib/repeat";
@@ -38,12 +39,8 @@ import {
   loadCalendarAudiences,
   whoCanSeeCalendar,
 } from "@/server/calendars";
-import { can, editsACalendar, type Access } from "@/server/permissions/check";
-import {
-  canSeeCalendar,
-  heldThroughBreaks,
-  loadReach,
-} from "@/server/audience";
+import { editsACalendar, type Access } from "@/server/permissions/check";
+import { heldThroughBreaks, loadReach } from "@/server/audience";
 import { profileViewer } from "@/server/profile-fields";
 import { listRequirements } from "@/server/requirements";
 import { getUploadSettings } from "@/server/storage/files";
@@ -220,15 +217,18 @@ export async function loadFormData(
   const editable = new Set(
     (await calendarsToEdit(db, access)).map((c) => c.id),
   );
-  const suggests =
-    can(access, "suggest-events") && (!event || event.suggestion !== null);
+  // Only a new suggestion, or one being changed, goes on a calendar they suggest on.
+  const suggestable =
+    !event || event.suggestion !== null
+      ? await suggestableCalendarIds(db, access)
+      : new Set<string>();
   const calendars: CalendarChoice[] = summaries
     .filter(
       (c) =>
         !c.subscribed &&
         (editable.has(c.id) ||
           c.id === event?.calendarId ||
-          (suggests && canSeeCalendar(access, c))),
+          suggestable.has(c.id)),
     )
     .map((c) => {
       const who = c.audience === "everyone" ? null : seenBy(c);
