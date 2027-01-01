@@ -83,6 +83,14 @@ it("takes components only in the screens' folder", () => {
   expect(run.stderr).toContain("emoji-picker.tsx");
 });
 
+it("leaves out a unit test beside the entries", () => {
+  const root = treeWith(SCREENS, "polls.ts", "polls.test.ts", "emoji.test.tsx");
+  expect(lists(root).status).toBe(0);
+  const index = readFileSync(join(root, SCREENS, "index.generated.ts"), "utf8");
+  expect(index).toContain('from "./polls.ts";');
+  expect(index).not.toContain(".test.");
+});
+
 it("refuses a .ts and a .tsx file with one name", () => {
   const run = lists(treeWith(SCREENS, "polls.ts", "polls.tsx"));
   expect(run.status).not.toBe(0);
