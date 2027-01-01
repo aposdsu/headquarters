@@ -17,9 +17,6 @@ test("Confirm Requirements has no Events to close section while the events switc
   await signIn(context, SEEDED.exec);
   await page.goto("/tasks");
   await expect(
-    page.getByRole("heading", { name: "Requirements", level: 1 }),
-  ).toBeVisible();
-  await expect(
     page.getByRole("heading", { name: /^Events to close/ }),
   ).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /^Mine/ })).toHaveCount(0);

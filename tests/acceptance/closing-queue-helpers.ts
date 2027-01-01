@@ -8,7 +8,7 @@
 // (closed_at, closed_by_member_id, close_approved_at), because they are the
 // state the lists read.
 import { randomUUID } from "node:crypto";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { signIn } from "../support/auth";
 import { expect } from "../support/test";
@@ -159,8 +159,12 @@ export async function tasksAs(browser: Browser, who: Who) {
 }
 
 /** The ids of the given events in the order the page lists them (one entry per event). */
-export async function order(page: Page, ids: string[]) {
-  const hrefs = await MAIN(page)
+export async function order(
+  page: Page,
+  ids: string[],
+  scope: (page: Page) => Locator = MAIN,
+) {
+  const hrefs = await scope(page)
     .getByRole("link")
     .evaluateAll((els) => els.map((el) => el.getAttribute("href") ?? ""));
   const seen: string[] = [];
@@ -171,7 +175,21 @@ export async function order(page: Page, ids: string[]) {
   return seen;
 }
 
-/** A row of a list: one link whose text holds the whole line, at every width. */
+/**
+ * The Events to close section of Requirements: the nearest box around its
+ * heading that holds links. Tasks has a row per event too ("Close <event>"), so
+ * its rows are found here and never by the whole page.
+ */
+export const eventsToClose = (page: Page) =>
+  page
+    .getByRole("heading", { name: /^Events to close/ })
+    .locator("xpath=ancestor::*[.//a][1]");
+
+/** An Events to close row: one link whose text holds the whole line. */
+export const eventRow = (page: Page, title: string) =>
+  eventsToClose(page).getByRole("link", { name: title }).first();
+
+/** A row of an Approvals list: one link whose text holds the whole line, at every width. */
 export const rowOf = (page: Page, title: string) =>
   MAIN(page).getByRole("link", { name: title }).first();
 

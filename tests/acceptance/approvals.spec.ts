@@ -260,8 +260,12 @@ test(
     // All: a box per kind, in order, each with a header and a counter.
     const closedHeading = kindHeading(page, "Closed events");
     const suggestedHeading = kindHeading(page, "Suggested events");
-    await expect(closedHeading).toContainText(/Closed events\s*[\d,]+/);
-    await expect(suggestedHeading).toContainText(/Suggested events\s*[\d,]+/);
+    await expect(closedHeading.locator("xpath=..")).toContainText(
+      /Closed events\s*[\d,]+/,
+    );
+    await expect(suggestedHeading.locator("xpath=..")).toContainText(
+      /Suggested events\s*[\d,]+/,
+    );
     expect((await closedHeading.boundingBox())!.y).toBeLessThan(
       (await suggestedHeading.boundingBox())!.y,
     );

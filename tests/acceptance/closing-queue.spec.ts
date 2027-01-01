@@ -16,7 +16,8 @@ import {
   openAs,
   order,
   person,
-  rowOf,
+  eventRow,
+  eventsToClose,
   tag,
   tasksAs,
 } from "./closing-queue-helpers";
@@ -80,15 +81,15 @@ test("Confirm Requirements lists a member's ended, unclosed events under Events 
   ).toBeVisible();
   const ids = [newest, oldest, middle, upcoming, cancelled].map((e) => e.id);
   await expect
-    .poll(() => order(page, ids))
+    .poll(() => order(page, ids, eventsToClose))
     .toEqual([oldest.id, middle.id, newest.id]);
-  await expect(MAIN(page).getByText(upcoming.title)).toHaveCount(0);
-  await expect(MAIN(page).getByText(cancelled.title)).toHaveCount(0);
+  await expect(eventsToClose(page).getByText(upcoming.title)).toHaveCount(0);
+  await expect(eventsToClose(page).getByText(cancelled.title)).toHaveCount(0);
 
-  await expect(rowOf(page, newest.title)).toContainText("2 days");
-  await expect(rowOf(page, middle.title)).toContainText("3 days");
-  await expect(rowOf(page, oldest.title)).toContainText("5 days");
-  await expect(rowOf(page, oldest.title)).toContainText(
+  await expect(eventRow(page, newest.title)).toContainText("2 days");
+  await expect(eventRow(page, middle.title)).toContainText("3 days");
+  await expect(eventRow(page, oldest.title)).toContainText("5 days");
+  await expect(eventRow(page, oldest.title)).toContainText(
     day(oldest.endedAt, oldest.timeZone),
   );
 
@@ -133,14 +134,14 @@ test("Confirm each Events to close row shows when it ended, how long it has wait
 
   const page = await tasksAs(browser, owner);
   const ended = day(event.endedAt, event.timeZone);
-  await expect(rowOf(page, event.title)).toContainText(
+  await expect(eventRow(page, event.title)).toContainText(
     `Ended ${ended} · waiting 2 days · 3 on the list · 1 sent attendance`,
   );
   // The last part only shows when someone sent attendance.
-  await expect(rowOf(page, quiet.title)).toContainText("3 on the list");
-  await expect(rowOf(page, quiet.title)).not.toContainText("sent attendance");
+  await expect(eventRow(page, quiet.title)).toContainText("3 on the list");
+  await expect(eventRow(page, quiet.title)).not.toContainText("sent attendance");
 
-  await click(rowOf(page, event.title));
+  await click(eventRow(page, event.title));
   if (isPhone(page)) {
     await expect(page).toHaveURL(new RegExp(`/events/${event.id}/close$`));
     await expect(
@@ -164,8 +165,8 @@ test("Confirm Events to close is one box of link rows at every width, not a tabl
     organiserId: owner.id,
   });
   const page = await tasksAs(browser, owner);
-  await expect(MAIN(page).getByRole("table")).toHaveCount(0);
-  await expect(rowOf(page, `Queue ${t} table`)).toBeVisible();
+  await expect(eventsToClose(page).getByRole("table")).toHaveCount(0);
+  await expect(eventRow(page, `Queue ${t} table`)).toBeVisible();
   await expect(
     MAIN(page).getByRole("columnheader", { name: "Waiting" }),
   ).toHaveCount(0);
@@ -188,9 +189,9 @@ test("Confirm an event that has waited more than 7 days is marked Overdue and on
     organiserId: owner.id,
   });
   const page = await tasksAs(browser, owner);
-  await expect(rowOf(page, late.title)).toContainText("Overdue");
-  await expect(rowOf(page, late.title)).toContainText("9 days");
-  await expect(rowOf(page, fresh.title)).not.toContainText("Overdue");
+  await expect(eventRow(page, late.title)).toContainText("Overdue");
+  await expect(eventRow(page, late.title)).toContainText("9 days");
+  await expect(eventRow(page, fresh.title)).not.toContainText("Overdue");
   await shot(page, testInfo, "events-to-close-overdue");
 });
 
@@ -210,12 +211,12 @@ test("Confirm an event is gone from Events to close after it is closed and the p
     organiserId: owner.id,
   });
   const page = await tasksAs(browser, owner);
-  await expect(rowOf(page, done.title)).toBeVisible();
+  await expect(eventRow(page, done.title)).toBeVisible();
 
   await close(done.id, owner.id, 0, true);
   await page.reload();
-  await expect(rowOf(page, keep.title)).toBeVisible();
-  await expect(MAIN(page).getByText(done.title)).toHaveCount(0);
+  await expect(eventRow(page, keep.title)).toBeVisible();
+  await expect(eventsToClose(page).getByText(done.title)).toHaveCount(0);
   await shot(page, testInfo, "events-to-close-closed-gone");
 });
 
@@ -239,12 +240,12 @@ test("Confirm a chair sees the events they chair under Events to close, and nobo
   });
 
   const chairPage = await tasksAs(browser, chair);
-  await expect(rowOf(chairPage, chaired.title)).toBeVisible();
-  await expect(MAIN(chairPage).getByText(theirs.title)).toHaveCount(0);
+  await expect(eventRow(chairPage, chaired.title)).toBeVisible();
+  await expect(eventsToClose(chairPage).getByText(theirs.title)).toHaveCount(0);
 
   const strangerPage = await tasksAs(browser, stranger);
-  await expect(rowOf(strangerPage, theirs.title)).toBeVisible();
-  await expect(MAIN(strangerPage).getByText(chaired.title)).toHaveCount(0);
+  await expect(eventRow(strangerPage, theirs.title)).toBeVisible();
+  await expect(eventsToClose(strangerPage).getByText(chaired.title)).toHaveCount(0);
   await shot(strangerPage, testInfo, "events-to-close-only-yours");
 });
 
@@ -269,7 +270,7 @@ test("Confirm a member with no event to close sees no Events to close section, a
   const page = await tasksAs(browser, holder);
   await click(page.getByRole("tab", { name: /^Mine/ }));
   await expect(
-    MAIN(page).getByText("No events waiting to be closed."),
+    eventsToClose(page).getByText("No events waiting to be closed."),
   ).toBeVisible();
   await shot(page, testInfo, "events-to-close-empty");
 });
@@ -309,23 +310,23 @@ test("Confirm someone who can close any event gets All and Mine tabs, All first 
     (await mineTab.boundingBox())!,
   ];
   expect(allBox.x).toBeLessThan(mineBox.x);
-  await expect(rowOf(page, notMine.title)).toBeVisible();
+  await expect(eventRow(page, notMine.title)).toBeVisible();
 
   await click(mineTab);
-  await expect(rowOf(page, mine.title)).toBeVisible();
-  await expect(rowOf(page, chaired.title)).toBeVisible();
-  await expect(MAIN(page).getByText(notMine.title)).toHaveCount(0);
+  await expect(eventRow(page, mine.title)).toBeVisible();
+  await expect(eventRow(page, chaired.title)).toBeVisible();
+  await expect(eventsToClose(page).getByText(notMine.title)).toHaveCount(0);
 
   await click(allTab);
-  await expect(rowOf(page, notMine.title)).toBeVisible();
-  await expect(rowOf(page, mine.title)).toBeVisible();
+  await expect(eventRow(page, notMine.title)).toBeVisible();
+  await expect(eventRow(page, mine.title)).toBeVisible();
   await shot(page, testInfo, "events-to-close-all-and-mine");
 
   // Someone who can close only their own events sees one list and no such tabs.
   const otherPage = await tasksAs(browser, other);
   await expect(otherPage.getByRole("tab", { name: /^Mine/ })).toHaveCount(0);
   await expect(otherPage.getByRole("tab", { name: /^All/ })).toHaveCount(0);
-  await expect(rowOf(otherPage, notMine.title)).toBeVisible();
+  await expect(eventRow(otherPage, notMine.title)).toBeVisible();
 });
 
 test("Confirm with the All and Mine tabs the Events to close title has no counter and each tab has one", async ({
@@ -344,7 +345,7 @@ test("Confirm with the All and Mine tabs the Events to close title has no counte
   await expect(heading(page)).toHaveText(/^Events to close$/);
   for (const tab of ["Mine", "All"]) {
     await click(page.getByRole("tab", { name: new RegExp(`^${tab}`) }));
-    await expect(rowOf(page, event.title)).toBeVisible();
+    await expect(eventRow(page, event.title)).toBeVisible();
   }
   await expect(page.getByRole("tab", { name: /^Mine/ })).toHaveText(
     /^Mine\s*1$/,
@@ -377,7 +378,7 @@ test("Confirm an event that ended at exactly midnight shows the day it was on, n
   const dayOfIt = day(new Date(midnight.getTime() - 1), timeZone);
 
   const page = await tasksAs(browser, owner);
-  const row = rowOf(page, event.title);
+  const row = eventRow(page, event.title);
   await expect(row).toContainText(`Ended ${dayOfIt} ·`);
   await expect(row).not.toContainText(day(midnight, timeZone));
   await shot(page, testInfo, "events-to-close-ended-at-midnight");
@@ -395,7 +396,7 @@ test("Confirm the old Closing queue address goes to Requirements for a member wi
   });
   const page = await openAs(browser, owner, "/closing-queue");
   await expect(page).toHaveURL(/\/tasks(\?|$)/);
-  await expect(rowOf(page, `Queue ${t} redirect`)).toBeVisible();
+  await expect(eventRow(page, `Queue ${t} redirect`)).toBeVisible();
 });
 
 test("Confirm the old Closing queue address goes to Requirements for a member with nothing to approve, and shows no Closing queue page", async ({
