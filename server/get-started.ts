@@ -20,8 +20,6 @@ export type GetStarted = {
   switches: number;
   /** How many of them are on for anyone. */
   switchesOn: number;
-  /** The zone the chapter's times are shown in. */
-  timeZone: string;
 };
 
 /** Reads how far a new copy of the app is set up, for the System page. */
@@ -46,7 +44,6 @@ export async function readGetStarted(db: Database): Promise<GetStarted> {
     admitsAdmins: admits,
     switches: FEATURES.length,
     switchesOn: on.filter(Boolean).length,
-    timeZone: settings.timeZone,
   };
 }
 

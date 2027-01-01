@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { TYPE } from "@/components/ui/type";
-import { timeSentence, timeZoneSummary } from "@/lib/time-zones";
 import { cn } from "@/lib/utils";
 import type { Database } from "@/server/db";
 import { readGetStarted } from "@/server/get-started";
@@ -109,15 +108,6 @@ export async function GetStarted({ db }: { db: Database }) {
           </Link>
         </li>
       ))}
-      {/* Placeholder copy: the design doesn't word this line yet. */}
-      <li
-        className={cn(
-          "border-t border-border-muted px-4 py-3 text-fg-muted",
-          TYPE.small,
-        )}
-      >
-        {`Times are in ${timeSentence(timeZoneSummary(s.timeZone))} An admin can change it in Settings › General.`}
-      </li>
     </Box>
   );
 }

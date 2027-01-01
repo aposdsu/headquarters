@@ -528,7 +528,10 @@ function PhoneRows({
                 r.problem || r.statusText ? (
                   <Status key="status" row={r} />
                 ) : null,
-                title(r) === r.action ? null : r.action,
+                // Said once: a sign-in's status and action can be the same words.
+                title(r) === r.action || r.statusText === r.action
+                  ? null
+                  : r.action,
                 r.detail,
               ])}
             </span>
