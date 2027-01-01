@@ -512,7 +512,10 @@ export function WhoOwes({
                           <Cents cents={r.owedCents} />
                         </td>
                         <td
-                          className={cn("px-4 py-3 whitespace-nowrap", WIDE_ONLY)}
+                          className={cn(
+                            "px-4 py-3 whitespace-nowrap",
+                            WIDE_ONLY,
+                          )}
                         >
                           {r.nextDue ? (
                             <span className="flex items-center gap-2">

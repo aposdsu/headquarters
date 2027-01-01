@@ -618,7 +618,9 @@ function AudiencePicker({
         aria-label="Choices"
       >
         {shown.length === 0 && (
-          <p className="py-2 text-fg-muted">No results for &quot;{search}&quot;.</p>
+          <p className="py-2 text-fg-muted">
+            No results for &quot;{search}&quot;.
+          </p>
         )}
         {(Object.keys(HEADING) as Kind[]).map((kind) => {
           const rows = shown.filter((i) => i.kind === kind);
