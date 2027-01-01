@@ -305,8 +305,7 @@
       "paths": [
         "/messages",
         "/message-reports",
-        "/system/settings/messages",
-        "/system/settings/alerts/messages"
+        "/system/settings/messages"
       ]
     }
   ],
