@@ -282,15 +282,15 @@ test("Confirm Crop your photo has only Save photo, wide and on the left, and Can
   await shot(page, testInfo, "crop-buttons");
 });
 
-test("Confirm when the labels don't fit on one line, at 320 pixels wide with a doubled text size, Crop your photo's buttons stack with Save photo above Cancel, inside the sheet, with no sideways overflow", async ({
+test("Confirm when the sheet is too narrow for both labels on one line, Crop your photo's buttons stack with Save photo above Cancel, inside the sheet, with no sideways overflow", async ({
   context,
   page,
   browser,
 }, testInfo) => {
   const dialog = await cropFor({ context, page, browser });
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.evaluate(() => {
-    document.documentElement.style.fontSize = "200%";
+  await dialog.evaluate((el) => {
+    el.style.right = "60px";
   });
   const save = dialog.getByRole("button", { name: "Save photo", exact: true });
   const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
@@ -309,13 +309,25 @@ test("Confirm when the labels don't fit on one line, at 320 pixels wide with a d
       d.x + d.width + 1,
     );
   }
-  const overflow = await dialog.evaluate((el) => ({
-    scroll: el.scrollWidth,
-    client: el.clientWidth,
-  }));
+  expect(d.width, "the sheet is narrowed to 260px").toBeLessThanOrEqual(262);
+  const overflow = await dialog.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      scroll: el.scrollWidth,
+      client: el.clientWidth,
+      inner:
+        el.clientWidth -
+        parseFloat(cs.paddingLeft) -
+        parseFloat(cs.paddingRight),
+    };
+  });
   expect(overflow.scroll, "no sideways overflow").toBeLessThanOrEqual(
     overflow.client,
   );
+  expect(
+    s.width,
+    "Save photo fills the sheet's inner width",
+  ).toBeGreaterThanOrEqual(overflow.inner - 2);
   await shot(page, testInfo, "crop-buttons-stacked");
 });
 
