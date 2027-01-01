@@ -138,6 +138,11 @@ export function NotificationRow({
       <strong key={i} className="font-semibold">
         {part.text}
       </strong>
+    ) : part.text.startsWith("\n") ? (
+      // A part that starts with a line break is a second line, in muted text.
+      <span key={i} className="block text-fg-muted">
+        {part.text.slice(1)}
+      </span>
     ) : (
       <span key={i}>{part.text}</span>
     ),

@@ -96,6 +96,8 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
   const [cancelInfo, setCancelInfo] = useState<CancelInfo | null>(null);
   const [deleteInfo, setDeleteInfo] = useState<DeleteInfo | null>(null);
   const [message, setMessage] = useState("");
+  // The reason was left empty after a try at it, so it says why it's needed.
+  const [reasonTried, setReasonTried] = useState(false);
   const [working, setWorking] = useState(false);
   // Someone signed up after the delete dialog opened.
   const [signedUpMeanwhile, setSignedUpMeanwhile] = useState(false);
@@ -128,6 +130,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
     if (await read(which, chosen)) {
       setScope(chosen);
       setMessage("");
+      setReasonTried(false);
       setSignedUpMeanwhile(false);
       setMode(which);
     }
@@ -143,6 +146,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
   const reasonMissing = reasonNeeded && message.trim() === "";
 
   async function confirmCancel() {
+    if (reasonMissing) setReasonTried(true);
     if (working || reasonMissing) return;
     setWorking(true);
     try {
@@ -288,6 +292,11 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
         >
           <Field
             id="cancel-message"
+            error={
+              reasonMissing && reasonTried
+                ? "Say why it's cancelled."
+                : undefined
+            }
             label={
               <>
                 Reason{" "}
@@ -310,7 +319,11 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
                 value={message}
                 maxLength={1000}
                 placeholder="For example, the venue is closed."
-                onChange={(e) => setMessage(e.target.value)}
+                onChange={(e) => {
+                  setMessage(e.target.value);
+                  if (e.target.value.trim() !== "") return;
+                  setReasonTried(message.trim() !== "");
+                }}
                 className={cn(
                   fieldClass(),
                   "field-sizing-content h-auto max-h-[calc(8lh+18px)] min-h-[calc(3lh+18px)] py-2",
@@ -340,9 +353,7 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
                 ? "This can't be undone. Nobody else was told about it."
                 : event.cancelled
                   ? "This can't be undone. The app deletes its sign-up list, files and check-ins. Nobody is told again, because they were told when it was cancelled."
-                  : deleteInfo.members === 0 && deleteInfo.files === 0
-                    ? "This can't be undone. The app deletes its files."
-                    : "This can't be undone. The app deletes its sign-up list, files and check-ins. Members signed up get a notification."
+                  : "This can't be undone. The app deletes its files."
           }
           footer={
             signedUpMeanwhile ? (

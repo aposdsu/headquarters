@@ -2455,6 +2455,19 @@ export const deleteEvent = defineAction({
       tx,
       dates.map((d) => d.id),
     );
+    // A sign-up locks its event, so it has either committed before this looks
+    // or waits until this has deleted.
+    await tx
+      .select({ id: events.id })
+      .from(events)
+      .where(
+        inArray(
+          events.id,
+          dates.map((d) => d.id),
+        ),
+      )
+      .orderBy(asc(events.id))
+      .for("update");
     const refusal = await deleteRefusal(tx, dates);
     if (refusal) throw new InvalidInput("", refusal);
     // Each member hears once for each date they were signed up for; a cancelled
