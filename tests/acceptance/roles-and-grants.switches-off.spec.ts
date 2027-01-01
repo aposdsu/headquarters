@@ -42,11 +42,9 @@ test("Confirm the permissions addresses answer not found while roles-and-grants 
       menu.getByRole("link", { name: "Role assignments" }),
     ).toHaveCount(0);
     await expect(
-      page
-        .getByRole("main")
-        .getByRole("link", {
-          name: /Permissions|Role assignments|Assign a role|New role/,
-        }),
+      page.getByRole("main").getByRole("link", {
+        name: /Permissions|Role assignments|Assign a role|New role/,
+      }),
     ).toHaveCount(0);
   }
 });
