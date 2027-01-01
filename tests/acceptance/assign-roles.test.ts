@@ -607,3 +607,190 @@ describe("telling the admins", () => {
     expect(await w.adminMade()).toHaveLength(0);
   });
 });
+
+describe("checking a corrected address, and keeping Messages in step, for someone with only Assign roles", () => {
+  /** Someone with no account whose address an officer corrected. */
+  async function corrected(w: Awaited<ReturnType<typeof world>>) {
+    const officer = await w.admin();
+    const pat = await w.member("Pat");
+    await w.db
+      .update(w.s.members)
+      .set({ emailCorrectedByMemberId: officer.id })
+      .where((await load("drizzle-orm")).eq(w.s.members.id, pat.id));
+    const status = await w.insert(w.s.accountTypes, { name: "Regular" });
+    await w.insert(w.s.memberAccountTypes, {
+      memberId: pat.id,
+      termId: w.spring.id,
+      accountTypeId: status.id,
+    });
+    return pat;
+  }
+
+  it("Confirm assigning a role to a member with a corrected address, with only Assign roles, asks about the address first and saves once it's checked", async () => {
+    const w = await world();
+    const me = await w.grantedOnly("assign-roles");
+    const pat = await corrected(w);
+    const r = await w.role(["change-permissions"]);
+    const give = (options?: { askFirst: true }) =>
+      w.roleActions.grantRole(
+        w.db,
+        { memberId: me.id },
+        { roleId: r.id, termId: w.spring.id, memberId: pat.id },
+        options,
+      );
+    const before = await w.snapshot();
+
+    const asked = await give({ askFirst: true });
+    expect(asked).toMatchObject({
+      ok: false,
+      check: [{ memberId: pat.id }],
+    });
+    expect(await w.snapshot()).toEqual(before);
+
+    const saved = await give();
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+  });
+
+  it("Confirm making an admin of a member with a corrected address, with only Assign roles, asks about the address first and saves once it's checked", async () => {
+    const w = await world();
+    const me = await w.grantedOnly("assign-roles");
+    const pat = await corrected(w);
+    const before = await w.snapshot();
+
+    const asked = await w.admins.addAdmin(
+      w.db,
+      { memberId: me.id },
+      { memberId: pat.id },
+      { askFirst: true },
+    );
+    expect(asked).toMatchObject({
+      ok: false,
+      check: [{ memberId: pat.id }],
+    });
+    expect(await w.snapshot()).toEqual(before);
+
+    const saved = await w.admins.addAdmin(
+      w.db,
+      { memberId: me.id },
+      { memberId: pat.id },
+    );
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+    expect(await w.has(pat.id, "change-permissions")).toBe(true);
+  });
+
+  it("Confirm making an admin, with only Assign roles, tells the messages service when that costs them Messages until they set up two-step sign-in", async () => {
+    const w = await world();
+    const { createStandIn, STAND_IN_SECRETS } = await load(
+      "@root/lib/messages/stand-in.ts",
+    );
+    const { processOutbox } = await load("@root/server/jobs/outbox.ts");
+    const { handlers } = await load("@root/server/jobs/handlers.ts");
+    const { saveTwoStepSettings } = await load("@root/server/two-step.ts");
+    const { eq } = await load("drizzle-orm");
+    const vitest = await import("vitest");
+    const service = createStandIn({ start: null, now: () => Date.now() });
+    vitest.vi.stubGlobal("fetch", service.fetch);
+    process.env.MESSAGES_URL = "https://messages.test";
+    process.env.MESSAGES_SECRET = STAND_IN_SECRETS.current;
+    try {
+      for (const name of ["messages", "two-step-sign-in"]) {
+        await w.insert(w.s.featureSwitches, { name, state: "everyone" });
+      }
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+      const withAccount = async (name: string) => {
+        const m = await w.member(name);
+        const [row] = await w.db
+          .insert(w.s.accounts)
+          .values({
+            id: `acct-${m.id}`,
+            name: m.name,
+            email: `${m.id}@example.test`,
+          })
+          .returning();
+        await w.db
+          .update(w.s.members)
+          .set({ accountId: row.id })
+          .where(eq(w.s.members.id, m.id));
+        return m;
+      };
+      const me = await withAccount("Gina");
+      const role = await w.insert(w.s.roles, { name: "Assigner" });
+      await w.insert(w.s.rolePermissions, {
+        roleId: role.id,
+        permission: "assign-roles",
+      });
+      await w.insert(w.s.grants, {
+        roleId: role.id,
+        termId: w.spring.id,
+        memberId: me.id,
+      });
+      await w.admin();
+      const ben = await withAccount("Ben");
+      await saveTwoStepSettings(w.db, {
+        everyone: "off",
+        admins: "required",
+        app: true,
+        email: false,
+      });
+      (await load("@root/server/features/check.ts")).clearSwitchCache();
+      await processOutbox(w.db, handlers);
+      const queuedBefore = (await w.db.select().from(w.s.outbox)).length;
+
+      const made = await w.admins.addAdmin(
+        w.db,
+        { memberId: me.id },
+        { memberId: ben.id },
+      );
+      expect(made.ok, JSON.stringify(made)).toBe(true);
+
+      const told = (await w.db.select().from(w.s.outbox))
+        .slice(queuedBefore)
+        .filter((row: any) => /^messages-/.test(row.kind));
+      expect(JSON.stringify(told)).toContain(ben.id);
+    } finally {
+      vitest.vi.unstubAllGlobals();
+      delete process.env.MESSAGES_URL;
+      delete process.env.MESSAGES_SECRET;
+    }
+  });
+});
+
+describe("telling the admins of an admin who accepted an invitation", () => {
+  it("Confirm accepting a system admin's invitation to be an admin tells every other current admin, and not the new admin", async () => {
+    const w = await world();
+    const a = await w.admin();
+    const b = await w.admin();
+    const invited = await w.member("Hannah");
+    const { newInvitationToken } = await load("@root/server/invitations.ts");
+    const { acceptInvitation } = await load(
+      "@root/server/actions/onboarding.ts",
+    );
+    const { token, tokenHash } = newInvitationToken();
+    await w.insert(w.s.invitations, {
+      memberId: invited.id,
+      tokenHash,
+      sentAt: new Date("2027-02-10T20:00:00Z"),
+      expiresAt: new Date("2027-02-17T20:00:00Z"),
+      adminBySystemAdmin: "Sam Systems",
+    });
+
+    const res = await acceptInvitation(
+      w.db,
+      { memberId: invited.id },
+      { token, password: "a-long-enough-password" },
+    );
+    expect(res.ok, JSON.stringify(res)).toBe(true);
+
+    expect(await w.has(invited.id, "change-permissions")).toBe(true);
+    const rows = await w.adminMade();
+    expect(rows.map((r: any) => r.memberId).sort()).toEqual(
+      [a.id, b.id].sort(),
+    );
+    for (const row of rows) {
+      const text = row.parts.map((p: any) => p.text).join("");
+      expect(text).toContain(invited.name);
+      expect(text).toContain("was made an admin by");
+      expect(text).toContain("Sam Systems");
+    }
+  }, 120_000);
+});
