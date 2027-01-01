@@ -53,9 +53,7 @@ export function DraftsDrawer({ rows }: { rows: DraftRow[] | null }) {
     <>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild>
-          <Button
-            className="max-md:size-9 max-md:px-0"
-          >
+          <Button className="max-md:size-9 max-md:px-0">
             <FilePen aria-hidden />
             <span className="max-md:sr-only">Drafts</span>
             {count > 0 && (
