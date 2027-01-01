@@ -2008,7 +2008,9 @@ test("Confirm posting a new announcement keeps the picture added to it", async (
     await textBox(page).fill(text);
     const picture = await addPicture(page, browser);
     await choose(whoFor(page), "Some account types");
-    await page.getByRole("checkbox", { name: new RegExp(`^Actives`) }).uncheck();
+    await page
+      .getByRole("checkbox", { name: new RegExp(`^Actives`) })
+      .uncheck();
     await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
     await click(postButton(page));
     await confirmPost(page);
