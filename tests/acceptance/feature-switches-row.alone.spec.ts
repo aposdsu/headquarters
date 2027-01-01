@@ -19,7 +19,7 @@ import {
   storedState,
   test,
 } from "./feature-switches-page-helpers";
-import { isPhone, shot } from "./shell-helpers";
+import { shot } from "./shell-helpers";
 import { main, openLogs, searchBox } from "./system-logs-helpers";
 
 const LIST = "/system/feature-switches";
@@ -32,61 +32,61 @@ const startOff = () =>
       : "everyone",
   );
 
-test("Confirm a feature switch row's checkbox can be hit on a phone: at least 24 by 24 pixels", async ({
-  page,
-  context,
-}, testInfo) => {
-  test.skip(!isPhone(page), "Phone rules");
-  await startOff();
-  await signInSwitchAdmin(context);
-  await page.goto(LIST);
-  const boxes = page.getByRole("checkbox", { name: /^Select / });
-  await expect(boxes.first()).toBeVisible();
-  const sizes = await boxes.evaluateAll((all) =>
-    all.map((el) => {
-      const { width, height } = el.getBoundingClientRect();
-      return { name: el.getAttribute("aria-label"), width, height };
-    }),
-  );
-  expect(sizes.length).toBeGreaterThan(10);
-  for (const s of sizes) {
-    expect(s.width, `${s.name} is wide enough`).toBeGreaterThanOrEqual(24);
-    expect(s.height, `${s.name} is tall enough`).toBeGreaterThanOrEqual(24);
-  }
-  await shot(page, testInfo, "switch-checkboxes");
-});
+test(
+  "Confirm a feature switch row's checkbox can be hit: at least 24 by 24 pixels",
+  { tag: "@both" },
+  async ({ page, context }, testInfo) => {
+    await startOff();
+    await signInSwitchAdmin(context);
+    await page.goto(LIST);
+    const boxes = page.getByRole("checkbox", { name: /^Select / });
+    await expect(boxes.first()).toBeVisible();
+    const sizes = await boxes.evaluateAll((all) =>
+      all.map((el) => {
+        const { width, height } = el.getBoundingClientRect();
+        return { name: el.getAttribute("aria-label"), width, height };
+      }),
+    );
+    expect(sizes.length).toBeGreaterThan(10);
+    for (const s of sizes) {
+      expect(s.width, `${s.name} is wide enough`).toBeGreaterThanOrEqual(24);
+      expect(s.height, `${s.name} is tall enough`).toBeGreaterThanOrEqual(24);
+    }
+    await shot(page, testInfo, "switch-checkboxes");
+  },
+);
 
-// Phone only: on a computer the row stays in view with or without the page
-// scrolling it back (this test passes there with that taken out), so only the
-// phone's list can fail it.
-test("Confirm after saving a change to a row that was scrolled to, the changed row is still in view", async ({
-  page,
-  context,
-}, testInfo) => {
-  await startOff();
-  await signInSwitchAdmin(context);
-  await page.goto(LIST);
-  const lastRow = rowOf(page, FEATURES[FEATURES.length - 1]!.label);
-  await lastRow.scrollIntoViewIfNeeded();
-  await bulk(page, [FEATURES[FEATURES.length - 1]!.label], "Off");
-  await askToSave(page);
-  await confirmSave(page);
-  await expect
-    .poll(() => storedState(FEATURES[FEATURES.length - 1]!.name))
-    .toBe("off");
-  await expect(saveButton(page)).toHaveCount(0);
-  // Let the page finish redrawing before looking at where it is scrolled.
-  await page.evaluate(
-    () =>
-      new Promise<void>((done) =>
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => requestAnimationFrame(() => done())),
+// On a phone this fails without the page scrolling the row back; on a computer
+// the row stays in view either way, so there it holds the same result.
+test(
+  "Confirm after saving a change to a row that was scrolled to, the changed row is still in view",
+  { tag: "@both" },
+  async ({ page, context }, testInfo) => {
+    await startOff();
+    await signInSwitchAdmin(context);
+    await page.goto(LIST);
+    const lastRow = rowOf(page, FEATURES[FEATURES.length - 1]!.label);
+    await lastRow.scrollIntoViewIfNeeded();
+    await bulk(page, [FEATURES[FEATURES.length - 1]!.label], "Off");
+    await askToSave(page);
+    await confirmSave(page);
+    await expect
+      .poll(() => storedState(FEATURES[FEATURES.length - 1]!.name))
+      .toBe("off");
+    await expect(saveButton(page)).toHaveCount(0);
+    // Let the page finish redrawing before looking at where it is scrolled.
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())),
+          ),
         ),
-      ),
-  );
-  await expect(lastRow).toBeInViewport({ ratio: 1 });
-  await shot(page, testInfo, "saved-row-in-view");
-});
+    );
+    await expect(lastRow).toBeInViewport({ ratio: 1 });
+    await shot(page, testInfo, "saved-row-in-view");
+  },
+);
 
 test(
   "Confirm the first change of a switch that is on by default says On for everyone to Off in Logs, never Off to Off",

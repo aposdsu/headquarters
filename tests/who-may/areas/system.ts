@@ -328,6 +328,23 @@ export default {
   ),
   "/system/new-email/[token]/actions.openNewEmailLink": newEmailLink,
   "/system/set-up/[token]/actions.setUp": setUpLink,
+  "/system/sign-in/remember-time-zone.rememberTimeZone": systemAdmin(
+    () => "Pacific/Auckland",
+    {
+      given: systemAdmins,
+      // It answers nothing, so what it saved says whether it was let in.
+      call: async (w, _asker, input) => {
+        const { rememberTimeZone } =
+          await import("@/app/system/sign-in/remember-time-zone.ts");
+        await rememberTimeZone(input as string);
+        const rows = await w.db.select().from(w.tables.chapterSettings);
+        return rows.some(
+          (row) => row.name === "timeZone" && row.value === "Pacific/Auckland",
+        );
+      },
+      saysYes: (answer) => answer === true,
+    },
+  ),
   "/system/your-name/actions.saveYourName": systemAdmin(
     () => ({ firstName: "Jamie", lastName: "Ross" }),
     { given: systemAdmins, saysYes: okAnswer },
