@@ -36,10 +36,12 @@ export function useEventDraft(
   const latest = useRef(snapshot);
   const kept = useRef<string | null>(startSavedAt ? snapshot : null);
   const on = useRef(enabled);
+  /** Stopped for good: the draft was made into an event or is being discarded. */
+  const stopped = useRef(false);
   const flight = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
     latest.current = snapshot;
-    on.current = enabled;
+    on.current = enabled && !stopped.current;
   });
 
   const send = useCallback(
@@ -122,9 +124,22 @@ export function useEventDraft(
 
   return {
     state,
-    /** Nothing more is saved: the draft was made into an event or discarded. */
-    stop: () => {
+    /**
+     * Whether what's typed hasn't reached the server and the page can't say
+     * when it will: leaving then loses it.
+     */
+    atRisk:
+      enabled && (now === "retrying" || now === "offline" || now === "refused"),
+    /** Nothing more is saved, and a save already sent is waited for. */
+    stop: async () => {
+      stopped.current = true;
       on.current = false;
+      await flight.current;
+    },
+    /** Saving goes on, after a `stop` the member backed out of. */
+    resume: () => {
+      stopped.current = false;
+      on.current = enabled;
     },
   };
 }

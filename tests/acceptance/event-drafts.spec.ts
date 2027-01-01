@@ -605,3 +605,145 @@ test("Confirm editing an existing event changes nothing and makes no draft until
     })
     .toBe(`${original} renamed`);
 });
+
+const leaveQuestion = (page: Page) =>
+  page
+    .getByRole("alertdialog", { name: "Leave without saving?" })
+    .or(page.getByRole("dialog", { name: "Leave without saving?" }));
+const cancelButton = (page: Page) =>
+  MAIN(page)
+    .getByRole("button", { name: "Cancel", exact: true })
+    .filter({ visible: true })
+    .first();
+
+test("Confirm Cancel asks Leave without saving while the draft can't be saved, and leaves with no question once it is saved", async ({
+  context,
+  page,
+}) => {
+  const me = await maker();
+  await signIn(context, me.email);
+  let refuse = true;
+  await page.route("**/api/events/draft", async (route) => {
+    if (refuse) return route.abort();
+    return route.continue();
+  });
+  await page.goto("/events/new");
+  const title = `Unsaved ${tag()}`;
+  await titleField(page).fill(title);
+  await expect(
+    page
+      .getByText("Couldn't save. Trying again.")
+      .or(page.getByText("You're offline. It saves when you're back.")),
+  ).toBeVisible({ timeout: 15_000 });
+
+  await click(cancelButton(page));
+  const question = leaveQuestion(page);
+  await expect(question).toBeVisible();
+  await expect(question).toContainText("Your changes won't be saved.");
+  await click(question.getByRole("button", { name: "Keep editing" }));
+  await expect(question).toBeHidden();
+  await expect(page).toHaveURL(/\/events\/new/);
+  await expect(titleField(page)).toHaveValue(title);
+
+  refuse = false;
+  await expect(page.getByText(/Draft · Saved/)).toBeVisible({
+    timeout: 30_000,
+  });
+  await click(cancelButton(page));
+  await expect(page).toHaveURL(/\/events(\?|$)/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("Confirm Leave on the Leave without saving question leaves the form", async ({
+  context,
+  page,
+}) => {
+  const me = await maker();
+  await signIn(context, me.email);
+  await page.route("**/api/events/draft", (route) => route.abort());
+  await page.goto("/events/new");
+  await titleField(page).fill(`Unsaved ${tag()}`);
+  await expect(
+    page
+      .getByText("Couldn't save. Trying again.")
+      .or(page.getByText("You're offline. It saves when you're back.")),
+  ).toBeVisible({ timeout: 15_000 });
+  await click(cancelButton(page));
+  await click(leaveQuestion(page).getByRole("button", { name: "Leave" }));
+  await expect(page).toHaveURL(/\/events(\?|$)/);
+});
+
+test("Confirm discarding a draft right after typing, with a save in flight, leaves no draft and goes to Events", async ({
+  context,
+  page,
+  browser,
+}) => {
+  const me = await maker();
+  const id = await seedDraft(browser, me.email, `Before ${tag()}`);
+  await signIn(context, me.email);
+  await page.goto(`/events/new?draft=${id}`);
+  await expect(titleField(page)).toBeVisible();
+  await titleField(page).fill(`Typed then discarded ${tag()}`);
+  await click(page.getByRole("button", { name: "Discard draft…" }));
+  await click(
+    page
+      .getByRole("alertdialog", { name: "Discard this draft?" })
+      .or(page.getByRole("dialog", { name: "Discard this draft?" }))
+      .getByRole("button", { name: "Discard draft" }),
+  );
+  await expect(page).toHaveURL(/\/events(\?|$)/);
+  await page.waitForTimeout(3_000);
+  expect(await draftsOf(me.id)).toHaveLength(0);
+});
+
+test("Confirm the new event form stays filled in until the event opens", async ({
+  context,
+  page,
+}) => {
+  const me = await maker();
+  const requirement = await requirementNamed(`Service ${tag()}`);
+  await signIn(context, me.email);
+  await page.goto("/events/new");
+  const title = `Stays filled ${tag()}`;
+  await titleField(page).fill(title);
+  const rows = page.getByRole("group", {
+    name: "Credit for attending",
+    exact: true,
+  });
+  const select = rows.getByLabel("Requirement").first();
+  if (await select.evaluate((el) => el.tagName === "SELECT")) {
+    await select.selectOption({ label: requirement.name });
+  } else {
+    await click(select);
+    await page.getByRole("option", { name: requirement.name }).first().click();
+  }
+  await rows.getByLabel("Credit", { exact: true }).first().fill("1h");
+  await expect
+    .poll(async () => (await draftsOf(me.id)).map(titleOf), { timeout: 15_000 })
+    .toEqual([title]);
+  const [draft] = await draftsOf(me.id);
+
+  // The event page (document or in-app fetch) takes about 3 s to come.
+  await page.route(
+    (url) => url.pathname === `/events/${draft!.id}`,
+    async (route) => {
+      await new Promise((r) => setTimeout(r, 3_000));
+      await route.continue();
+    },
+  );
+  await click(
+    page
+      .getByRole("button", { name: "Create event" })
+      .filter({ visible: true })
+      .first(),
+  );
+  await expect(page).toHaveURL(/\/events\/new/);
+  await expect(titleField(page)).toHaveValue(title);
+
+  await expect(page).toHaveURL(new RegExp(`/events/${draft!.id}`), {
+    timeout: 20_000,
+  });
+  await expect(
+    page.getByRole("heading", { name: title, level: 1 }),
+  ).toBeVisible();
+});
