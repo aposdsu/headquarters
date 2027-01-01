@@ -108,10 +108,13 @@ test("Confirm every preview uses made-up data, and opening them sends nothing an
       await page.goto(`/system/email-templates/${p.kind}`);
       const inside = page.frameLocator("iframe");
       await expect(inside.locator("#hq-email"), p.kind).toBeVisible();
-      const html = await page.content();
-      expect(html, `${p.kind} shows the admin's own address`).not.toContain(
-        admin.email,
-      );
+      const srcdoc =
+        (await page.locator("iframe").getAttribute("srcdoc")) ?? "";
+      const frameBody = await inside.locator("body").innerHTML();
+      expect(
+        srcdoc + frameBody,
+        `${p.kind} shows the admin's own address`,
+      ).not.toContain(admin.email);
       const seeded = await getDb().$client.query(
         "select email from members where email is not null limit 50",
       );
