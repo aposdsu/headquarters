@@ -39,9 +39,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/services/actions.saveAccount | System admin |
 | /system/set-up/[token]/actions.setUp | Whoever has the link a system admin passed on; no sign-in |
 | /system/settings/actions.saveAdvisor | System admin |
-| /system/settings/actions.saveRecipients | System admin |
 | /system/settings/actions.saveMessages | System admin |
 | /system/settings/actions.saveNameAndLogoSettings | System admin |
+| /system/settings/actions.saveRecipients | System admin |
 | /system/settings/actions.saveUploadFolder | System admin |
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/actions.startNameAndLogoUpload | System admin |
