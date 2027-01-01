@@ -1,12 +1,12 @@
-// Acceptance tests for the one-time command that replaces the advisor's email
+// Acceptance tests for the one-time command that redacts the advisor's email
 // address in older audit log entries with the word "withheld"
-// (`pnpm withhold-advisor-email` is a dry run, `--go-ahead` changes). It has no
+// (`pnpm redact-advisor-email` is a dry run, `--go-ahead` changes). It has no
 // screen, so these are Vitest integration tests plus spawns of the script.
 //
 // The interface these tests build to:
 //
-//   server/audit-withhold.ts
-//     withholdAdvisorEmail(db, { goAhead }) resolves to
+//   server/audit-redaction.ts
+//     redactAdvisorEmail(db, { goAhead }) resolves to
 //       { addresses, entries, columns, changed }
 //       addresses  how many distinct addresses it looks for, any letter case
 //       entries    how many entries hold one
@@ -18,7 +18,7 @@
 //     chapter_settings row "advisorEmail", and the address in older
 //     "system.advisor-email" entries whose summary is exactly
 //     "Changed the advisor's email address to <address>".
-//   scripts/withhold-advisor-email.ts, run as the "withhold-advisor-email"
+//   scripts/redact-advisor-email.ts, run as the "redact-advisor-email"
 //     script in package.json. It needs DATABASE_URL and takes no argument but
 //     --go-ahead, and prints counts only.
 //
@@ -49,7 +49,7 @@ async function load(specifier: string): Promise<any> {
 const NOW = "advisor.person@example.org";
 const BEFORE = "former+chapter@example.net";
 const OTHER = "someone.else@example.org";
-const ACTION = "audit-log.withhold-advisor-email";
+const ACTION = "audit-log.redact-advisor-email";
 const CHANGED_TO = "Changed the advisor's email address to ";
 
 const open: { close: () => Promise<void> }[] = [];
@@ -263,8 +263,8 @@ async function world(entries?: Fields[], advisor: string | null = NOW) {
     ? (await seed(db, entries, advisor), undefined)
     : await fill(db);
   const run = async (goAhead: boolean) => {
-    const { withholdAdvisorEmail } = await load("server/audit-withhold.ts");
-    return withholdAdvisorEmail(db, { goAhead });
+    const { redactAdvisorEmail } = await load("server/audit-redaction.ts");
+    return redactAdvisorEmail(db, { goAhead });
   };
   return { db, run, ...filled! };
 }
@@ -278,7 +278,7 @@ const older = (rows: Awaited<ReturnType<typeof entriesIn>>) =>
 const holdsAnAddress = (text: string) =>
   [NOW, BEFORE].some((a) => text.toLowerCase().includes(a));
 
-describe("Withholding the advisor's email address in older entries", () => {
+describe("Redacting the advisor's email address in older entries", () => {
   it("Confirm every older entry holding the advisor's email address shows withheld in its place and nothing else in it differs", async () => {
     const w = await world();
     const settings = await settingsIn(w.db);
@@ -327,7 +327,7 @@ describe("Withholding the advisor's email address in older entries", () => {
     expect(await settingsIn(w.db)).toEqual(settings);
   });
 
-  it("Confirm an address an older entry names is withheld after the advisor's address was cleared, and running again changes nothing", async () => {
+  it("Confirm an address an older entry names is redacted after the advisor's address was cleared, and running again changes nothing", async () => {
     const w = await world(
       [
         { action: "system.advisor-email", summary: CHANGED_TO + BEFORE },
@@ -384,7 +384,7 @@ describe("Withholding the advisor's email address in older entries", () => {
     ],
     [
       "the change's own entry can't be written",
-      sql`create trigger refuse before insert on audit_log for each row when (new.action = 'audit-log.withhold-advisor-email') execute function refuse()`,
+      sql`create trigger refuse before insert on audit_log for each row when (new.action = 'audit-log.redact-advisor-email') execute function refuse()`,
     ],
   ] as const) {
     it(`Confirm no entry is changed when ${when}`, async () => {
@@ -393,9 +393,9 @@ describe("Withholding the advisor's email address in older entries", () => {
         sql`create function refuse() returns trigger language plpgsql as $$ begin raise exception 'refused'; end $$`,
       );
       await w.db.execute(fails);
-      const { withholdAdvisorEmail } = await load("server/audit-withhold.ts");
+      const { redactAdvisorEmail } = await load("server/audit-redaction.ts");
       await expect(
-        withholdAdvisorEmail(w.db, { goAhead: true }),
+        redactAdvisorEmail(w.db, { goAhead: true }),
       ).rejects.toThrow();
       expect(await entriesIn(w.db)).toEqual(w.before);
     });
@@ -440,7 +440,7 @@ describe("Withholding the advisor's email address in older entries", () => {
   });
 });
 
-const SCRIPT = "scripts/withhold-advisor-email.ts";
+const SCRIPT = "scripts/redact-advisor-email.ts";
 
 function runScript(args: string[], databaseUrl?: string) {
   const env = { ...process.env };
@@ -456,16 +456,16 @@ function runScript(args: string[], databaseUrl?: string) {
   });
 }
 
-describe("The withhold-advisor-email command line", () => {
-  it("Confirm package.json has a withhold-advisor-email script that runs the command", () => {
+describe("The redact-advisor-email command line", () => {
+  it("Confirm package.json has a redact-advisor-email script that runs the command", () => {
     const pkg = JSON.parse(
       readFileSync(path.join(root, "package.json"), "utf8"),
     ) as { scripts: Record<string, string> };
-    expect(pkg.scripts["withhold-advisor-email"] ?? "").toContain(SCRIPT);
+    expect(pkg.scripts["redact-advisor-email"] ?? "").toContain(SCRIPT);
   });
 
   for (const args of [[], ["--go-ahead"]]) {
-    it(`Confirm "${["withhold-advisor-email", ...args].join(" ")}" without a database address stops, says to set DATABASE_URL and that nothing was changed`, () => {
+    it(`Confirm "${["redact-advisor-email", ...args].join(" ")}" without a database address stops, says to set DATABASE_URL and that nothing was changed`, () => {
       const run = runScript(args);
       expect(run.status).toBe(1);
       expect(run.stderr).toContain("DATABASE_URL");
@@ -488,14 +488,14 @@ describe("The withhold-advisor-email command line", () => {
   }
 
   it("Confirm the address is written nowhere in the command's code", () => {
-    for (const file of ["server/audit-withhold.ts", SCRIPT]) {
+    for (const file of ["server/audit-redaction.ts", SCRIPT]) {
       const code = readFileSync(path.join(root, file), "utf8");
       expect(code.match(/[\w.+-]+@[\w-]+\.[a-z]{2,}/gi), file).toBeNull();
     }
   });
 });
 
-describeOnPostgres("Running withhold-advisor-email on a database", () => {
+describeOnPostgres("Running redact-advisor-email on a database", () => {
   async function server() {
     const t = await createPostgresDb();
     open.push(t);
@@ -522,7 +522,7 @@ describeOnPostgres("Running withhold-advisor-email on a database", () => {
     expect(await entriesIn(w.db)).toEqual(w.before);
   }, 120_000);
 
-  it("Confirm a run with --go-ahead withholds the address, and a second one changes nothing", async () => {
+  it("Confirm a run with --go-ahead redacts the address, and a second one changes nothing", async () => {
     const w = await server();
 
     const first = runScript(["--go-ahead"], w.url);
