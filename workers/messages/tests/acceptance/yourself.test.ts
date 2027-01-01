@@ -67,7 +67,19 @@ async function alone() {
   return chatId;
 }
 
-const watching = async (): Promise<Tab> => connectWith(me, await tokenFor(me));
+/** A tab on screen showing Messages: the only kind the service tells of typing and seen. */
+const watching = async (): Promise<Tab> => {
+  const tab = await connectWith(me, await tokenFor(me));
+  expect(
+    await tab.ask({
+      type: "visible",
+      requestId: uuid(),
+      visible: true,
+      messages: true,
+    }),
+  ).toMatchObject({ type: "done" });
+  return tab;
+};
 
 describe("A chat with yourself", () => {
   it("Confirm it is listed with you as the one it is with, and what you write is never unread", async () => {
