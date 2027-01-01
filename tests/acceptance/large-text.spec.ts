@@ -1925,7 +1925,7 @@ test("Confirm a blog post being edited and one waiting for approval keep their b
   }
 });
 
-test("Confirm on a desktop the totals beside Who owes what are 296px wide at normal size and grow with the page's text, up to 29% of the window", async ({
+test("Confirm on a desktop the totals beside Balances are 296px wide at normal size and grow with the page's text, up to 29% of the window", async ({
   context,
   page,
 }, testInfo) => {

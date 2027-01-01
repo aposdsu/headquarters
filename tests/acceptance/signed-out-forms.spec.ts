@@ -50,7 +50,7 @@ import { asksBeforeLeaving, recordDialogs } from "./sign-out-helpers";
 //
 // A file a button makes that is refused for the same reason opens the same
 // window in other words, since nothing typed is waiting to be saved. Checked on
-// Who owes what (the shared Download CSV button) and on the ledger, which has a
+// Balances (the shared Download CSV button) and on the ledger, which has a
 // button of its own. A refused copy button has words of its own too.
 //
 // Each test makes its own member, so parallel tests share nothing.
@@ -646,7 +646,7 @@ function recordDownloads(page: Page) {
   return downloads;
 }
 
-/** A Treasurer who may download, owing a fee so that Who owes what lists someone. */
+/** A Treasurer who may download, owing a fee so that Balances lists someone. */
 async function makeDownloadingTreasurer() {
   const treasurer = await makeMember("manage-dues-and-fees", "download-csvs");
   await arrangeFee(treasurer, {

@@ -117,11 +117,11 @@ const SAMPLES: Sample[] = [
     onlyWithoutScripts: true,
   },
   {
-    name: "Money's Who owes what",
+    name: "Money's Balances",
     path: async () => "/money",
     // The tab row, which the loading screen doesn't have. On a phone the
     // totals come between it and the table.
-    content: (page) => page.getByRole("tab", { name: /^Who owes what/ }),
+    content: (page) => page.getByRole("tab", { name: /^Balances/ }),
     once: (page) =>
       page.getByRole("complementary", { name: "Totals", exact: true }),
     note: /^This page needs JavaScript\. Turn it on in your browser\.$/,

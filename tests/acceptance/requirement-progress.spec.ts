@@ -169,7 +169,7 @@ const totalsBox = (page: Page) =>
 const header = (page: Page, name: string) =>
   MAIN(page).getByRole("columnheader", { name, exact: true });
 
-// Both: the totals box sits beside the table on desktop and above it on a phone.
+// Both: the totals box sits beside the table on desktop and under it on a phone.
 test(
   "Confirm an officer opening a requirement sees each member who owes it with progress, the required amount and the Behind mark, and a summary",
   { tag: "@both" },
@@ -452,7 +452,7 @@ async function officerWith(...permissions: string[]) {
   return m;
 }
 
-// Both: the totals box sits beside the table on desktop and above it on a phone.
+// Both: the totals box sits beside the table on desktop and under it on a phone.
 test(
   "Confirm the Progress tab has a totals box headed with the term, counting members, behind, on pace, met and credit added this week",
   { tag: "@both" },
@@ -710,3 +710,46 @@ test(
     await expect(credit).toContainText(note);
   },
 );
+
+test("Confirm a requirement's Progress and Credit tabs show the list first and the totals under it on a phone, with the totals still above it on a tablet and beside it on a computer", async ({
+  context,
+  page,
+}, testInfo) => {
+  const s = await setUp([{ minutes: 60 }, { minutes: 6000 }]);
+  await signIn(context, SEEDED.exec);
+
+  /** Where the totals are from the list, on the tab on screen. */
+  const place = async (list: Locator) => {
+    const box = (await list.boundingBox())!;
+    const totals = (await totalsBox(page).boundingBox())!;
+    if (totals.x >= box.x + box.width) return "beside";
+    if (totals.y >= box.y + box.height - 1) return "under";
+    if (totals.y + totals.height <= box.y + 1) return "above";
+    return "overlapping";
+  };
+  for (const [width, height, where] of [
+    [390, 844, "under"],
+    [768, 1024, "above"],
+    [1280, 800, "beside"],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openProgress(page, s.id);
+    await expect(totalsBox(page)).toBeVisible();
+    await expect
+      .poll(() => place(MAIN(page).getByRole("table")), {
+        message: `Progress at ${width}px`,
+      })
+      .toBe(where);
+    await shot(page, testInfo, `requirement progress totals ${where}`);
+
+    await click(page.getByRole("tab", { name: "Credit" }));
+    const credit = MAIN(page).getByRole("tabpanel", { name: "Credit" });
+    await expect(totalsBox(page)).toBeVisible();
+    // The tab's own list, not the column of totals that shares the panel.
+    const list = credit.getByRole("table").or(credit.getByRole("list")).first();
+    await expect(list).toBeVisible();
+    await expect
+      .poll(() => place(list), { message: `Credit at ${width}px` })
+      .toBe(where);
+  }
+});

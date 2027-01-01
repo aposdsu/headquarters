@@ -10,6 +10,7 @@ import {
   terms,
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { balanceRow } from "./balances-helpers";
 import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
 import { officerWith, query } from "./officer-table-helpers";
@@ -118,7 +119,7 @@ test("Confirm Member progress gives an officer a Copy button only for a contact 
   });
 });
 
-test("Confirm Who owes what has no Copy emails while members' contact emails are private to the Treasurer", async ({
+test("Confirm Balances has no Copy emails while members' contact emails are private to the Treasurer", async ({
   context,
   page,
 }, testInfo) => {
@@ -132,11 +133,7 @@ test("Confirm Who owes what has no Copy emails while members' contact emails are
   const open = async () => {
     await page.goto("/money");
     await searchField(page).fill(t);
-    await expect(
-      page
-        .getByRole("main")
-        .getByRole("row", { name: new RegExp(owes.lastName) }),
-    ).toBeVisible();
+    await expect(balanceRow(page, owes.lastName)).toBeVisible();
   };
   await open();
   await expect(emailsButton(page).first()).toBeVisible();

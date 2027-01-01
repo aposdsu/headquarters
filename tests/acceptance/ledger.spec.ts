@@ -10,6 +10,8 @@ import {
   roles,
 } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
+import { balanceLink } from "./balances-helpers";
+import { sidewaysScroll } from "./layout-helpers";
 import { test, expect } from "../support/test";
 import { arrangeBudget, makeBudgetGroup } from "./budgets-helpers";
 import {
@@ -28,6 +30,8 @@ import {
 import { watchLoads } from "./load-helpers";
 import { choose } from "./roster-helpers";
 import { click, isPhone, needsDatabase, shot, showMore } from "./shell-helpers";
+import { query } from "./officer-table-helpers";
+import { slugOf } from "./reports-helpers";
 import {
   answerDiscard,
   back,
@@ -43,7 +47,7 @@ import {
 // (/money?tab=ledger). "Add entry" (the page's action) opens a dialog with
 // "Money in" and "Money out", "Date", "Amount", "Category" (a select whose
 // last option is "New category…", which swaps it for a "New category" text
-// field), "What it was for", and the buttons "Cancel" and "Add entry". Clicking
+// field), "Description", and the buttons "Cancel" and "Add entry". Clicking
 // a row opens "Edit entry" with "Save entry" and "Delete entry…", which asks
 // "Delete this entry?" and has "Delete entry". Filters are "From", "To" and
 // "Category" ("All categories"); on phones they're behind "Filter". The box
@@ -59,7 +63,7 @@ import {
 // and ?size=25. Changing a filter drops page and show and keeps size. A phone
 // given ?page=3 still shows from the first entry, and a page past the last shows
 // the last. "Clear filters" is a link with the chips (phones) or beside the
-// filters; the one under "Nothing matches these filters." is a button.
+// filters; the one under "No results." is a button.
 
 needsDatabase();
 
@@ -117,7 +121,7 @@ test("Confirm the Treasurer records money in and money out with a date, amount, 
     await dialog.getByRole("textbox", { name: "Amount" }).fill(amount);
     await choose(page, "Category", "New category…");
     await dialog.getByLabel("New category").fill(category);
-    await dialog.getByLabel("What it was for").fill(note);
+    await dialog.getByLabel("Description").fill(note);
     await click(dialog.getByRole("button", { name: "Add entry" }));
     await expect(dialog).toBeHidden();
   };
@@ -144,7 +148,7 @@ test("Confirm the Add entry dialog asks for money in or out, and refuses a bad a
     page.getByRole("button", { name: "Add entry", exact: true }).first(),
   );
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("What it was for").fill(`Kept note ${t}`);
+  await dialog.getByLabel("Description").fill(`Kept note ${t}`);
   await click(dialog.getByRole("button", { name: "Add entry" }));
   await expect(dialog.getByText("Choose money in or money out.")).toBeVisible();
   await click(dialog.getByRole("radio", { name: "Money out" }));
@@ -153,9 +157,7 @@ test("Confirm the Add entry dialog asks for money in or out, and refuses a bad a
   await expect(
     dialog.getByText("Enter dollars and cents, like 85.00."),
   ).toBeVisible();
-  await expect(dialog.getByLabel("What it was for")).toHaveValue(
-    `Kept note ${t}`,
-  );
+  await expect(dialog.getByLabel("Description")).toHaveValue(`Kept note ${t}`);
 });
 
 /**
@@ -208,7 +210,7 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await expect(main(page).getByText("Net −$125.50")).toBeVisible();
 
   const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
-  const note = dialog.getByLabel("What it was for");
+  const note = dialog.getByLabel("Description");
   await openEntryDialog(page, `Paper ${t}`);
   await note.fill(`Card stock ${t}`);
   await click(dialog.getByRole("button", { name: "Delete entry…" }));
@@ -395,9 +397,7 @@ test("Confirm filtering by dates and by category updates the entry count, the ne
   await expect(main(page).getByText("Net $50.00")).toBeVisible();
 
   await filterBy(page, { from: `${y}-01-01`, to: `${y}-01-31`, category: b });
-  await expect(
-    main(page).getByText("Nothing matches these filters."),
-  ).toBeVisible();
+  await expect(main(page).getByText("No results.")).toBeVisible();
   // The filters' own "Clear filters" is a link; the empty box has a button.
   await expect(
     main(page).getByRole("link", { name: "Clear filters" }),
@@ -406,9 +406,7 @@ test("Confirm filtering by dates and by category updates the entry count, the ne
     main(page).getByRole("button", { name: "Clear filters" }),
   ).toHaveCount(1);
   await click(main(page).getByRole("button", { name: "Clear filters" }));
-  await expect(
-    main(page).getByText("Nothing matches these filters."),
-  ).toHaveCount(0);
+  await expect(main(page).getByText("No results.")).toHaveCount(0);
 });
 
 test("Confirm a date typed into the ledger's To asks for the list once, and an answer to an earlier date leaves a later one being typed", async ({
@@ -1116,7 +1114,7 @@ async function expectAmountInBox(row: Locator, amount: string, what: string) {
     .toBeLessThanOrEqual(0.5);
 }
 
-test("Confirm a 320px phone shows every amount on a budget's Spending, the ledger and Who owes what without scrolling, and a store order's Total whole once scrolled to", async ({
+test("Confirm a 320px phone shows every amount on a budget's Spending, the ledger and Balances without scrolling, and a store order's Total whole once scrolled to", async ({
   context,
   page,
 }, testInfo) => {
@@ -1209,11 +1207,14 @@ test("Confirm a 320px phone shows every amount on a budget's Spending, the ledge
     await signIn(context, treasurer.email);
     await page.goto("/money");
     await page.getByRole("searchbox", { name: /Search members/ }).fill(t);
-    await expectAmountInBox(
-      rows.filter({ hasText: last }),
-      "$2,500.00",
-      "what the member owes",
-    );
+    const owed = balanceLink(page, last);
+    await expect(owed.getByText("$2,500.00", { exact: true })).toBeVisible();
+    await expect
+      .poll(() => outsideBox(owed.getByText("$2,500.00", { exact: true })), {
+        message: "what the member owes is cut off",
+      })
+      .toBeLessThanOrEqual(0.5);
+    expect(await sidewaysScroll(page), "sideways").toBeLessThanOrEqual(0);
     await shot(page, testInfo, "narrow-who-owes-what");
 
     await context.clearCookies();
@@ -1238,5 +1239,33 @@ test("Confirm a 320px phone shows every amount on a budget's Spending, the ledge
       "delete from store_orders where member_id = $1",
       [member.id],
     );
+  }
+});
+
+test("Confirm a term with nothing in its ledger says No entries", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const keeper = await makeLedgerKeeper(`Keeper${t}`);
+  // Long before any entry the other tests make, on a day of its own, since
+  // terms can't overlap.
+  const name = `Empty ledger ${t}`;
+  const [term] = await query<{ id: string }>(
+    "insert into terms (name, starts_on, ends_on) select $1, d, d + 1 from (select date '1700-01-01' + floor(random() * 30000)::int as d) x returning id",
+    [name],
+  );
+  try {
+    await signIn(context, keeper.email);
+    await page.goto(`${LEDGER}&term=${slugOf(name)}`);
+    const box = main(page).getByRole("region", {
+      name: "Ledger",
+      exact: true,
+    });
+    await expect(box.getByText("No entries", { exact: true })).toBeVisible();
+    await expect(box).not.toContainText("Nothing in the ledger");
+    await shot(page, testInfo, "ledger with no entries");
+  } finally {
+    await query("delete from terms where id = $1", [term!.id]);
   }
 });

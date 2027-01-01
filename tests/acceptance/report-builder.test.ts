@@ -441,7 +441,7 @@ describe("Report builder: what a report holds", () => {
     });
 
     const r = await w.csv(treasurer, money);
-    expect(r.heading).toEqual(["Member", "Owes"]);
+    expect(r.heading).toEqual(["Member", "Balance due"]);
     expect(r.rows).toEqual([["Avery Abbott", "$0.00"]]);
     expect(await w.download(viewer, money)).toEqual({
       ok: false,
@@ -668,7 +668,7 @@ describe("Report builder: columns a viewer may not see", () => {
     expect(shown.columns.map((c: { label: string }) => c.label)).toEqual([
       "Member",
       "Dues change note",
-      "Owes",
+      "Balance due",
     ]);
     expect(shown.rows).toContainEqual(onScreen);
     const { viewReportData } = await load("server/actions/reports.ts");
@@ -682,7 +682,7 @@ describe("Report builder: columns a viewer may not see", () => {
 
     // The file has the other chosen columns, in order.
     const file = await w.csv(treasurer, notes);
-    expect(file.heading).toEqual(["Member", "Owes"]);
+    expect(file.heading).toEqual(["Member", "Balance due"]);
     expect(line(file.text, "Avery Abbott")).toBeTruthy();
     for (const row of file.rows) expect(row).toHaveLength(2);
     expect(file.text.join("\n")).not.toContain("Hardship agreement");

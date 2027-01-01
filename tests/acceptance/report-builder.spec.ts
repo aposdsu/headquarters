@@ -154,9 +154,7 @@ test("Confirm an officer with View reports starts a new report from Custom repor
 
   await click(chip);
   await addFilter(page, "Name", `Nobody${t}`);
-  await expect(
-    main(page).getByText("Nothing matches these filters."),
-  ).toBeVisible();
+  await expect(main(page).getByText("No results.")).toBeVisible();
 });
 
 test("Confirm a report can be about credit, events, attendance or money, for a chosen term", async ({
@@ -233,7 +231,7 @@ test("Confirm a report can be about credit, events, attendance or money, for a c
   await expect(rows(page, `Built ${t}`)).toContainText("Attended");
 
   await startOver("Money");
-  await showColumns(page, "Member", "Owes");
+  await showColumns(page, "Member", "Balance due");
   await addFilter(page, "Member", `Sub${t}`);
   await expect(rows(page, `Sub${t}`)).toContainText("$0.00");
 });
@@ -845,7 +843,7 @@ test("Confirm the ready-made Balances and Member details open in the report view
       exact: true,
     }),
   ).toBeVisible();
-  await expect(main(page).getByText("Who owes what")).toHaveCount(0);
+  await expect(main(page).getByText("Balances")).toHaveCount(0);
   await openReady("Balances");
   await openSettings(page);
   await click(page.getByRole("button", { name: /^Filter/ }));
@@ -1373,19 +1371,29 @@ test("Confirm a money report's line chart names Next due in its week and month c
   await expect(select(page, "For each")).toHaveText("Week (Next due)");
   await offersForEach(page, ["Week (Next due)", "Month (Next due)"]);
   await showsWholeChoice(page, "Week (Next due)");
-  await expect(columnHeaders(page)).toHaveText(["Week (Next due)", "Owes"]);
+  await expect(columnHeaders(page)).toHaveText([
+    "Week (Next due)",
+    "Balance due",
+  ]);
   await expect(rowHeaders(page)).toHaveText(["Mar 15 – 21"]);
   // Named, because the drawing inside the chart is an unnamed image too.
-  const drawing = main(page).getByRole("img", { name: /^Owes by / });
-  await expect(drawing).toHaveAccessibleName(/^Owes by week \(Next due\), /);
+  const drawing = main(page).getByRole("img", { name: /^Balance due by / });
+  await expect(drawing).toHaveAccessibleName(
+    /^Balance due by week \(Next due\), /,
+  );
   await fitsScreen(page);
   await shot(page, testInfo, "money by week of next due");
 
   await choose(page, "For each", "Month (Next due)");
   await showsWholeChoice(page, "Month (Next due)");
-  await expect(columnHeaders(page)).toHaveText(["Month (Next due)", "Owes"]);
+  await expect(columnHeaders(page)).toHaveText([
+    "Month (Next due)",
+    "Balance due",
+  ]);
   await expect(rowHeaders(page)).toHaveText(["Mar"]);
-  await expect(drawing).toHaveAccessibleName(/^Owes by month \(Next due\), /);
+  await expect(drawing).toHaveAccessibleName(
+    /^Balance due by month \(Next due\), /,
+  );
   await fitsScreen(page);
   await shot(page, testInfo, "money by month of next due");
 
@@ -1397,7 +1405,10 @@ test("Confirm a money report's line chart names Next due in its week and month c
       .getByRole("button", { name: "Save report" }),
   );
   await expect(page).toHaveURL(SAVED_URL);
-  await expect(columnHeaders(page)).toHaveText(["Month (Next due)", "Owes"]);
+  await expect(columnHeaders(page)).toHaveText([
+    "Month (Next due)",
+    "Balance due",
+  ]);
   await fitsNarrowScreen(page, ["Week (Next due)", "Month (Next due)"]);
 
   // With no row that has a date, a line says so where the chart would be.
@@ -1458,7 +1469,7 @@ test("Confirm a report with no number column says which to add, or that its kind
     {
       subject: "money",
       columns: ["member"],
-      add: "Owes",
+      add: "Balance due",
       then: "Add the Next due column to see a line chart.",
     },
   ]) {
