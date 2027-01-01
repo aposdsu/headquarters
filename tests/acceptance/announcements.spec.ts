@@ -1946,6 +1946,7 @@ async function addPicture(page: Page, browser: Browser) {
   const sent = uploads(page);
   await chooseImage(page, photo);
   await expect(page.getByText(photo.name).first()).toBeVisible();
+  await page.getByLabel("Image description").fill("A flyer for the picture");
   await expect.poll(() => sent.keys.length).toBeGreaterThan(0);
   const key = sent.keys[0]!;
   const row = async () =>
