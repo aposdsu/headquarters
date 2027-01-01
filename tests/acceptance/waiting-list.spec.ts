@@ -729,6 +729,8 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
       ).toBeVisible();
       await closeFilter(page);
     } else {
+      // The right-hand box only has room in a wide window.
+      await page.setViewportSize({ width: 1700, height: 900 });
       const box = page
         .getByRole("complementary")
         .getByRole("region", { name: "Your sign-ups, 2" });

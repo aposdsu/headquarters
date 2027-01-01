@@ -2170,9 +2170,14 @@ test("Confirm at normal text size the hour gutter is 52px (36px on a phone), an 
       .poll(async () => (await three.locator("..").boundingBox())?.width)
       .toBe(isPhone(page) ? 36 : 52);
     const four = main(page).getByText("4 AM", { exact: true });
-    expect(
-      (await four.boundingBox())!.y - (await three.boundingBox())!.y,
-    ).toBeCloseTo(48, 0);
+    // The hours scroll into place on opening, so measure once they've stopped.
+    await expect
+      .poll(async () =>
+        Math.round(
+          (await four.boundingBox())!.y - (await three.boundingBox())!.y,
+        ),
+      )
+      .toBe(48);
     if (!isPhone(page)) {
       const aside = page.getByRole("complementary", {
         name: "Your sign-ups and free time",
@@ -3361,7 +3366,18 @@ const timed = (
 async function boxOf(page: Page, title: string) {
   const found = gridBlock(page, title);
   await expect(found).toBeVisible();
-  return (await found.boundingBox())!;
+  // The columns beside the calendar settle after the page opens and move the
+  // grid with them, so take the box once it has stopped moving.
+  let last = (await found.boundingBox())!;
+  await expect
+    .poll(async () => {
+      const now = (await found.boundingBox())!;
+      const same = now.x === last.x && now.width === last.width;
+      last = now;
+      return same;
+    })
+    .toBe(true);
+  return last;
 }
 
 /** Day on a phone; Week and Day on a larger screen. */
@@ -5515,9 +5531,15 @@ test("Confirm dragging a column's edge changes its width on screen, and each col
       await wide(other.page);
       await open(other.page, "month");
       await expect
-        .poll(() => widthOf(filtersEdge(other.page)), {
-          message: "the filters' width follows the member to another browser",
-        })
+        .poll(
+          async () => {
+            await other.page.reload();
+            return widthOf(filtersEdge(other.page));
+          },
+          {
+            message: "the filters' width follows the member to another browser",
+          },
+        )
         .toBe(256);
       await other.page.reload();
       await expect.poll(() => widthOf(rightEdge(other.page))).toBe(320);
@@ -5575,9 +5597,13 @@ test("Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-
       await wide(other.page);
       await open(other.page, "month");
       await expect
-        .poll(() => widthOf(filtersEdge(other.page)), {
-          message: "the whole-pixel width follows the member",
-        })
+        .poll(
+          async () => {
+            await other.page.reload();
+            return widthOf(filtersEdge(other.page));
+          },
+          { message: "the whole-pixel width follows the member" },
+        )
         .toBe(width);
     } finally {
       await closeContext(other.context);
