@@ -899,7 +899,7 @@ test(
   { tag: "@both" },
   async ({ context, page, browser }, testInfo) => {
     const me = await maker();
-    const title = `Continued ${tag()}`;
+    const title = `Spring picnic ${tag()}`;
     const id = await seedDraft(browser, me.email, title);
     await signIn(context, me.email);
 
@@ -926,5 +926,91 @@ test(
       page.getByRole("heading", { name: "Edit draft" }).first(),
     ).toBeVisible();
     await shot(page, testInfo, "draft-edit-title");
+  },
+);
+
+test(
+  "Confirm tabbing through every field of New event with no typing makes no draft: no save is sent, there's no Discard draft…, and Drafts says No drafts",
+  { tag: "@both" },
+  async ({ context, page }) => {
+    const me = await maker();
+    await signIn(context, me.email);
+    let saves = 0;
+    await page.route("**/api/events/draft", async (route) => {
+      saves += 1;
+      await route.continue();
+    });
+    await page.goto("/events/new");
+    await page.clock.install();
+    const description = page.getByRole("textbox", { name: "Description" });
+    await expect(description).toBeVisible();
+    await expect(
+      page
+        .getByRole("button", { name: "Create event" })
+        .filter({ visible: true })
+        .first(),
+    ).toBeVisible();
+
+    // Focusing the empty Description editor directly must not start a draft.
+    await description.focus();
+    expect(
+      await description.evaluate((el) => el === document.activeElement),
+    ).toBe(true);
+
+    // Then start again from the top of the page and Tab through every field,
+    // which reaches the editor by keyboard, until focus comes round.
+    await page.evaluate(() => {
+      const start = document.createElement("span");
+      start.tabIndex = -1;
+      document.body.prepend(start);
+      start.focus();
+    });
+    let editorFocused = false;
+    await page.evaluate(() => {
+      (window as unknown as { __seen: Set<Element> }).__seen = new Set();
+    });
+    for (let presses = 0; presses < 300; presses++) {
+      await page.keyboard.press("Tab");
+      if (await description.evaluate((el) => el === document.activeElement)) {
+        editorFocused = true;
+      }
+      const seenBefore = await page.evaluate(() => {
+        const seen = (window as unknown as { __seen: Set<Element> }).__seen;
+        const el = document.activeElement;
+        if (!el || el === document.body) return true;
+        if (seen.has(el)) return true;
+        seen.add(el);
+        return false;
+      });
+      if (seenBefore) break;
+    }
+    expect(editorFocused).toBe(true);
+
+    // Run past the 2 s pause, and keep going until nothing more could fire.
+    await expect
+      .poll(
+        async () => {
+          await page.clock.runFor(1_000);
+          return saves;
+        },
+        { intervals: [100], timeout: 5_000 },
+      )
+      .toBe(0);
+    await page.clock.runFor(10_000);
+
+    expect(saves).toBe(0);
+    await expect(
+      page.getByRole("button", { name: "Discard draft…" }),
+    ).toHaveCount(0);
+    await expect(page.getByText(/^Draft/).first()).toBeVisible();
+    await expect(page.getByText(/^Draft\s*·/)).toHaveCount(0);
+    await expect(page.getByText(/^Saving/)).toHaveCount(0);
+    expect(await draftsOf(me.id)).toHaveLength(0);
+
+    await page.goto("/events");
+    await expect(draftsButton(page)).not.toHaveAccessibleName(/\d/);
+    await openDrawer(page);
+    await expect(drawer(page).getByText("No drafts")).toBeVisible();
+    await expect(drawer(page).getByRole("listitem")).toHaveCount(0);
   },
 );

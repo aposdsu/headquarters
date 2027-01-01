@@ -45,11 +45,6 @@ export async function isInUse(
 ): Promise<boolean> {
   const id = file.id.toLowerCase();
   for (const table of TABLES_THAT_USE_FILES[file.kind] ?? []) {
-    // A table from a change that hasn't landed yet has nothing to hold.
-    const { rows: there } = (await db.execute(
-      sql`select to_regclass(${table}) as found`,
-    )) as unknown as { rows: { found: string | null }[] };
-    if (!there[0]?.found) continue;
     const { rows } = (await db.execute(
       sql`select 1 from ${sql.raw(table)} where ${sql.raw(table)}::text like ${`%${id}%`} limit 1`,
     )) as unknown as { rows: unknown[] };

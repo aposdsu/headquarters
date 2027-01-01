@@ -20,7 +20,7 @@ import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
-import { ButtonRow, plainCancel, type ButtonWeight } from "./button-row";
+import { ButtonGroup, plainCancel, type ButtonWeight } from "./button-group";
 import { DialogError, KEEPS_ERROR } from "./dialog-error";
 import { useReturnFocus } from "./return-focus";
 
@@ -64,7 +64,7 @@ export function DialogContent({
   description?: ReactNode;
   /** The buttons; null for a sheet the x closes. */
   footer: ReactNode;
-  /** How the footer's buttons share the row on phones (see ButtonRow). */
+  /** How the footer's buttons share the width on phones (see ButtonGroup). */
   footerWeight?: ButtonWeight;
   /**
    * Something in it isn't saved, so Escape, the x and the backdrop ask before
@@ -238,9 +238,13 @@ export function DialogContent({
               className={cn(
                 "px-4 pb-4",
                 // The footer is part of what scrolls on phones, so the body
-                // only scrolls by itself where the footer stays put.
-                footer && "md:min-h-0 md:flex-1 md:overflow-y-auto",
-                !footer && "min-h-0 flex-1 overflow-y-auto",
+                // only scrolls by itself where the footer stays put. A body
+                // laid out as a column (a picker with a list that scrolls
+                // inside it) fills the sheet's height and keeps scrolling by
+                // itself, with the footer under it, never over it.
+                footer && !COLUMN.test(bodyClassName ?? "")
+                  ? "md:min-h-0 md:flex-1 md:overflow-y-auto"
+                  : "min-h-0 flex-1 overflow-y-auto",
                 bodyClassName,
               )}
             >
@@ -283,6 +287,8 @@ export function DialogContent({
     </DialogPrimitive.Portal>
   );
 }
+
+const COLUMN = /(^|\s)flex-col(\s|$)/;
 
 /** While it saves, the dialog's own rule says whether it can close. */
 const isSaving = (dialog: HTMLElement) =>
@@ -331,9 +337,9 @@ function useBack(
 function DialogFooter({
   className,
   ...props
-}: ComponentProps<typeof ButtonRow>) {
+}: ComponentProps<typeof ButtonGroup>) {
   return (
-    <ButtonRow
+    <ButtonGroup
       {...props}
       className={cn("border-t border-border-default p-4", className)}
     />
