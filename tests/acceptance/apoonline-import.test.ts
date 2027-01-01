@@ -970,7 +970,10 @@ describe("Reading the real file", () => {
   it("Confirm the app keeps no APOonline ID for anyone, and a deleted account leaves no mark made from one", async () => {
     const w = await world();
     const defined = getTableColumns(w.s.members);
-    const names = Object.entries(defined).flatMap(([key, c]) => [key, c.name]);
+    const names = Object.entries(defined).flatMap(([key, c]) => [
+      key,
+      (c as { name: string }).name,
+    ]);
     expect(names.filter((n) => /apoonline/i.test(n))).toEqual([]);
 
     // The database column may stay (empty) until a later change drops it.
