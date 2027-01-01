@@ -192,3 +192,39 @@ test("Confirm someone who isn't signed in can't see Services or Help", async ({
     );
   }
 });
+
+test("Confirm Services in the collapsed sidebar strip opens the Services page", async ({
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "The phone has no sidebar to collapse.");
+  await asSystemAdmin(page, async () => {
+    await click(page.getByRole("button", { name: "Collapse sidebar" }));
+    const strip = page.getByRole("navigation", { name: "Menu" });
+    await expect(
+      strip.getByRole("button", { name: "Expand sidebar" }),
+    ).toBeVisible();
+    await expect(arrow(strip)).toHaveCount(0);
+    await shot(page, testInfo, "services-collapsed-strip");
+    await click(strip.getByRole("link", { name: "Services" }));
+    await expect(page).toHaveURL(/\/system\/services$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Services" }),
+    ).toBeVisible();
+  });
+});
+
+test("Confirm Services in the phone's bar opens the Services page", async ({
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The phone's bar");
+  await asSystemAdmin(page, async () => {
+    const bar = page.getByRole("navigation", { name: "Main pages" });
+    await expect(bar.getByRole("link", { name: "Services" })).toBeVisible();
+    await shot(page, testInfo, "services-phone-bar");
+    await click(bar.getByRole("link", { name: "Services" }));
+    await expect(page).toHaveURL(/\/system\/services$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Services" }),
+    ).toBeVisible();
+  });
+});

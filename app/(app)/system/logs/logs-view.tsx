@@ -4,7 +4,13 @@ import { timeSentence } from "@/lib/time-zones";
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import {
+  Fragment,
+  useEffect,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { EntryDetails, EntryPanel } from "@/components/log/entry-panel";
@@ -483,6 +489,22 @@ export function LogsView({
   );
 }
 
+/** What a phone row is about: its record, else who did it, else what was done. */
+const title = (r: LogRow) => r.record || r.person || r.action;
+
+/** The parts that aren't empty, each after the last with a "·" between. */
+function joined(parts: ReactNode[]) {
+  return parts
+    .filter((part) => part !== null && part !== "")
+    .map((part, i) => (
+      <Fragment key={i}>
+        {i > 0 && <span aria-hidden> · </span>}
+        {i > 0 && <span className="sr-only">, </span>}
+        {part}
+      </Fragment>
+    ));
+}
+
 /** Phones: a row each, its subject, then its status and detail, who and when. */
 function PhoneRows({
   rows,
@@ -500,12 +522,18 @@ function PhoneRows({
             onClick={() => onOpen(r)}
             className="flex w-full flex-col gap-1 px-4 py-3 text-left focus-inside"
           >
-            <span className={TYPE.itemTitle}>
-              {r.record || r.person || r.action}
-            </span>
-            <span className="flex flex-wrap items-center gap-2">
-              <Status row={r} />
-              {r.detail}
+            <span className={TYPE.itemTitle}>{title(r)}</span>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              {joined([
+                r.problem || r.statusText ? (
+                  <Status key="status" row={r} />
+                ) : null,
+                // Said once: a sign-in's status and action can be the same words.
+                title(r) === r.action || r.statusText === r.action
+                  ? null
+                  : r.action,
+                r.detail,
+              ])}
             </span>
             <span className={cn("text-fg-muted", TYPE.small)}>
               {[r.person, r.time].filter(Boolean).join(" · ")}

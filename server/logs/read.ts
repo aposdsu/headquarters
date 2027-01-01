@@ -139,6 +139,12 @@ type ChangeRow = {
   withheld: boolean;
 };
 
+/** Giving or taking away the admin role records no field, so its detail is worded here. */
+const ADMIN_ROLE_DETAIL: Record<string, string> = {
+  "Gave the admin role": "Made an admin",
+  "Removed the admin role": "Admin role removed",
+};
+
 const changeRow = (e: ChangeRow, w: Words): LogRow => ({
   ...blank,
   ...base(e.at, w),
@@ -152,7 +158,7 @@ const changeRow = (e: ChangeRow, w: Words): LogRow => ({
       ? [e.field, [e.before, e.after].filter(Boolean).join(" → ")]
           .filter(Boolean)
           .join(": ")
-      : (e.field ?? ""),
+      : (e.field ?? ADMIN_ROLE_DETAIL[withoutActor(e.summary)] ?? ""),
 });
 
 const errorRow = (e: typeof errorLog.$inferSelect, w: Words): LogRow => ({

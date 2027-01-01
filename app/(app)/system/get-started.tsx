@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { TYPE } from "@/components/ui/type";
+import { timeZoneSummary } from "@/lib/time-zones";
 import { cn } from "@/lib/utils";
 import type { Database } from "@/server/db";
 import { readGetStarted } from "@/server/get-started";
@@ -39,7 +40,9 @@ export async function GetStarted({ db }: { db: Database }) {
     {
       done: s.features,
       name: "Turn features on",
-      line: `All ${s.switches} are off in a new copy, so members see nothing yet. Start with Invitations and Roles and grants, so the first admin can join.`,
+      line: s.features
+        ? `${s.switchesOn} of ${s.switches} are on.`
+        : `All ${s.switches} are off in a new copy, so members see nothing yet. Start with Invitations and Roles and grants, so the first admin can join.`,
       href: "/system/feature-switches",
       Icon: ToggleRight,
     },
@@ -81,13 +84,18 @@ export async function GetStarted({ db }: { db: Database }) {
             {/* Level with the name's line. */}
             <span className="flex h-5 shrink-0 items-center text-fg-muted md:h-5.5 lg:h-5">
               {done ? (
-                <CircleCheck aria-label="Done" className="size-4" />
+                <CircleCheck
+                  aria-label="Done"
+                  className="size-4 text-success-fg"
+                />
               ) : (
                 <Icon aria-hidden className="size-4" />
               )}
             </span>
             <span className="min-w-0 flex-1">
-              <span className={cn("block", TYPE.itemTitle)}>
+              <span
+                className={cn("block", TYPE.itemTitle, done && "text-fg-muted")}
+              >
                 {`${i + 1}. ${name}`}
               </span>
               <span className={cn("block text-fg-muted", TYPE.small)}>
@@ -101,6 +109,14 @@ export async function GetStarted({ db }: { db: Database }) {
           </Link>
         </li>
       ))}
+      <li
+        className={cn(
+          "border-t border-border-muted px-4 py-3 text-fg-muted",
+          TYPE.small,
+        )}
+      >
+        {`Time zone: ${timeZoneSummary(s.timeZone)}, from your browser. An admin can change it in Settings › Chapter › General.`}
+      </li>
     </Box>
   );
 }

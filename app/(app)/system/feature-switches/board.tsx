@@ -261,8 +261,21 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
         ? "Saved. It changes for members within a minute."
         : `Saved ${list.length} changes. They reach members within a minute.`,
     );
+    keepInView.current = list[0]?.s.name ?? null;
     router.refresh();
   }
+
+  // The refreshed list can reorder and regroup, so the row that was just saved
+  // is brought back into view once it's there.
+  const keepInView = useRef<string | null>(null);
+  useEffect(() => {
+    const name = keepInView.current;
+    if (!name) return;
+    keepInView.current = null;
+    document
+      .querySelector(`[data-switch="${name}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [switches]);
 
   function discard() {
     setDrafts({});
@@ -606,18 +619,21 @@ function Tick({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(checked !== true)}
-      className={cn(
-        "relative flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-border-field bg-canvas before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-1/2 lg:before:size-8",
-        checked && "border-accent-emphasis bg-accent-emphasis",
-      )}
+      className="relative flex size-6 shrink-0 items-center justify-center before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-1/2 lg:before:size-8"
     >
-      {checked === "mixed" ? (
-        <Minus aria-hidden className="size-3 text-white" strokeWidth={2.5} />
-      ) : (
-        checked && (
-          <Check aria-hidden className="size-3 text-white" strokeWidth={2.5} />
-        )
-      )}
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-4 items-center justify-center rounded-[3px] border border-border-field bg-canvas",
+          checked && "border-accent-emphasis bg-accent-emphasis",
+        )}
+      >
+        {checked === "mixed" ? (
+          <Minus className="size-3 text-white" strokeWidth={2.5} />
+        ) : (
+          checked && <Check className="size-3 text-white" strokeWidth={2.5} />
+        )}
+      </span>
     </button>
   );
 }
@@ -662,8 +678,9 @@ function Row({
   );
   return (
     <li
+      data-switch={s.name}
       className={cn(
-        "relative flex items-start gap-3 border-border-muted pl-4 not-first:border-t",
+        "relative flex scroll-mb-28 items-start gap-3 border-border-muted pl-4 not-first:border-t",
         ticked ? "bg-accent-muted" : open && "bg-control-hover",
       )}
     >

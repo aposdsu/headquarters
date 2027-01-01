@@ -25,8 +25,11 @@ function linesFor(
     formatChapterTime(d, timeZone, format);
   if (!a.setUp) {
     const added = `Added ${day(a.addedAt, "MMM d")}${a.addedBy ? ` by ${a.addedBy}` : ""}`;
-    if (!a.linkUntil) return [added];
+    // Until they give a name, the email is their name above.
+    const email = a.name === a.email ? [] : [a.email];
+    if (!a.linkUntil) return [...email, added];
     return [
+      ...email,
       a.linkUntil > at
         ? `${added} · Their setup link works until ${day(a.linkUntil, "MMM d")}`
         : `${added} · Their setup link ran out on ${day(a.linkUntil, "MMM d")}`,
@@ -60,6 +63,7 @@ export default async function SystemAdminsPage() {
   return (
     <Page
       title="System admins"
+      phoneActionsRow
       width="list"
       sub={
         <PeopleLine>

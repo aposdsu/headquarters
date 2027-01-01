@@ -12,7 +12,7 @@ import {
 } from "./system-logs-helpers";
 import { getDb } from "../../server/db/index.ts";
 import { signInAsSystemAdmin, test } from "./system-page-helpers";
-import { tag } from "./roster-helpers";
+import { makeMember, tag } from "./roster-helpers";
 
 // These tests read or change the error list as a whole (the Open errors box
 // on System, and the one line the error check page's errors share), so they
@@ -139,4 +139,57 @@ test("Confirm the same error happening again is still one line with a higher cou
     await expect(again.row.getByText("Open", { exact: true })).toBeVisible();
     await shot(page, testInfo, "logs-error-reopened");
   });
+});
+
+test("Confirm giving the admin role logs the detail Made an admin, and taking it away logs Admin role removed", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.setTimeout(90_000);
+  const t = tag();
+  const person = await makeMember({ lastName: `Roled${t}`, signIn: true });
+  const name = `Pat ${person.lastName}`;
+  try {
+    await signInAsSystemAdmin(context);
+    await page.goto("/system/admins");
+    await click(
+      main(page).getByRole("button", { name: "Add an admin", exact: true }),
+    );
+    const add = page.getByRole("dialog");
+    await click(add.getByRole("combobox", { name: "Member" }));
+    await page.keyboard.type(person.lastName);
+    await click(
+      page.getByRole("option", { name: new RegExp(person.lastName) }).first(),
+    );
+    const done = page.getByRole("button", { name: "Done" });
+    if (isPhone(page) && (await done.isVisible())) await click(done);
+    await click(add.getByRole("button", { name: "Add admin", exact: true }));
+    await expect(add).toBeHidden();
+    await expect(main(page).getByText(name).first()).toBeVisible();
+
+    await click(main(page).getByRole("button", { name: `More for ${name}` }));
+    await click(page.getByRole("menuitem", { name: "Remove admin role…" }));
+    await click(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: /^Remove admin( role)?$/ }),
+    );
+    await expect(main(page).getByText(name)).toHaveCount(0);
+
+    await openLogs(page, "all");
+    await searchBox(page).fill(person.lastName);
+    const entries = main(page)
+      .getByRole("row")
+      .or(main(page).getByRole("listitem"))
+      .filter({ hasText: person.lastName });
+    await expect(entries.filter({ hasText: "Made an admin" })).toHaveCount(1);
+    await expect(entries.filter({ hasText: "Admin role removed" })).toHaveCount(
+      1,
+    );
+    await shot(page, testInfo, "logs-admin-role-details");
+  } finally {
+    await getDb().$client.query("delete from admins where member_id = $1", [
+      person.id,
+    ]);
+  }
 });

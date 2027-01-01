@@ -15,8 +15,8 @@ export function PeopleLine({ children }: { children: ReactNode }) {
 }
 
 /**
- * The page's main button: green with its name on tablets and desktop, the
- * `plus` icon button on phones.
+ * The page's main button: green with its name on tablets and desktop, and on
+ * phones a default button with the `plus` icon and its name.
  */
 export function AddPersonButton({
   label,
@@ -30,13 +30,9 @@ export function AddPersonButton({
       <Button variant="primary" onClick={onClick} className="max-md:hidden">
         {label}
       </Button>
-      <Button
-        size="icon"
-        aria-label={label}
-        onClick={onClick}
-        className="md:hidden"
-      >
+      <Button onClick={onClick} className="md:hidden">
         <Plus aria-hidden />
+        {label}
       </Button>
     </>
   );
@@ -117,13 +113,13 @@ export function PersonRow({
       {avatar}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className={cn("max-w-full truncate", TYPE.itemTitle)}>
+          <span className={cn("max-w-full wrap-anywhere", TYPE.itemTitle)}>
             {name}
           </span>
           {labels}
         </div>
         {lines.map((line, i) => (
-          <p key={i} className={cn("text-fg-muted", TYPE.small)}>
+          <p key={i} className={cn("wrap-anywhere text-fg-muted", TYPE.small)}>
             {line}
           </p>
         ))}

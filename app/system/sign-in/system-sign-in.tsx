@@ -33,6 +33,7 @@ import {
   postAuth,
   SYSTEM_AUTH_PATH,
 } from "@/lib/sign-in";
+import { rememberTimeZone } from "./remember-time-zone";
 
 // The system admin's sign-in, all on one page: the password, then either the
 // two-step code or, at the first sign-in (and after a reset), setting up an
@@ -59,8 +60,17 @@ function nextPage(): string {
   return next.startsWith("/system/") ? next : "/system";
 }
 
-// A full load, so the system admin's pages read the new session.
-const open = () => window.location.replace(nextPage());
+// A full load, so the system admin's pages read the new session. A new copy
+// takes this browser's time zone first; signing in never waits on it long.
+async function open() {
+  await Promise.race([
+    rememberTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone).catch(
+      () => undefined,
+    ),
+    new Promise((done) => setTimeout(done, 3000)),
+  ]);
+  window.location.replace(nextPage());
+}
 
 export function SystemSignIn({ heading }: { heading: React.ReactNode }) {
   const query = useQuery();
