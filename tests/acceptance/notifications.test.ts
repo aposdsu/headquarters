@@ -132,6 +132,17 @@ async function world(options: { switchOff?: boolean } = {}) {
       ...extra,
     } satisfies Sent) as Promise<{ id: string; created: boolean }>;
 
+  const turnOff = async () => {
+    await db
+      .insert(s.featureSwitches)
+      .values({ name: "notifications", state: "off" })
+      .onConflictDoUpdate({
+        target: s.featureSwitches.name,
+        set: { state: "off" },
+      });
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+  };
+
   const rows = async () =>
     (
       await t.client.query(
@@ -169,6 +180,7 @@ async function world(options: { switchOff?: boolean } = {}) {
     ana,
     ben,
     sendTo,
+    turnOff,
     rows,
     seen,
     outboxRows,
@@ -506,8 +518,9 @@ describe("markNotificationsRead", () => {
     });
     expect(await w.audits()).toBe(before + 1);
 
-    const off = await world({ switchOff: true });
+    const off = await world();
     const n = await off.sendTo(off.ana.memberId);
+    await off.turnOff();
     expect(
       await markNotificationsRead(off.db, off.ana, { ids: [n.id] }),
     ).toEqual({ ok: false, error: "not-found" });
@@ -576,8 +589,9 @@ describe("actOnNotification", () => {
       await actOnNotification(w.db, null, { id: n.id, action: "mark-done" }),
     ).toEqual({ ok: false, error: "not-signed-in" });
 
-    const off = await world({ switchOff: true });
+    const off = await world();
     const m = await off.sendTo(off.ana.memberId, { actions: ["mark-done"] });
+    await off.turnOff();
     expect(
       await actOnNotification(off.db, off.ana, {
         id: m.id,

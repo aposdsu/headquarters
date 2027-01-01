@@ -10,6 +10,7 @@ import { calendars, subscribedCalendarEvents } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import {
   GoogleRequestFailed,
+  googleFetch,
   googleRequest,
   type GoogleDeps,
 } from "./google/client.ts";
@@ -21,7 +22,6 @@ import {
   queueSideEffect,
   type Handler,
 } from "./jobs/outbox.ts";
-import { outsideFetch } from "./mocks/outside.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { holdersOf } from "./permissions/last-admin.ts";
 
@@ -129,15 +129,14 @@ export async function isPublicCalendar(
   deps: GoogleDeps = {},
 ): Promise<boolean | null> {
   try {
-    const response = await (deps.fetch ?? outsideFetch)(
-      googleUrl(
-        `https://calendar.google.com/calendar/ical/${encodeURIComponent(googleId)}/public/basic.ics`,
-        deps.env,
-      ),
-      { signal: AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS) },
-    );
     // Only the status matters.
-    await response.body?.cancel();
+    const response = await googleFetch(
+      {
+        url: `https://calendar.google.com/calendar/ical/${encodeURIComponent(googleId)}/public/basic.ics`,
+        ignoreBody: true,
+      },
+      { timeoutMs: TIMEOUT_MS, ...deps },
+    );
     if (response.status === 200) return true;
     return response.status === 404 ? false : null;
   } catch {
