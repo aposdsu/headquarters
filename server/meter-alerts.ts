@@ -16,7 +16,6 @@ import { chapterSettings, jobCalls, members, outbox } from "./db/schema.ts";
 import {
   emailsSentOn,
   escapeHtml,
-  link,
   sendEmails,
   type Email,
 } from "./email/send.ts";
@@ -133,6 +132,7 @@ const Payload = z.object({
       subject: z.string(),
       text: z.string(),
       html: z.string(),
+      action: z.object({ label: z.string(), url: z.string() }).optional(),
       footer: z.string().optional(),
     }),
   ),
@@ -153,6 +153,7 @@ export function alertEmailHandlers(
           subject: e.subject,
           text: e.text,
           html: e.html,
+          action: e.action,
           footer: e.footer,
         }));
         await sendEmails({ db, jobKey, emails: list }, deps.google);
@@ -205,10 +206,8 @@ export function alertMessage(app: string, about: string, lines: string[]) {
   return {
     subject: `${app} alert: ${about}`,
     text: [...lines, `Open the System page: ${url}`].join("\n\n"),
-    html: [
-      ...lines.map((line) => `<p>${escapeHtml(line)}</p>`),
-      `<p>${link(url, "Open the System page")}</p>`,
-    ].join("\n"),
+    html: [...lines.map((line) => `<p>${escapeHtml(line)}</p>`)].join("\n"),
+    action: { label: "Open the System page", url },
     footer: `You get this because the system admin chose you for this alert in ${app}'s settings.`,
   };
 }

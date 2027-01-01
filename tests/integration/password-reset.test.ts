@@ -127,10 +127,10 @@ describe("the reset email", () => {
     expect(email.text).toContain(
       "Someone asked to reset the password you use for APO App. Set a new one here:",
     );
-    expect(email.html).toContain(
-      'href="https://app.test/api/auth/reset-password/abc?callbackURL=%2Freset-password"',
-    );
-    expect(email.html).toContain(">Set a new password</a>");
+    expect(email.action).toEqual({
+      label: "Set a new password",
+      url: "https://app.test/api/auth/reset-password/abc?callbackURL=%2Freset-password",
+    });
     expect(email.text).toContain(
       "It works for 1 hour. If you didn't ask, ignore this email: your password stays the same.",
     );

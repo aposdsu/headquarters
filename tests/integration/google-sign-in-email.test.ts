@@ -143,8 +143,10 @@ it("notes a connection in the audit log once, and emails the address the account
     ),
     footer: "This email is about your APO App account, so it always comes.",
   });
-  expect(sent[0]!.html).toContain(`href="${BASE}/forgot-password"`);
-  expect(sent[0]!.html).toContain(">Reset your password</a>");
+  expect(sent[0]!.action).toEqual({
+    label: "Reset your password",
+    url: `${BASE}/forgot-password`,
+  });
 });
 
 it("emails once when the member disconnects it, and not again with nothing connected", async () => {

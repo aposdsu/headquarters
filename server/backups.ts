@@ -57,7 +57,11 @@ const Payload = z.object({
 });
 
 // Placeholder copy, not yet worded by the designer.
-function composeMessage(app: string, newest: Date | null, timeZone: string) {
+export function composeMessage(
+  app: string,
+  newest: Date | null,
+  timeZone: string,
+) {
   const text = newest
     ? `${app}'s newest database backup finished on ${formatChapterTime(newest, timeZone, "MMMM d, yyyy")}, more than 48 hours ago. The nightly backup may be failing.`
     : `There is no backup of ${app}'s database yet. The nightly backup may be failing.`;
