@@ -357,7 +357,7 @@ export function Ledger({
         {!v.anyEntries || (v.count === 0 && changed === 0) ? (
           <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
             <BookOpen aria-hidden className="size-6 text-fg-muted" />
-            <p className="font-semibold">Nothing in the ledger yet</p>
+            <p className="font-semibold">No entries</p>
             <p className="max-w-sm text-fg-muted">
               Record money in and out, like fundraising or supplies. Dues
               payments aren&rsquo;t added here automatically.
@@ -365,7 +365,7 @@ export function Ledger({
           </div>
         ) : v.count === 0 ? (
           <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
-            Nothing matches these filters.
+            No results.
             <button type="button" onClick={clear} className="text-link">
               Clear filters
             </button>

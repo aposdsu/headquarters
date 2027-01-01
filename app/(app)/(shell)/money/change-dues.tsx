@@ -286,10 +286,10 @@ export function DuesChangeMenu({
         putBackDues({ memberId: member.id, termId: dues.termId }),
       );
       if (!result.ok) throw new Error(result.error);
-      toast.success(`Put ${member.name}'s ${dues.name} back to ${back}.`);
+      toast.success(`Reset ${member.name}'s ${dues.name} to ${back}.`);
       setConfirm(false);
     } catch (error) {
-      toast.error(couldnt("put the dues back", error));
+      toast.error(couldnt("reset the dues", error));
     }
     setBusy(false);
   }

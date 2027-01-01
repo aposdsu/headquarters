@@ -53,7 +53,7 @@ export function PositionFields({
       <Field
         id="positionId"
         label="Treasurer"
-        hint="Whoever holds it this term is who members pay, and sees every budget."
+        hint="Members pay this position. It sees every budget."
         error={error}
       >
         {(props) => (
@@ -72,7 +72,7 @@ export function PositionFields({
         id="presidentPositionId"
         label="President"
         optional
-        hint="Whoever holds it this term sees every budget and can change who sees each one."
+        hint="Sees every budget and controls who sees each one."
       >
         {(props) => (
           <select

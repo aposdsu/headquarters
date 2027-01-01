@@ -173,10 +173,10 @@ function Started({
           }
         >
           <span className="block">
-            Nobody reviewed this, so last term&apos;s officers carried on.
+            Not reviewed. Last term&apos;s officers carried over.
           </span>
           <span className="block">
-            Someone who should have left may still have a position.
+            Check for positions that should have ended.
           </span>
         </Flash>
       )}

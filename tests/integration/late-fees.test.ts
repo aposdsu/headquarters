@@ -148,6 +148,6 @@ it("audits changing dues back to the account type's amount as putting them back,
   expect((await change("85.00")).ok).toBe(true);
   expect(await summaries()).toEqual([
     "Changed a member's dues",
-    "Put a member's dues back",
+    "Reset a member's dues",
   ]);
 });

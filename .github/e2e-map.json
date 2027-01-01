@@ -193,6 +193,7 @@
     "messages-search"
   ],
   "app/(app)/(shell)/money": [
+    "balances",
     "budgets",
     "dues",
     "dues-changes",

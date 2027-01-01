@@ -628,7 +628,7 @@ function OpenBuilder({
             </ByWidth>
           ) : on.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
-              Nothing matches these filters.
+              No results.
               <Button
                 onClick={() =>
                   setDefinition({ ...definition, filters: { rows: [] } })

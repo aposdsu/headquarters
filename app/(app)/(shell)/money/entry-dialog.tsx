@@ -279,7 +279,7 @@ export function EntryDialog({
                 )}
               </Field>
             )}
-            <Field id="entry-note" label="What it was for" error={errors.note}>
+            <Field id="entry-note" label="Description" error={errors.note}>
               {(props) => (
                 <input
                   {...props}

@@ -28,7 +28,7 @@ export function ComingUpFlashes({ coming }: { coming: ComingUp }) {
               </Link>
             }
           >
-            {`${term.name} starts on ${dayDate(term.startsOn)}, and nobody has reviewed what carries over.`}
+            {`${term.name} starts on ${dayDate(term.startsOn)}. Carry-over not reviewed.`}
           </Flash>
         ))}
       {last && last.days <= LAST_WITHIN && (

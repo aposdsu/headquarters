@@ -207,7 +207,7 @@ export function useRemovalImpact(memberId: string, open: boolean) {
   };
 }
 
-/** The "What changes" box, which says so while it's checking and when it couldn't. */
+/** The "Changes" box, which says so while it's checking and when it couldn't. */
 export function ChangesBox({
   answer,
   retry,
@@ -221,7 +221,7 @@ export function ChangesBox({
   return (
     <>
       <section
-        aria-label="What changes"
+        aria-label="Changes"
         aria-busy={answer === "checking"}
         className="overflow-hidden rounded-md border border-border-default"
       >
@@ -231,7 +231,7 @@ export function ChangesBox({
             TYPE.sectionTitle,
           )}
         >
-          What changes
+          Changes
         </h3>
         {answer === "checking" ? (
           <SkeletonRows />
@@ -278,7 +278,7 @@ function Changes({ impact }: { impact: RemovalImpact }) {
         <Change
           icon={Wallet}
           title={`Still owes ${money(owed)}`}
-          detail="Leaves Who owes what. It comes back if they're restored."
+          detail="Leaves Balances. It comes back if they're restored."
         />
       )}
       {impact.losesCalendars && (

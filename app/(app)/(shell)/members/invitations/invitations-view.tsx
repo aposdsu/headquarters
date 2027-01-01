@@ -82,7 +82,7 @@ const NONE: Record<Exclude<Show, "all">, string> = {
   expired: "No invitations have expired.",
   "no-email": "Everyone has an email.",
   "going-out": "No invitations are going out.",
-  waiting: "No invitations are waiting.",
+  waiting: "None waiting.",
   accepted: "None accepted.",
 };
 

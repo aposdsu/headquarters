@@ -2,7 +2,7 @@
 
 import { ArrowDown, ArrowUp, ListFilter, X } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { CopyContactButtons } from "@/components/copy-contact-buttons";
 import { DownloadCsvButton } from "@/components/download-csv-button";
 import { MemberAvatar } from "@/components/ui/avatar";
@@ -17,7 +17,6 @@ import {
 } from "@/components/ui/popover";
 import { Select } from "@/components/ui/select";
 import { StatusLabel } from "@/components/ui/status-label";
-import { TableScroll } from "@/components/ui/table-scroll";
 import { TYPE } from "@/components/ui/type";
 import { SearchField } from "@/components/ui/search-field";
 import { dueLabel } from "@/lib/due-label";
@@ -30,33 +29,36 @@ import {
 import { dayDate } from "@/lib/term-dates";
 import { cn } from "@/lib/utils";
 import type { MoneyTerm, OwesRow } from "@/server/dues";
-import type { OwesTotals } from "@/server/who-owes";
+import type { OwedItem, OwesTotals } from "@/server/who-owes";
 import { copyEmails, downloadWhoOwes } from "./actions";
 import { OwesTotalsBoxes, TotalsLayout, useTotals } from "./totals";
 
-// Who owes what: every member charged this term or still owing, with what
-// they owe, the figures right after the name, searchable and filtered by
-// status and overdue, and the term's totals beside them. Every member who owes
-// shows on one page. Rows open the member's account. While the store is on,
-// Owes counts store orders not paid too, and the Store column shows them. An
+// Balances: every member charged this term or still owing, with what they owe
+// and what for, searchable and filtered by status and overdue, and the term's
+// totals beside them. Every member who owes shows on one page. Rows open the
+// member's account. While the store is on, store orders not paid count too. An
 // earlier term lists only what's still owed from that term. The file and Copy
 // emails hold what the search and filters leave, whatever the page shows.
+//
+// It's a table, which drops its date and status under the name where its own
+// box is narrow, and a list of rows on phones and wherever the box is too
+// narrow for a table at all. The list has its totals under it on phones.
 
 type Show = OwesShow;
-type Column = "name" | "owed" | "next" | "dues" | "fees" | "store" | "status";
+type Column = "name" | "owed" | "next" | "status";
 
-/** A member's row, with Owes counting their store orders not paid. */
-export type WhoOwesRow = OwesRow & { storeCents: number };
+/** A member's row: the balance counts their store orders not paid. */
+export type WhoOwesRow = OwesRow & { items: OwedItem[] };
 
-const COLUMNS: { key: Column; label: string; money?: true }[] = [
-  { key: "name", label: "Member" },
-  { key: "owed", label: "Owes", money: true },
-  { key: "next", label: "Next due" },
-  { key: "dues", label: "Dues", money: true },
-  { key: "fees", label: "Fees", money: true },
-  { key: "store", label: "Store", money: true },
-  { key: "status", label: "Status" },
-];
+const LABELS: Record<Column, string> = {
+  name: "Member",
+  owed: "Balance due",
+  next: "Next due",
+  status: "Status",
+};
+
+// Cells the table only has room for while its box is wide.
+const WIDE_ONLY = "hidden @min-[47.5rem]:table-cell";
 
 const value = (r: WhoOwesRow, c: Column): string | number => {
   switch (c) {
@@ -66,21 +68,123 @@ const value = (r: WhoOwesRow, c: Column): string | number => {
       return r.owedCents;
     case "next":
       return r.nextDue ?? "9999";
-    case "dues":
-      return r.duesCents;
-    case "fees":
-      return r.feesCents;
-    case "store":
-      return r.storeCents;
     case "status":
       return r.status ?? "";
   }
 };
 
 /** A zero is a muted dash. */
-function Cents({ cents, strong = false }: { cents: number; strong?: boolean }) {
+function Cents({ cents }: { cents: number }) {
   if (!cents) return <span className="text-fg-muted">–</span>;
-  return <span className={cn(strong && "font-semibold")}>{money(cents)}</span>;
+  return money(cents);
+}
+
+/** Each thing owed on its own line, with its amount when there are several. */
+function Item({ item, several }: { item: OwedItem; several: boolean }) {
+  return (
+    <li className="wrap-anywhere">
+      {item.name}
+      {several && (
+        <>
+          {" "}
+          <span className="whitespace-nowrap">· {money(item.cents)}</span>
+        </>
+      )}
+    </li>
+  );
+}
+
+const overdueLabel = (r: WhoOwesRow, today: string) =>
+  r.overdue ? "Overdue" : dueLabel(r.nextDue, today);
+
+function DueStatus({ label }: { label: "Overdue" | "Due soon" }) {
+  return (
+    <StatusLabel variant={label === "Overdue" ? "danger" : "attention"}>
+      {label}
+    </StatusLabel>
+  );
+}
+
+/** The next due date under a name, with its label before it. */
+function DueLine({
+  row,
+  today,
+  id,
+  className,
+}: {
+  row: WhoOwesRow;
+  today: string;
+  id?: string;
+  className?: string;
+}) {
+  if (!row.nextDue) return null;
+  const label = overdueLabel(row, today);
+  return (
+    <span
+      id={id}
+      className={cn("flex flex-wrap items-center gap-2", className)}
+    >
+      {label && <DueStatus label={label} />}
+      <span className={cn(!label && "text-fg-muted")}>
+        {label ? "" : "Due "}
+        {dayDate(row.nextDue)}
+      </span>
+    </span>
+  );
+}
+
+/** A member as a row of the list: the whole of it opens their account. */
+function PhoneRow({ row, today }: { row: WhoOwesRow; today: string }) {
+  const id = useId();
+  const more = row.items.length - 2;
+  const several = row.items.length > 1;
+  return (
+    <li className="border-border-muted not-first:border-t">
+      <Link
+        href={`/money/members/${row.memberId}`}
+        prefetch={false}
+        aria-labelledby={`${id}-name`}
+        aria-describedby={`${id}-amount ${id}-items ${id}-due`}
+        className="flex items-start gap-3 px-4 py-3 tabular-nums hover:bg-control-hover"
+      >
+        <MemberAvatar initials={row.initials} size={40} />
+        <span className="min-w-0 flex-1">
+          {/* The amount goes under a name too long to share its line. */}
+          <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <span
+              id={`${id}-name`}
+              className={cn("min-w-0 wrap-anywhere", TYPE.itemTitle)}
+            >
+              {row.name}
+            </span>
+            <span
+              id={`${id}-amount`}
+              className={cn("ml-auto font-semibold", TYPE.body)}
+            >
+              <Cents cents={row.owedCents} />
+            </span>
+          </span>
+          <span
+            id={`${id}-items`}
+            className={cn("block text-fg-muted", TYPE.small)}
+          >
+            <ul>
+              {row.items.slice(0, 2).map((item) => (
+                <Item key={item.key} item={item} several={several} />
+              ))}
+            </ul>
+            {more > 0 && <span className="block">and {more} more</span>}
+          </span>
+          <DueLine
+            row={row}
+            today={today}
+            id={`${id}-due`}
+            className={cn("mt-1", TYPE.small)}
+          />
+        </span>
+      </Link>
+    </li>
+  );
 }
 
 export function WhoOwes({
@@ -96,7 +200,7 @@ export function WhoOwes({
   rows: WhoOwesRow[];
   /** What the boxes beside the table say. */
   totals: OwesTotals;
-  /** Whether store orders are counted, which adds the Store column. */
+  /** Whether store orders are counted. */
   store: boolean;
   today: string;
   term: Pick<MoneyTerm, "id" | "name">;
@@ -107,7 +211,6 @@ export function WhoOwes({
   /** Members' emails are something the viewer may see: otherwise no button. */
   canCopyEmails: boolean;
 }) {
-  const columns = COLUMNS.filter((c) => store || c.key !== "store");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [overdue, setOverdue] = useState(false);
@@ -154,9 +257,11 @@ export function WhoOwes({
     const order = x < y ? -1 : x > y ? 1 : 0;
     return (sort.down ? -order : order) || a.name.localeCompare(b.name);
   });
-  const total = (pick: (r: WhoOwesRow) => number) =>
-    shown.reduce((s, r) => s + pick(r), 0);
-  const owed = total((r) => r.owedCents);
+  const owed = shown.reduce((s, r) => s + r.owedCents, 0);
+  // A list has no sort control: always the largest balance first.
+  const listRows = [...shown].sort(
+    (a, b) => b.owedCents - a.owedCents || a.name.localeCompare(b.name),
+  );
   const filters = Number(Boolean(status)) + Number(overdue);
   // The tab says how many owe, so the box counts only what lists other rows.
   const narrowed = Boolean(term) || filters > 0 || show !== "owe";
@@ -167,49 +272,39 @@ export function WhoOwes({
     setSearch("");
   };
 
-  const header = (c: (typeof COLUMNS)[number]) => {
-    const on = sort.by === c.key;
+  const sortButton = (key: Column, className?: string) => {
+    const on = sort.by === key;
     return (
-      <th
-        key={c.key}
-        aria-sort={on ? (sort.down ? "descending" : "ascending") : undefined}
+      <button
+        type="button"
+        onClick={() =>
+          setSort(
+            on
+              ? { by: key, down: !sort.down }
+              : { by: key, down: key === "owed" },
+          )
+        }
         className={cn(
-          "px-4 font-semibold whitespace-nowrap",
-          c.money && "text-right",
-          c.key === "name" && "sticky left-0 z-10 bg-canvas-subtle",
+          "inline-flex items-center gap-1 text-left font-semibold hover:text-fg-default",
+          className,
         )}
       >
-        <button
-          type="button"
-          onClick={() =>
-            setSort(
-              on
-                ? { by: c.key, down: !sort.down }
-                : {
-                    by: c.key,
-                    down:
-                      c.key !== "name" &&
-                      c.key !== "next" &&
-                      c.key !== "status",
-                  },
-            )
-          }
-          className="inline-flex items-center gap-1 hover:text-fg-default"
-        >
-          {c.label}
-          {on &&
-            (sort.down ? (
-              <ArrowDown aria-hidden className="size-3" />
-            ) : (
-              <ArrowUp aria-hidden className="size-3" />
-            ))}
-        </button>
-      </th>
+        {LABELS[key]}
+        {on &&
+          (sort.down ? (
+            <ArrowDown aria-hidden className="size-3 shrink-0" />
+          ) : (
+            <ArrowUp aria-hidden className="size-3 shrink-0" />
+          ))}
+      </button>
     );
   };
+  const sorted = (key: Column) =>
+    sort.by === key ? (sort.down ? "descending" : "ascending") : undefined;
 
   return (
     <TotalsLayout
+      listFirst
       boxes={
         <OwesTotalsBoxes
           term={termName}
@@ -319,8 +414,8 @@ export function WhoOwes({
         )}
 
         <section
-          aria-label="Who owes what"
-          className="overflow-hidden rounded-md border border-border-default bg-canvas"
+          aria-label="Balances"
+          className="@container overflow-hidden rounded-md border border-border-default bg-canvas"
         >
           {narrowed && shown.length > 0 && (
             <div className="flex min-h-12 items-center border-b border-border-default bg-canvas-subtle px-4 py-2">
@@ -333,7 +428,7 @@ export function WhoOwes({
             <p className="flex min-h-11 flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
               {filters || term ? (
                 <>
-                  Nothing matches these filters.
+                  No results.
                   <button type="button" onClick={clear} className="text-link">
                     Clear filters
                   </button>
@@ -351,99 +446,142 @@ export function WhoOwes({
               )}
             </p>
           ) : (
-            <TableScroll>
-              <table className="w-full text-sm leading-5">
+            <>
+              <table className="w-full text-sm leading-5 max-md:hidden @max-[22.5rem]:hidden">
                 <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
-                  <tr className="h-9 text-left">{columns.map(header)}</tr>
+                  <tr className="h-9 text-left">
+                    <th aria-sort={sorted("name")} className="px-4">
+                      <span className="flex flex-wrap items-center gap-x-3">
+                        {sortButton("name")}
+                        {sortButton("next", "@min-[47.5rem]:hidden")}
+                      </span>
+                    </th>
+                    <th
+                      aria-sort={sorted("owed")}
+                      className="px-4 text-right whitespace-nowrap @max-[30rem]:whitespace-normal"
+                    >
+                      {sortButton("owed")}
+                    </th>
+                    <th
+                      aria-sort={sorted("next")}
+                      className={cn("px-4 whitespace-nowrap", WIDE_ONLY)}
+                    >
+                      {sortButton("next")}
+                    </th>
+                    <th className="w-full px-4 font-semibold">Description</th>
+                    <th
+                      aria-sort={sorted("status")}
+                      className={cn("px-4", WIDE_ONLY)}
+                    >
+                      {sortButton("status")}
+                    </th>
+                  </tr>
                 </thead>
                 <tbody>
                   {shown.map((r) => {
-                    const label = r.overdue
-                      ? "Overdue"
-                      : dueLabel(r.nextDue, today);
+                    const label = overdueLabel(r, today);
                     return (
                       <tr
                         key={r.memberId}
-                        className="group relative h-11 border-t border-border-muted tabular-nums hover:bg-control-hover"
+                        className="relative h-11 border-t border-border-muted align-top tabular-nums hover:bg-control-hover"
                       >
-                        <td className="sticky left-0 z-10 bg-canvas px-4 py-2 group-hover:bg-control-hover">
-                          {/* The link covers the row: the pinned cell holds it,
-                              so it's as wide as the table shows, not the cell. */}
-                          <Link
-                            href={`/money/members/${r.memberId}`}
-                            prefetch={false}
-                            className="flex items-center gap-2 after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] max-md:w-32 md:whitespace-nowrap"
-                          >
-                            <MemberAvatar initials={r.initials} size={24} />
-                            <span className="min-w-0 wrap-anywhere">
-                              {r.name}
-                            </span>
-                          </Link>
+                        <td className="px-4 py-3">
+                          <div className="max-w-55 min-w-32 @min-[47.5rem]:min-w-40">
+                            {/* The link covers the row. */}
+                            <Link
+                              href={`/money/members/${r.memberId}`}
+                              prefetch={false}
+                              className="flex items-start gap-2 after:absolute after:inset-0"
+                            >
+                              <MemberAvatar initials={r.initials} size={24} />
+                              <span className="min-w-0 wrap-anywhere">
+                                {r.name}
+                              </span>
+                            </Link>
+                            <div className="mt-1 text-xs leading-4.5 @min-[47.5rem]:hidden">
+                              <DueLine row={r} today={today} />
+                              {r.status && (
+                                <span className="block wrap-anywhere text-fg-muted">
+                                  {r.status}
+                                </span>
+                              )}
+                            </div>
+                          </div>
                         </td>
-                        <td className="px-4 py-2 text-right">
-                          <Cents cents={r.owedCents} strong />
+                        <td className="px-4 py-3 text-right font-semibold whitespace-nowrap">
+                          <Cents cents={r.owedCents} />
                         </td>
-                        <td className="px-4 py-2 whitespace-nowrap">
+                        <td
+                          className={cn("px-4 py-3 whitespace-nowrap", WIDE_ONLY)}
+                        >
                           {r.nextDue ? (
                             <span className="flex items-center gap-2">
                               {dayDate(r.nextDue)}
-                              {label && (
-                                <StatusLabel
-                                  variant={
-                                    label === "Overdue" ? "danger" : "attention"
-                                  }
-                                >
-                                  {label}
-                                </StatusLabel>
-                              )}
+                              {label && <DueStatus label={label} />}
                             </span>
                           ) : (
                             <span className="text-fg-muted">–</span>
                           )}
                         </td>
-                        <td className="px-4 py-2 text-right">
-                          <Cents cents={r.duesCents} />
+                        <td className="px-4 py-3">
+                          {r.items.length ? (
+                            <ul className="min-w-32 @min-[47.5rem]:min-w-50">
+                              {r.items.map((item) => (
+                                <Item
+                                  key={item.key}
+                                  item={item}
+                                  several={r.items.length > 1}
+                                />
+                              ))}
+                            </ul>
+                          ) : (
+                            <span className="text-fg-muted">–</span>
+                          )}
                         </td>
-                        <td className="px-4 py-2 text-right">
-                          <Cents cents={r.feesCents} />
-                        </td>
-                        {store && (
-                          <td className="px-4 py-2 text-right">
-                            <Cents cents={r.storeCents} />
-                          </td>
-                        )}
-                        <td className="px-4 py-2 whitespace-nowrap">
-                          {r.status ?? <span className="text-fg-muted">–</span>}
+                        <td className={cn("px-4 py-3", WIDE_ONLY)}>
+                          <div className="max-w-32 wrap-anywhere">
+                            {r.status ?? (
+                              <span className="text-fg-muted">–</span>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
                   })}
                   {show !== "paid" && (
                     <tr className="h-11 border-t border-border-default bg-canvas-subtle font-semibold tabular-nums">
-                      <td className="sticky left-0 z-10 bg-canvas-subtle px-4 py-2">
-                        Total
-                      </td>
-                      <td className="px-4 py-2 text-right">
+                      <td className="px-4 py-2">Total</td>
+                      <td className="px-4 py-2 text-right whitespace-nowrap">
                         <Cents cents={owed} />
                       </td>
+                      <td className={WIDE_ONLY} />
                       <td />
-                      <td className="px-4 py-2 text-right">
-                        <Cents cents={total((r) => r.duesCents)} />
-                      </td>
-                      <td className="px-4 py-2 text-right">
-                        <Cents cents={total((r) => r.feesCents)} />
-                      </td>
-                      {store && (
-                        <td className="px-4 py-2 text-right">
-                          <Cents cents={total((r) => r.storeCents)} />
-                        </td>
-                      )}
-                      <td />
+                      <td className={WIDE_ONLY} />
                     </tr>
                   )}
                 </tbody>
               </table>
-            </TableScroll>
+              <div className="md:hidden @max-[22.5rem]:block">
+                <ul>
+                  {listRows.map((r) => (
+                    <PhoneRow key={r.memberId} row={r} today={today} />
+                  ))}
+                </ul>
+                {show !== "paid" && (
+                  <div
+                    className={cn(
+                      "flex flex-wrap justify-between gap-x-3 border-t border-border-default bg-canvas-subtle px-4 py-3 font-semibold tabular-nums",
+                      TYPE.body,
+                    )}
+                  >
+                    <span>Total</span>
+                    <span className="ml-auto">
+                      <Cents cents={owed} />
+                    </span>
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </section>
       </div>

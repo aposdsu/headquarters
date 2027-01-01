@@ -833,7 +833,7 @@ export const changeDues = defineAction({
       : {
           summary:
             result === "put-back"
-              ? "Put a member's dues back"
+              ? "Reset a member's dues"
               : "Changed a member's dues",
           recordType: "member",
           recordId: who.id,
@@ -865,7 +865,7 @@ export const putBackDues = defineAction({
     return { ...who, duesTask };
   },
   audit: (_input, who) => ({
-    summary: "Put a member's dues back",
+    summary: "Reset a member's dues",
     recordType: "member",
     recordId: who.id,
     recordName: who.name,
@@ -999,7 +999,7 @@ export const downloadWhoOwes = defineAction({
         [
           "Member",
           "Account type",
-          "Owes",
+          "Balance due",
           "Next due",
           "Dues",
           "Fees",
@@ -1030,9 +1030,9 @@ export const downloadWhoOwes = defineAction({
     };
   },
   audit: () => ({
-    summary: "Downloaded the who owes what report",
+    summary: "Downloaded the balances report",
     recordType: "report",
     recordId: "who-owes",
-    recordName: "Who owes what",
+    recordName: "Balances",
   }),
 });

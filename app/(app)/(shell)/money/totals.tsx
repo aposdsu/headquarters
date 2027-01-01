@@ -17,8 +17,9 @@ import type { DueDate, DuesTotals } from "@/server/dues";
 import type { OwesTotals } from "@/server/who-owes";
 import { saveTotals } from "./actions";
 
-// The boxes of totals beside Who owes what and Dues and fees: a column on
-// desktop, above the tab on tablets and phones. The button that hides them sits
+// The boxes of totals beside Balances and Dues and fees: a column on desktop,
+// above the tab on tablets and phones, except Balances, whose list comes first
+// on phones. The button that hides them sits
 // in the page header, outside the tab, so the two share the choice through this
 // context.
 
@@ -160,7 +161,11 @@ export function TotalsBox({
 }
 
 /** A tab with its totals beside it, or alone while they're hidden. */
-export function TotalsLayout(props: { boxes: ReactNode; children: ReactNode }) {
+export function TotalsLayout(props: {
+  boxes: ReactNode;
+  listFirst?: boolean;
+  children: ReactNode;
+}) {
   const { hidden } = useTotals();
   return <TotalsGrid hidden={hidden} {...props} />;
 }
@@ -169,14 +174,35 @@ export function TotalsGrid({
   hidden,
   boxes,
   after,
+  listFirst = false,
   children,
 }: {
   hidden: boolean;
   boxes: ReactNode;
   /** A box under the others on desktop, and under the tab below it. */
   after?: ReactNode;
+  /**
+   * On phones the boxes follow the tab, so its list is seen without scrolling
+   * past them. The order in the page follows, for a screen reader too.
+   */
+  listFirst?: boolean;
   children: ReactNode;
 }) {
+  const aside = (
+    <aside
+      aria-label="Totals"
+      className={cn(
+        // Two across only while each box would be 15rem wide, so larger text
+        // stacks them.
+        "grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(min(100%,max(15rem,calc(50%-0.5rem))),1fr))] lg:col-start-2 lg:row-start-1 lg:grid-cols-1",
+        listFirst && "md:max-lg:order-first",
+        // Phones have no button to bring them back.
+        hidden && "md:hidden",
+      )}
+    >
+      {boxes}
+    </aside>
+  );
   return (
     <div
       className={cn(
@@ -185,18 +211,7 @@ export function TotalsGrid({
         after && "lg:grid-rows-[auto_1fr]",
       )}
     >
-      <aside
-        aria-label="Totals"
-        className={cn(
-          // Two across only while each box would be 15rem wide, so larger text
-          // stacks them.
-          "grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(min(100%,max(15rem,calc(50%-0.5rem))),1fr))] lg:col-start-2 lg:row-start-1 lg:grid-cols-1",
-          // Phones have no button to bring them back.
-          hidden && "md:hidden",
-        )}
-      >
-        {boxes}
-      </aside>
+      {!listFirst && aside}
       <div
         className={cn(
           "min-w-0 lg:col-start-1 lg:row-start-1",
@@ -205,6 +220,7 @@ export function TotalsGrid({
       >
         {children}
       </div>
+      {listFirst && aside}
       {after && (
         <div className="min-w-0 lg:col-start-2 lg:row-start-2">{after}</div>
       )}

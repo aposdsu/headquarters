@@ -90,7 +90,7 @@ export const REPORT_COLUMNS: Record<Subject, ColumnSpec[]> = {
   ],
   money: [
     column("member", "Member"),
-    column("owes", "Owes", "number", "manage-dues-and-fees"),
+    column("owes", "Balance due", "number", "manage-dues-and-fees"),
     column("next-due", "Next due", "date", "manage-dues-and-fees"),
     column("dues", "Dues", "number", "manage-dues-and-fees"),
     column("fees", "Fees", "number", "manage-dues-and-fees"),

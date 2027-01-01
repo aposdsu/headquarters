@@ -10,7 +10,6 @@ import {
   loadAccounts,
   loadTermPeople,
   owesRows,
-  storeOrdersOwed,
   withStoreOrders,
   type Account,
   type Charge,
@@ -18,6 +17,9 @@ import {
   type OwesRow,
 } from "./dues.ts";
 import { chargeLabel } from "../lib/due-label.ts";
+import { itemAndSize } from "../lib/store.ts";
+import { isOn } from "./features/check.ts";
+import { listOwedOrders, type StoreOrder } from "./store.ts";
 import type { Access } from "./permissions/check.ts";
 import { allIn } from "./in-turn.ts";
 
@@ -43,11 +45,16 @@ export type OwesTotals = {
   overdue: { members: number; cents: number };
 };
 
+/** One thing a member still owes money on, and what's left of it. */
+export type OwedItem = { key: string; name: string; cents: number };
+
 export type WhoOwes = {
   rows: (OwesRow & {
     storeCents: number;
     /** Whether they have a store order to pay, counted here or not. */
     storeOrder: boolean;
+    /** Oldest due first, then store orders; they add up to what's owed. */
+    items: OwedItem[];
   })[];
   totals: OwesTotals;
   /** An earlier term's view: only what's still owed from that term. */
@@ -55,6 +62,18 @@ export type WhoOwes = {
   /** Whether store orders are counted. */
   store: boolean;
 };
+
+const chargeItem = (c: Charge): OwedItem => ({
+  key: `${c.kind}-${c.id}`,
+  name: c.kind === "late-fee" ? `Late fee for ${c.forDues}` : c.name,
+  cents: leftOn(c),
+});
+
+const orderItem = (o: StoreOrder): OwedItem => ({
+  key: `store-${o.id}`,
+  name: `Store order: ${itemAndSize(o.itemName, o.size)}${o.quantity > 1 ? ` × ${o.quantity}` : ""}`,
+  cents: o.totalCents,
+});
 
 const sum = (charges: Charge[], of: (c: Charge) => number) =>
   charges.reduce((total, c) => total + of(c), 0);
@@ -69,18 +88,40 @@ export async function loadWhoOwes(
     await allIn(db, [
       async () => loadTermPeople(db, termId),
       async () => loadAccounts(db),
-      async () => storeOrdersOwed(db, access),
+      // Null while the store is off for the reader.
+      async () =>
+        (await isOn(db, "store", access))
+          ? listOwedOrders(db, { memberId: access.memberId })
+          : null,
       async () => isEarlierTerm(db, termId),
       async () => listMoneyTerms(db),
       async () => duesDueOn(db, termId),
       async () => getChapterSettings(db),
     ]);
   const today = chapterToday(timeZone);
-  const counted = onlyTerm ? null : orders;
+  const ordersBy = Map.groupBy(orders ?? [], (o) => o.memberId);
+  const owedOnOrders =
+    orders &&
+    new Map(
+      [...ordersBy].map(([id, theirs]) => [
+        id,
+        theirs.reduce((s, o) => s + o.totalCents, 0),
+      ]),
+    );
+  const counted = onlyTerm ? null : owedOnOrders;
   const rows = withStoreOrders(
     owesRows(people, accounts, { termId, onlyTerm, today }),
     counted,
-  ).map((r) => ({ ...r, storeOrder: (orders?.get(r.memberId) ?? 0) > 0 }));
+  ).map((r) => ({
+    ...r,
+    storeOrder: (owedOnOrders?.get(r.memberId) ?? 0) > 0,
+    items: [
+      ...(accounts.get(r.memberId)?.charges ?? [])
+        .filter((c) => (!onlyTerm || c.termId === termId) && leftOn(c) > 0)
+        .map(chargeItem),
+      ...(counted ? (ordersBy.get(r.memberId) ?? []).map(orderItem) : []),
+    ],
+  }));
 
   const all = [...accounts.values()].flatMap((a: Account) => a.charges);
   const ofTerm = all.filter((c) => c.termId === termId);

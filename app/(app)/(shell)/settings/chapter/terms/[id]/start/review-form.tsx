@@ -196,7 +196,7 @@ function OpenReviewForm({
       )}
       {carryOver.reviewedFrom && !refused && (
         <Flash variant="attention" className="mt-4">
-          {`This was reviewed with what ${carryOver.reviewedFrom} had. ${term.name} carries over from ${carryOver.from.name} now, so review it again.`}
+          {`Reviewed with ${carryOver.reviewedFrom}. ${term.name} now carries over from ${carryOver.from.name}. Review it again.`}
         </Flash>
       )}
       {refused && (
@@ -250,7 +250,7 @@ function OpenReviewForm({
           note={note(
             can.grants,
             "change permissions",
-            `What each position, group and person can do beyond every member. They're added to any role already given for ${term.name}, so untick one that shouldn't carry over.`,
+            `Untick roles that shouldn't carry over. The rest are added to any already given for ${term.name}.`,
           )}
         />
         <RequirementsBox

@@ -418,7 +418,7 @@ export function ProgressView({
           <p className="flex min-h-11 flex-wrap items-center gap-2 px-4 py-3 text-fg-muted">
             {filtered ? (
               <>
-                Nothing matches these filters.
+                No results.
                 <button type="button" onClick={clear} className="text-link">
                   Clear filters
                 </button>

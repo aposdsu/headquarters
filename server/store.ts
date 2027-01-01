@@ -315,6 +315,20 @@ export async function unpaidOrderTotals(
 }
 
 /**
+ * Every order not paid, oldest first, for the list that names what each member
+ * owes. Empty while the store is off for the reader or they can't see dues.
+ */
+export async function listOwedOrders(
+  db: Database,
+  actor: Actor | null,
+): Promise<StoreOrder[]> {
+  const access = await storeAccess(db, actor);
+  if (!access || !can(access, "manage-dues-and-fees")) return [];
+  const orders = await loadOrders(db, eq(storeOrders.status, "not-paid"));
+  return orders.reverse();
+}
+
+/**
  * One order with how to pay for it, for the member who placed it or the
  * store manager; null for anyone else.
  */

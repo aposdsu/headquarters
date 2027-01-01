@@ -32,7 +32,7 @@ import { TotalsLayout, TotalsProvider, TotalsToggle } from "../totals";
 import { WhoOwes } from "../who-owes";
 import { NeedsJavaScript } from "../needs-javascript";
 
-// Money, with the term in the title for every tab: Who owes what and Dues
+// Money, with the term in the title for every tab: Balances and Dues
 // and fees for anyone with "Manage dues and fees", the Ledger for anyone with
 // "Manage the ledger", and Budgets for them and anyone a budget reaches, each
 // while its switch is on.
@@ -112,7 +112,7 @@ export default async function MoneyPage({ searchParams }: Props) {
     tab === "budgets"
       ? `/money/budgets?term=${t.slug}`
       : `/money?term=${t.slug}${tab === "who-owes" ? "" : `&tab=${tab}`}`;
-  // Who owes what's counter shows on every tab, so its table loads with them.
+  // Balances' counter shows on every tab, so its rows load with them.
   const owes = dues ? await loadWhoOwes(db, access, term.id) : null;
   const table = owes?.rows ?? [];
   const canCopyEmails =
@@ -130,7 +130,7 @@ export default async function MoneyPage({ searchParams }: Props) {
   const tabs = [
     ...(dues
       ? [
-          { value: "who-owes" as const, label: "Who owes what", count: owing },
+          { value: "who-owes" as const, label: "Balances", count: owing },
           { value: "dues-and-fees" as const, label: "Dues and fees" },
         ]
       : []),
