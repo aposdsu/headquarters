@@ -1,7 +1,7 @@
 import { after, connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { SkeletonRows } from "@/components/ui/skeleton";
-import { formatChapterTime } from "@/server/chapter-time";
+import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { askForHeldWork } from "@/server/google/status";
 import { readFailedJobs, startSystemPage } from "@/server/system-page";
@@ -144,12 +144,25 @@ async function Checked({ readings }: { readings: Readings }) {
     readings.backups,
   ]);
   const at = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
+  // The day the first backup runs, in the chapter's time zone.
+  const firstDay = (d: Date) => {
+    const day = formatChapterTime(d, timeZone, "yyyy-MM-dd");
+    if (day === chapterToday(timeZone)) return "today";
+    const next = formatChapterTime(
+      new Date(d.getTime() - 24 * 60 * 60 * 1000),
+      timeZone,
+      "yyyy-MM-dd",
+    );
+    return next === chapterToday(timeZone)
+      ? "tomorrow"
+      : `on ${formatChapterTime(d, timeZone, "MMM d")}`;
+  };
   // While a backup is overdue, Problems says so and the line leaves it out.
   const backup = !backups.read
     ? null
     : !backups.newestAt
       ? backups.firstAt &&
-        `No backup yet: the first one runs tonight at ${at(backups.firstAt)}.`
+        `No backup yet: the first one runs ${firstDay(backups.firstAt)} at ${at(backups.firstAt)}.`
       : backups.overdue
         ? null
         : backups.hoursAgo === 0
