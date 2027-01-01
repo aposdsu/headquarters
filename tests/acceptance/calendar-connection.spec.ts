@@ -364,6 +364,9 @@ async function expectCantTellWhatFits(
   const event = await makeCalendarEvent();
   // HQ may retry Google for a few seconds before giving up.
   const slow = { timeout: 20_000 };
+  // The right-hand box gives way below a wide window.
+  if (!info.project.name.startsWith("phone"))
+    await page.setViewportSize({ width: 1700, height: 900 });
   await open(page, "list");
   await expect(page.getByText(flash)).toBeVisible(slow);
   await expect(main(page).getByText(event.title)).toBeVisible();
@@ -379,7 +382,9 @@ async function expectCantTellWhatFits(
     ).toHaveCount(0);
     await expect(main(page).getByText(event.title), view).toHaveCount(0);
     if (!info.project.name.startsWith("phone")) {
-      const column = page.getByRole("complementary");
+      const column = page.getByRole("complementary").filter({
+        has: page.getByRole("heading", { name: /^Fits your free time/ }),
+      });
       await expect(
         column.getByRole("heading", { name: /^Fits your free time/ }),
       ).toBeVisible();

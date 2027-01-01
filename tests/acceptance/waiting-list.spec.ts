@@ -755,6 +755,8 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
 
   // Fits your free time needs members' calendars read.
   if (switchOn("calendar-reading")) {
+    if (!isPhone(page))
+      await page.setViewportSize({ width: 1700, height: 900 });
     await page.goto("/events?view=list&date=2030-03-01&show=fits");
     await expect(main(page).getByText(title(free))).toBeVisible();
     for (const [ev] of places) {
@@ -763,6 +765,9 @@ test("Confirm a waiting-list place and a held spot show once, labelled, in Home'
         await expect(
           page
             .getByRole("complementary")
+            .filter({
+              has: page.getByRole("heading", { name: /^Fits your free time/ }),
+            })
             .getByRole("region", { name: /^Fits your free time/ })
             .getByText(title(ev)),
         ).toHaveCount(0);
