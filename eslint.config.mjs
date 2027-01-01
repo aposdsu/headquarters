@@ -13,8 +13,14 @@ const eslintConfig = defineConfig([
   {
     // An error printed whole can hold what a failed query was given.
     files: ["app/**", "components/**", "lib/**", "server/**", "*.ts"],
-    // The test runner's own settings never run in the app.
-    ignores: ["server/log.ts", "playwright*.config.ts"],
+    // The test runner's own settings, and unit tests beside the code, never
+    // run in the app.
+    ignores: [
+      "server/log.ts",
+      "playwright*.config.ts",
+      "**/*.test.ts",
+      "**/*.test.tsx",
+    ],
     rules: {
       "no-restricted-globals": [
         "error",

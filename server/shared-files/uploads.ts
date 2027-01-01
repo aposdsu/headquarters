@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
-import { sharedFiles } from "../db/schema.ts";
+import { chapterSettings, sharedFiles } from "../db/schema.ts";
 import {
   googleAnswer,
   GoogleBadResponse,
@@ -70,8 +70,16 @@ export type UploadProblem =
   /** Google won't let HQ change the file a new version is for. */
   | "cant-change";
 
+/** The chapter setting that keeps the chosen folder's name, as Drive had it. */
+export const FOLDER_NAME = "sharedFileUploadFolderName";
+
 export type UploadSetup =
-  | { state: "ready"; folderId: string; address: string }
+  | {
+      state: "ready";
+      folderId: string;
+      folderName: string | null;
+      address: string;
+    }
   | { state: "no-folder"; address: string }
   /** The files account isn't set, or (`ended`) Google ended its access. */
   | { state: "not-connected"; ended: boolean };
@@ -87,9 +95,17 @@ export async function uploadSetup(db: Database): Promise<UploadSetup> {
   }
   const address = connection.email;
   const folderId = settings.sharedFileUploadFolderId;
-  return folderId
-    ? { state: "ready", folderId, address }
-    : { state: "no-folder", address };
+  if (!folderId) return { state: "no-folder", address };
+  const [named] = await db
+    .select({ value: chapterSettings.value })
+    .from(chapterSettings)
+    .where(eq(chapterSettings.name, FOLDER_NAME));
+  return {
+    state: "ready",
+    folderId,
+    folderName: named?.value ?? null,
+    address,
+  };
 }
 
 /** What an officer is told when uploads aren't ready. */
@@ -291,14 +307,18 @@ export async function readUpload(
     : file;
 }
 
-/** Whether HQ's files account can use this as the upload folder. */
-export async function isUsableFolder(
+/**
+ * The folder's name when HQ's files account can use it as the upload folder,
+ * false when it can't, or what went wrong asking Google.
+ */
+export async function usableFolder(
   db: Database,
   id: string,
-): Promise<boolean | UploadProblem> {
+): Promise<{ name: string } | false | UploadProblem> {
   const read = await readFile(db, id);
   if ("ok" in read) {
-    return !read.ok.trashed && read.ok.mimeType === FOLDER_TYPE;
+    const { trashed, mimeType, name } = read.ok;
+    return !trashed && mimeType === FOLDER_TYPE ? { name } : false;
   }
   return read.failed === "refused" || read.failed === "not-found"
     ? false

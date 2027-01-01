@@ -158,4 +158,5 @@ export const deleteSheet = (chat: ChatView) => ({
   title: isYourself(chat) ? "Delete this chat?" : "Delete this chat for you?",
   body: <DeleteQuestion chat={chat} />,
   footer: <DeleteButtons chat={chat} />,
+  footerWeight: "equal" as const,
 });

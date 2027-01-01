@@ -730,6 +730,7 @@ function OpenCalendarForm({
               ? `Its ${plural(deleting.eventCount, "event")} ${deleting.eventCount === 1 ? "moves" : "move"} to another calendar. Nothing is deleted, and nobody is notified.`
               : "It has no events."
           }
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

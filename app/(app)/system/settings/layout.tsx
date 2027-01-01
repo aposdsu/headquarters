@@ -22,10 +22,12 @@ import { SettingsFrame, type FrameGroup } from "../../(shell)/settings/frame";
 // groups, tablet and desktop show the sub-navigation beside the group. A
 // system admin's own account is its own page, not one of these.
 
-/** Shared files are on for someone but no upload folder is chosen yet. */
-async function noUploadFolder(db: Database) {
-  if (!(await isOnForAnyone(db, "shared-files"))) return false;
-  return (await uploadSetup(db)).state !== "ready";
+/** What follows the documents size on the phone's Uploads row, or nothing. */
+async function uploadFolderSummary(db: Database) {
+  if (!(await isOnForAnyone(db, "shared-files"))) return "";
+  const setup = await uploadSetup(db);
+  if (setup.state !== "ready") return " · No folder yet";
+  return setup.folderName ? ` · ${setup.folderName}` : "";
 }
 
 export async function systemSettingsGroups(): Promise<FrameGroup[]> {
@@ -40,7 +42,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
     twoStep,
     mostPeople,
     meters,
-    noFolder,
+    folder,
   ] = await Promise.all([
     getChapterSettings(db),
     getAlertRecipients(db),
@@ -49,7 +51,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
     getTwoStepSettings(db),
     savedGroupLimit(db),
     shownMeters(db),
-    noUploadFolder(db),
+    uploadFolderSummary(db),
   ]);
   const theApp = "The app" as const;
   return [
@@ -75,7 +77,7 @@ export async function systemSettingsGroups(): Promise<FrameGroup[]> {
       label: "Uploads",
       href: "/system/settings/uploads",
       icon: "upload",
-      summary: `Documents up to ${uploads.documentCapBytes / 1024 / 1024} MB${noFolder ? " · No folder yet" : ""}`,
+      summary: `Documents up to ${uploads.documentCapBytes / 1024 / 1024} MB${folder}`,
     },
     {
       slug: "two-step",

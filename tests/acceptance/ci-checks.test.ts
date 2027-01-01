@@ -3136,6 +3136,20 @@ describe("A change to docs and to settings in agency.json", () => {
     );
   }, 240_000);
 
+  it("Confirm a change to only a Markdown file directly in design/ is docs-only", () => {
+    for (const event of ["pull_request", "merge_group", "workflow_dispatch"])
+      expectSkipped("design/colors.md", ["design/colors.md"], event, UNCHANGED);
+  }, 240_000);
+
+  it("Confirm a change to a non-Markdown file in design/, or a Markdown file in a design/ subfolder, is not docs-only", () => {
+    for (const event of ["pull_request", "merge_group", "workflow_dispatch"]) {
+      for (const file of ["design/logo.svg", "design/sub/notes.md"]) {
+        const got = said(file, [file], event, UNCHANGED);
+        expect(got.docs_only, got.what).toBe(false);
+      }
+    }
+  }, 240_000);
+
   it("Confirm a change to a command, or to any setting not known to be unread, runs everything", () => {
     const test = { ...SETTINGS.commands, test: "pnpm test --bail" };
     const others: [string, unknown][] = [

@@ -65,7 +65,7 @@ jobs:
           # agent and design files, and top-level markdown. content/*.md is
           # page text the app shows, so it isn't here.
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename')
-          app=$(grep -vE '^(tests/|docs/|\.github/|\.claude/|design-file/|\.impeccable/|[^/]+\.md$)' <<< "$files" || true)
+          app=$(grep -vE '^(tests/|docs/|\.github/|\.claude/|design-file/|design/[^/]+\.md$|\.impeccable/|[^/]+\.md$)' <<< "$files" || true)
           if [ -z "$app" ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
