@@ -74,17 +74,19 @@ export function eventCancelledEmail(input: {
     label: `${d.title}, ${when(d)}`,
     url: appUrl(`/events/${d.id}`),
   }));
-  const said = message ? `${cancelledBy ?? "They"} wrote:` : null;
   const text = [
     intro,
+    ...(message ? [`Reason: ${message}`] : []),
     ...(dates.length === 1
       ? [lines[0]!.url]
       : lines.map((l) => `${l.label}: ${l.url}`)),
-    ...(said ? ["", said, message!] : []),
     "",
   ].join("\n");
   const html = [
-    `<p style="margin:0 0 16px">${escapeHtml(intro)}</p>`,
+    `<p style="margin:0 0 ${message ? 4 : 16}px">${escapeHtml(intro)}</p>`,
+    ...(message
+      ? [`<p style="margin:0 0 16px">${escapeHtml(`Reason: ${message}`)}</p>`]
+      : []),
     ...(dates.length === 1
       ? []
       : [
@@ -92,12 +94,6 @@ export function eventCancelledEmail(input: {
             .map((l) => `<li>${link(l.url, l.label)}</li>`)
             .join("")}</ul>`,
         ]),
-    ...(said
-      ? [
-          `<p style="margin:0 0 4px">${escapeHtml(said)}</p>`,
-          `<p style="margin:0 0 16px">${escapeHtml(message!)}</p>`,
-        ]
-      : []),
   ].join("\n");
   return {
     kind: EMAIL_KIND,
@@ -182,6 +178,7 @@ export function sendEventCancelledEmails(send: Send = sendEmails): Handler {
             text: [
               { text: date.title, bold: true },
               { text: ` on ${dayOf(date.startsAt, timeZone)} is cancelled.` },
+              ...(date.message ? [{ text: `\nReason: ${date.message}` }] : []),
             ],
             href: `/events/${date.id}`,
           });

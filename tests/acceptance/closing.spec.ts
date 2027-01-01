@@ -22,6 +22,7 @@ import {
   saveDecisions,
 } from "../../server/actions/closing.ts";
 import {
+  deleteEvent,
   linkEvents,
   submitAttendance,
   updateEvent,
@@ -1692,95 +1693,55 @@ async function closedEventApproving(
   return ev;
 }
 
-async function openDeleteDialog(page: Page, eventId: string) {
-  await page.goto(`/events/${eventId}`);
-  await click(
-    page
-      .getByRole("button", { name: "More actions" })
-      .filter({ visible: true })
-      .first(),
-  );
-  await click(page.getByRole("menuitem", { name: "Delete event…" }));
-  const dialog = page.getByRole("dialog", { name: "Delete this event?" });
-  // Opening it asks the server what deleting would change first.
-  await expect(dialog).toBeVisible({ timeout: 30_000 });
-  return dialog;
-}
-
 test(
-  "Confirm deleting a closed event that gave credit says how many members lose the credit closing gave, with what each loses under it",
-  // A sheet on a phone and a dialog on a desktop hold the same box.
+  "Confirm an event that ended with participants, closed giving credit or not, has no Delete event… in More actions and the server refuses deleting it",
   { tag: "@both" },
   async ({ context, page }, testInfo) => {
     const organiser = await officer(`Org${tag()}`);
-    const ev = await closedEventApproving(organiser, (e) => [
+    const closed = await closedEventApproving(organiser, (e) => [
       e.approve,
       e.reject,
       e.excuse,
     ]);
+    const noCredit = await closedEventApproving(
+      organiser,
+      (e) => [e.approve, e.reject, e.excuse],
+      "rejected",
+    );
+    const notClosed = await endedEvent(organiser.id);
     await signIn(context, SEEDED.exec);
-    const dialog = await openDeleteDialog(page, ev.id);
-    const row = dialog.getByText("3 members lose the credit closing gave", {
-      exact: true,
-    });
-    await expect(row).toBeVisible();
-    await expect(
-      dialog.getByText(`${ev.service.name} 1h, ${ev.fellowship.name} 2h`, {
-        exact: true,
-      }),
-    ).toBeVisible();
-    await shot(page, testInfo, "delete-closed-event-credit");
-    // Asking changes nothing: the credit is still there.
-    await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
-    expect(await eventCredit(ev.id)).toHaveLength(6);
+
+    for (const ev of [closed, noCredit, notClosed]) {
+      await page.goto(`/events/${ev.id}`);
+      const more = page
+        .getByRole("button", { name: "More actions" })
+        .filter({ visible: true });
+      if (await more.count()) {
+        await click(more.first());
+        await expect(
+          page.getByRole("menuitem", { name: "Delete event…" }),
+        ).toHaveCount(0);
+        await page.keyboard.press("Escape");
+      }
+      await expect(
+        page.getByRole("button", { name: "Delete event…" }),
+      ).toHaveCount(0);
+      const [exec] = await getDb()
+        .select({ id: members.id })
+        .from(members)
+        .where(eq(members.email, SEEDED.exec));
+      const refused = await deleteEvent(
+        getDb(),
+        { memberId: exec!.id },
+        { id: ev.id },
+      );
+      expect(refused.ok, JSON.stringify(refused)).toBe(false);
+    }
+    await shot(page, testInfo, "no-delete-ended-event-with-people");
+    // Asking changed nothing: the credit is still there.
+    expect(await eventCredit(closed.id)).toHaveLength(6);
   },
 );
-
-test("Confirm deleting a closed event whose credit went to one member says 1 member loses the credit closing gave", async ({
-  context,
-  page,
-}) => {
-  const organiser = await officer(`Org${tag()}`);
-  const ev = await closedEventApproving(organiser, (e) => [e.approve]);
-  await signIn(context, SEEDED.exec);
-  const dialog = await openDeleteDialog(page, ev.id);
-  await expect(
-    dialog.getByText("1 member loses the credit closing gave", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    dialog.getByText(`${ev.service.name} 1h, ${ev.fellowship.name} 2h`, {
-      exact: true,
-    }),
-  ).toBeVisible();
-});
-
-test("Confirm deleting an event that isn't closed, or was closed giving no credit, has no row about credit", async ({
-  context,
-  page,
-}) => {
-  const organiser = await officer(`Org${tag()}`);
-  const notClosed = await endedEvent(organiser.id);
-  const noCredit = await closedEventApproving(
-    organiser,
-    (e) => [e.approve, e.reject, e.excuse],
-    "rejected",
-  );
-  await signIn(context, SEEDED.exec);
-
-  for (const ev of [notClosed, noCredit]) {
-    const dialog = await openDeleteDialog(page, ev.id);
-    // The box still has its other rows, so a missing one is not an empty page.
-    await expect(dialog.getByText(/members? lose their spot/)).toBeVisible();
-    await expect(dialog.getByText(/lose the credit closing gave/)).toHaveCount(
-      0,
-    );
-    await expect(dialog.getByText(/loses the credit closing gave/)).toHaveCount(
-      0,
-    );
-    await click(dialog.getByRole("button", { name: "Cancel", exact: true }));
-    await expect(dialog).toHaveCount(0);
-  }
-});
 
 test("Confirm how many are still undecided is said once: under Close event on desktop, and in the Attendance header on phones and tablets", async ({
   browser,

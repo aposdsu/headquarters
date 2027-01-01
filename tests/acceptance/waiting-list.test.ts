@@ -891,6 +891,7 @@ describe("Held spots and the last hours before sign-ups close", () => {
     const cancelled = await w.actions.cancelEvent(w.db, w.actor, {
       id,
       applyTo: "this",
+      message: "Rain.",
     });
     expect(cancelled.ok, text(cancelled)).toBe(true);
 

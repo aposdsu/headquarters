@@ -274,7 +274,7 @@ describe.each(["answer-lost", "done-then-down"] as const)(
       ]);
 
       await failOnce();
-      done(await cancelEvent(t.db, actor, { id }));
+      done(await cancelEvent(t.db, actor, { id, message: "Called off" }));
       await settle();
       expect(await hasFailed()).toBe(true);
       expect(await told()).toEqual([...afterAnswer, "cancelled"]);

@@ -364,7 +364,12 @@ describe("Submit attendance", { timeout: 90_000 }, () => {
     expect(await kept.todo(kept.listed)).toContain(SUBMIT);
     const w = await world();
     w.at(BEFORE);
-    must(await w.events.cancelEvent(w.db, w.as(w.creator), { id: w.eventId }));
+    must(
+      await w.events.cancelEvent(w.db, w.as(w.creator), {
+        id: w.eventId,
+        message: "Rain.",
+      }),
+    );
     await w.deliver(NEXT_DAY);
     expect(await w.everything(w.listed)).not.toContain(SUBMIT);
     expect(await w.everything(w.organiser)).not.toContain(CLOSE);
