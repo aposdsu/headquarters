@@ -33,7 +33,11 @@ const saved = process.env.APP_SWITCHES;
 async function member(first: string) {
   const [row] = await t.db
     .insert(members)
-    .values({ firstName: first, lastName: "Test", email: `${first}@example.com` })
+    .values({
+      firstName: first,
+      lastName: "Test",
+      email: `${first}@example.com`,
+    })
     .returning();
   await acceptInvitation(t.db, row!);
   // Push and email on for the kind, and a device to push to.
@@ -54,7 +58,10 @@ async function member(first: string) {
   return row!.id;
 }
 
-async function setSwitch(state: "off" | "some" | "everyone", inIt: string[] = []) {
+async function setSwitch(
+  state: "off" | "some" | "everyone",
+  inIt: string[] = [],
+) {
   await t.db.delete(featureSwitchAudience);
   await t.db.delete(featureSwitches);
   await t.db.insert(featureSwitches).values({ name: "notifications", state });
@@ -66,10 +73,7 @@ async function setSwitch(state: "off" | "some" | "everyone", inIt: string[] = []
   clearSwitchCache();
 }
 
-const notice = (
-  key: string,
-  memberId: string,
-): NewNotification => ({
+const notice = (key: string, memberId: string): NewNotification => ({
   key,
   memberId,
   category: "attendance",
@@ -114,7 +118,7 @@ describe("with the notifications switch off for everyone", () => {
   });
 
   it("sendNotificationToMembers makes no row and queues nothing", async () => {
-    const { key: _key, memberId: _id, ...rest } = notice("k2", ana);
+    const { memberId: _id, ...rest } = notice("k2", ana);
     await sendNotificationToMembers(t.db, [ana, ben], rest);
     expect(await rowsFor(ana)).toBe(0);
     expect(await rowsFor(ben)).toBe(0);
@@ -141,7 +145,10 @@ describe("with the notifications switch on for some people", () => {
   beforeEach(() => setSwitch("some", [ana]));
 
   it("makes a row, and queues a push and an email, only for the members in it", async () => {
-    await sendNotifications(t.db, [notice("k3:ana", ana), notice("k3:ben", ben)]);
+    await sendNotifications(t.db, [
+      notice("k3:ana", ana),
+      notice("k3:ben", ben),
+    ]);
     expect(await rowsFor(ana)).toBe(1);
     expect(await rowsFor(ben)).toBe(0);
     const work = await t.db.select().from(outbox);
@@ -155,7 +162,10 @@ describe("with the notifications switch on for everyone", () => {
   beforeEach(() => setSwitch("everyone"));
 
   it("makes a row for each member, and queues their email", async () => {
-    await sendNotifications(t.db, [notice("k4:ana", ana), notice("k4:ben", ben)]);
+    await sendNotifications(t.db, [
+      notice("k4:ana", ana),
+      notice("k4:ben", ben),
+    ]);
     expect(await rowsFor(ana)).toBe(1);
     expect(await rowsFor(ben)).toBe(1);
     expect(await queued()).toBeGreaterThan(0);
