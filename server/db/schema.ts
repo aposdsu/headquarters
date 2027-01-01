@@ -71,9 +71,6 @@ export const members = pgTable(
     // The birthday without its year, which profiles never show.
     birthdayMonth: smallint("birthday_month"),
     birthdayDay: smallint("birthday_day"),
-    // Unused: nothing reads or writes it. It stays until the version that still
-    // writes it has been replaced, and is dropped in a later change.
-    apoonlineId: text("apoonline_id").unique(),
     // The PNM class their APOonline record names, kept as written and shown in
     // place of the one worked out from their terms, unless an officer corrected
     // it (pnmClassCorrections). Null for everyone else.
