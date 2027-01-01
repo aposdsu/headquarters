@@ -108,7 +108,6 @@ export function WhoOwes({
   /** Members' emails are something the viewer may see: otherwise no button. */
   canCopyEmails: boolean;
 }) {
-  const columns = COLUMNS;
   const tabletUp = useMedia(TABLET_UP);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -360,7 +359,7 @@ export function WhoOwes({
                   <TableScroll>
                     <table className="w-full text-sm leading-5">
                       <thead className="bg-canvas-subtle text-xs leading-4.5 text-fg-muted">
-                        <tr className="h-9 text-left">{columns.map(header)}</tr>
+                        <tr className="h-9 text-left">{COLUMNS.map(header)}</tr>
                       </thead>
                       <tbody>
                         {shown.map((r) => (
@@ -426,7 +425,7 @@ export function WhoOwes({
                           <Link
                             href={`/money/members/${r.memberId}`}
                             prefetch={false}
-                            className="min-w-0 truncate after:absolute after:inset-0"
+                            className="min-w-0 wrap-anywhere after:absolute after:inset-0"
                           >
                             {r.name}
                           </Link>
