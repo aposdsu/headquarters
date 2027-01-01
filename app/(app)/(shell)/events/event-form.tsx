@@ -120,8 +120,17 @@ import {
 } from "./repeat-fields";
 
 /** A description with no words, picture or table in it. */
-const noContent = (html: string) =>
-  !/<(img|table)\b/.test(html) && !html.replace(/<[^>]*>/g, "").trim();
+const noContent = (html: string) => {
+  if (/<(img|table)\b/.test(html)) return false;
+  // Walks the text outside the tags: any character but a space is content.
+  let inTag = false;
+  for (const char of html) {
+    if (char === "<") inTag = true;
+    else if (char === ">") inTag = false;
+    else if (!inTag && char.trim() !== "") return false;
+  }
+  return true;
+};
 
 // The event form, after Google Calendar's: "New event" opens it empty with
 // sensible defaults, and "Edit event" opens it filled in. Desktop has two
