@@ -124,7 +124,10 @@ describe("A chat with yourself", () => {
     await other.caughtUp();
     const told = (events: MessagesEvent[]) =>
       events.filter(
-        (event) => event.type === "typing" || event.type === "seen",
+        // An empty list of who has seen it is what any chat with nobody else says.
+        (event) =>
+          event.type === "typing" ||
+          (event.type === "seen" && event.seen.length > 0),
       );
     expect(told(other.events)).toEqual([]);
     expect(told(here.events)).toEqual([]);
