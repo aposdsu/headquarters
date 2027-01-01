@@ -552,7 +552,7 @@ describe("Started without a review", () => {
     expect(notices.filter((x: any) => x.memberId === w.admin.id)).toEqual([
       {
         memberId: w.admin.id,
-        text: "Fall 2027 started without a review, so last term's officers carried on. Check who holds each position.",
+        text: "Fall 2027 started without a review, so last term's officers carried over. Check who holds each position.",
         bold: ["Fall 2027"],
         href: `/groups/assign?term=${fall}`,
         icon: "calendar-range",
