@@ -51,10 +51,8 @@ import {
   outbox,
 } from "../db/schema.ts";
 import type { DailyTask } from "../jobs/handlers.ts";
-import type { QStashClient } from "../jobs/qstash.ts";
 import {
   deliverSoon,
-  onlyWaits,
   OutOfTime,
   queuedWorkIn,
   queueSideEffect,
@@ -71,110 +69,42 @@ import { holdersOf } from "../permissions/last-admin.ts";
 import {
   GoogleBadResponse,
   GoogleConnectionBroken,
-  GoogleDailyLimit,
   GoogleNeedsPermission,
   GoogleRequestFailed,
-  GoogleTimeout,
   GoogleUnavailable,
   refusedForGood,
-  googleRequest,
   type GoogleDeps,
 } from "./client.ts";
-import { googleAddress, sameAddress } from "./accounts.ts";
+import { sameAddress } from "./accounts.ts";
 import { getGoogleConnection } from "./tokens.ts";
-import { googleUrl } from "./urls.ts";
+import {
+  API,
+  Anything,
+  CHECK_FROM_MS,
+  CalendarAnswer,
+  type Deps,
+  GUEST_LISTS_A_DAY,
+  GUEST_LISTS_KIND,
+  Made,
+  WAITED,
+  atOnce,
+  calendarUrl,
+  connectedAddress,
+  eventUrl,
+  googleEventId,
+  hqEventId,
+  isDown,
+  isGone,
+  remove,
+  request,
+  toThrow,
+  wasDeleted,
+} from "./calendar-sync/google-api.ts";
 
-// Carries out the outbox rows that keep the chapter's Google calendars in
-// line with HQ (queued from server/calendars.ts), and the daily check that
-// puts back anything changed in Google itself. Every call is made as HQ's
-// calendar account. HQ holds the master copy: Google is only made to match.
-
-const API = "https://www.googleapis.com/calendar/v3";
-const DAY_MS = 24 * 60 * 60 * 1000;
-// The daily check looks at events that ended up to a week ago, and every
-// upcoming one.
-const CHECK_FROM_MS = 7 * DAY_MS;
-// The daily check hides guests from each other on this many existing events a
-// day, so Google never gets a burst of writes.
-const GUEST_LISTS_A_DAY = 25;
-const GUEST_LISTS_KIND = "google-guest-lists";
 // How long Google may still carry out a write whose answer never came.
 const SENDING_MS = 10 * 60 * 1000;
 
-/** Google's client options, and the QStash to ask for deliveries (tests pass a fake). */
-type Deps = GoogleDeps & { qstash?: QStashClient | null };
-
-const Anything = z.unknown();
-const Made = z.object({ id: z.string().min(1) });
-const CalendarAnswer = z.object({ summary: z.string().optional() });
-
-/** Google's id for an HQ event: its id without hyphens, which is base32hex. */
-export function googleEventId(eventId: string): string {
-  return eventId.replaceAll("-", "").toLowerCase();
-}
-
-/** The HQ event a Google id was made from, or null for one HQ didn't make. */
-function hqEventId(googleId: string): string | null {
-  const parts =
-    /^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(
-      googleId,
-    );
-  return parts && parts.slice(1).join("-");
-}
-
-function calendarUrl(googleCalendarId: string, rest = ""): string {
-  return `${API}/calendars/${encodeURIComponent(googleCalendarId)}${rest}`;
-}
-
-function eventUrl(googleCalendarId: string, googleId: string, rest = "") {
-  return calendarUrl(googleCalendarId, `/events/${googleId}${rest}`);
-}
-
-/** Google answered that it was deleted, not only that it can't be found. */
-const wasDeleted = (error: unknown) =>
-  error instanceof GoogleRequestFailed && error.status === 410;
-
-/** Google answered that the calendar or event isn't there. */
-function isGone(error: unknown): boolean {
-  return (
-    error instanceof GoogleRequestFailed &&
-    (error.status === 404 || error.status === 410)
-  );
-}
-
-function request<T>(
-  db: Database,
-  deps: Deps,
-  url: string,
-  schema: z.ZodType<T>,
-  init: {
-    method?: string;
-    body?: unknown;
-    headers?: Record<string, string>;
-    once?: boolean;
-  } = {},
-): Promise<T> {
-  return googleRequest(
-    { db, account: "calendar", url: googleUrl(url, deps.env), schema, ...init },
-    deps,
-  );
-}
-
-/** Deletes something at Google that may already be gone. */
-async function remove(db: Database, deps: Deps, url: string) {
-  try {
-    await request(db, deps, url, Anything, { method: "DELETE" });
-  } catch (error) {
-    if (!isGone(error)) throw error;
-  }
-}
-
-// Calendars.
-
 const CalendarPayload = z.object({ calendarId: z.uuid() });
-
-/** The address of the calendar account HQ acts as now. */
-const connectedAddress = (deps: Deps) => googleAddress("calendar", deps.env);
 
 async function readCalendar(db: Database, id: string) {
   const [calendar] = await db
@@ -487,29 +417,6 @@ async function leavePublic(
     if ((await copyOf(db, eventId)) === id) await recordCopy(db, eventId, null);
   }
 }
-
-/**
- * Which of several failures the work ends with: the one that's tried again
- * soonest. An ordinary failure is, then a limit, then running out of time. The
- * rest wait until something else changes, so they never hide those.
- */
-const toThrow = (errors: unknown[]) =>
-  errors.find((error) => !onlyWaits(error)) ??
-  errors.find((error) => !(error instanceof Waiting)) ??
-  errors.find((error) => error instanceof OutOfTime) ??
-  errors[0];
-
-/** Nothing else asked of Google now would get through either. */
-const isDown = (error: unknown) =>
-  error instanceof GoogleUnavailable ||
-  error instanceof GoogleTimeout ||
-  error instanceof GoogleDailyLimit ||
-  error instanceof GoogleConnectionBroken ||
-  // What fetch throws when the connection fails.
-  error instanceof TypeError;
-
-/** The step that says making a calendar has waited out one 5xx. */
-const WAITED = "waited";
 
 /**
  * Makes a limited calendar in Google. When that fails, the events waiting for
@@ -1999,9 +1906,6 @@ async function tellCalendarManagers(
   });
   if (queued) await deliverSoon(deps.qstash);
 }
-
-/** Runs a step at once, for the repairs the daily check makes itself. */
-const atOnce: Step = (_name, fn) => fn();
 
 /**
  * Compares each chapter calendar's recent and upcoming events in Google with
