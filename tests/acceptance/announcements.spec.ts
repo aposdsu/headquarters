@@ -1958,31 +1958,39 @@ async function addPicture(page: Page, browser: Browser) {
   return { key, row };
 }
 
+/** Deletes every announcement a poster left, posted or not, so no row shows in other tests. */
+const removeAnnouncements = (posterId: string) =>
+  query("delete from announcements where posted_by = $1", [posterId]);
+
 test("Confirm leaving a new announcement without saving deletes the picture added to it, from storage and its record", async ({
   browser,
   context,
   page,
 }, testInfo) => {
   const poster = await makePoster();
-  await signIn(context, poster.email);
-  await openForm(page);
-  await textBox(page).fill(textOf("Never posted"));
-  const picture = await addPicture(page, browser);
-  expect(await r2Keys()).toContain(picture.key);
+  try {
+    await signIn(context, poster.email);
+    await openForm(page);
+    await textBox(page).fill(textOf("Never posted"));
+    const picture = await addPicture(page, browser);
+    expect(await r2Keys()).toContain(picture.key);
 
-  await cancelForm(page);
-  await click(leaveDialog(page).getByRole("button", { name: "Leave" }));
-  await onManage(page);
+    await cancelForm(page);
+    await click(leaveDialog(page).getByRole("button", { name: "Leave" }));
+    await onManage(page);
 
-  await expect
-    .poll(async () => (await picture.row())?.deletedAt ?? null, {
-      timeout: 15_000,
-    })
-    .not.toBeNull();
-  await expect
-    .poll(() => r2Keys(), { timeout: 15_000 })
-    .not.toContain(picture.key);
-  await shot(page, testInfo, "left-announcement-picture-deleted");
+    await expect
+      .poll(async () => (await picture.row())?.deletedAt ?? null, {
+        timeout: 15_000,
+      })
+      .not.toBeNull();
+    await expect
+      .poll(() => r2Keys(), { timeout: 15_000 })
+      .not.toContain(picture.key);
+    await shot(page, testInfo, "left-announcement-picture-deleted");
+  } finally {
+    await removeAnnouncements(poster.id);
+  }
 });
 
 test("Confirm posting a new announcement keeps the picture added to it", async ({
@@ -1991,37 +1999,41 @@ test("Confirm posting a new announcement keeps the picture added to it", async (
   page,
 }, testInfo) => {
   const poster = await makePoster();
-  const { type } = await makeAudience("Kept");
-  const text = textOf("Posted with a picture");
-  await signIn(context, poster.email);
-  await openForm(page);
-  await textBox(page).fill(text);
-  const picture = await addPicture(page, browser);
-  await choose(whoFor(page), "Some account types");
-  await page.getByRole("checkbox", { name: new RegExp(`^Actives`) }).uncheck();
-  await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
-  await click(postButton(page));
-  await confirmPost(page);
-  await expect(said(page, "Posted.")).toBeVisible();
-  await expect(rowOf(page, text)).toBeVisible();
+  try {
+    const { type } = await makeAudience("Kept");
+    const text = textOf("Posted with a picture");
+    await signIn(context, poster.email);
+    await openForm(page);
+    await textBox(page).fill(text);
+    const picture = await addPicture(page, browser);
+    await choose(whoFor(page), "Some account types");
+    await page.getByRole("checkbox", { name: new RegExp(`^Actives`) }).uncheck();
+    await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
+    await click(postButton(page));
+    await confirmPost(page);
+    await expect(said(page, "Posted.")).toBeVisible();
+    await expect(rowOf(page, text)).toBeVisible();
 
-  // Leaving the edit form of the posted announcement runs the same clean-up
-  // that deletes unsaved pictures; the picture is in use, so it must survive.
-  await click(
-    rowOf(page, text).getByRole("button", {
-      name: /^More for .*announcement$/,
-    }),
-  );
-  await click(page.getByRole("menuitem", { name: "Edit…" }));
-  await expect(textBox(page)).toHaveValue(text);
-  await expect(page.getByText("flyer.jpg").first()).toBeVisible();
-  await cancelForm(page);
-  const leave = leaveDialog(page).getByRole("button", { name: "Leave" });
-  if (await leave.isVisible()) await click(leave);
-  await onManage(page);
-  await expect(rowOf(page, text)).toBeVisible();
+    // Leaving the edit form of the posted announcement runs the same clean-up
+    // that deletes unsaved pictures; the picture is in use, so it must survive.
+    await click(
+      rowOf(page, text).getByRole("button", {
+        name: /^More for .*announcement$/,
+      }),
+    );
+    await click(page.getByRole("menuitem", { name: "Edit…" }));
+    await expect(textBox(page)).toHaveValue(text);
+    await expect(page.getByText("flyer.jpg").first()).toBeVisible();
+    await cancelForm(page);
+    const leave = leaveDialog(page).getByRole("button", { name: "Leave" });
+    if (await leave.isVisible()) await click(leave);
+    await onManage(page);
+    await expect(rowOf(page, text)).toBeVisible();
 
-  expect((await picture.row())?.deletedAt ?? null).toBeNull();
-  expect(await r2Keys()).toContain(picture.key);
-  await shot(page, testInfo, "posted-announcement-picture-kept");
+    expect((await picture.row())?.deletedAt ?? null).toBeNull();
+    expect(await r2Keys()).toContain(picture.key);
+    await shot(page, testInfo, "posted-announcement-picture-kept");
+  } finally {
+    await removeAnnouncements(poster.id);
+  }
 });
