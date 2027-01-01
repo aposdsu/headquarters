@@ -9,6 +9,7 @@ import { saysPhone } from "@/lib/device";
 import { wallInstant } from "@/lib/event-reminder";
 import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
 import { SkeletonRows } from "@/components/ui/skeleton";
+import { getPreference, preferenceFrom } from "@/server/preferences";
 import { getCalendarView } from "@/server/actions/calendar-view";
 import {
   daysBetween,
@@ -38,7 +39,11 @@ import { capFigure } from "../requirements/figures";
 import { DraftsDrawer, type DraftRow } from "./drafts-drawer";
 import { draftSummary } from "./draft-form";
 import { EventsCalendar } from "./events-calendar";
-import { SummaryProvider, SummaryToggle } from "./summary-toggle";
+import {
+  FiltersToggle,
+  SummaryProvider,
+  SummaryToggle,
+} from "./summary-toggle";
 
 // The Events page: every chapter event the member can see, as a list or, with
 // `month-calendar` on, on a calendar (Day, Week and Month), with their own
@@ -61,6 +66,9 @@ const SHOWS: Record<string, Show> = {
 export default async function EventsPage({ searchParams }: Props) {
   await connection();
   const [access, jar] = await Promise.all([getRequestAccess(), cookies()]);
+  const sidebars = access
+    ? await getPreference(getDb(), access, "events-sidebars")
+    : preferenceFrom("events-sidebars", undefined);
   const canCreate =
     !!access &&
     (editsACalendar(access) || can(access, "suggest-events")) &&
@@ -83,13 +91,21 @@ export default async function EventsPage({ searchParams }: Props) {
       ? "credit"
       : VIEWS.find((v) => v === params.view);
   return (
-    <SummaryProvider hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}>
+    <SummaryProvider
+      hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}
+      filtersHidden={sidebars.filtersHidden}
+      widths={{
+        summary: sidebars.summaryWidth,
+        filters: sidebars.filtersWidth,
+      }}
+    >
       <Page
         title="Events"
         width="full"
         actions={
           (column || canCreate) && (
             <>
+              {column && <FiltersToggle />}
               {column && <SummaryToggle reading={reading} />}
               {drafts !== undefined && <DraftsDrawer rows={drafts} />}
               {canCreate && (
