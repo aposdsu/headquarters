@@ -73,7 +73,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /api/blog/posts | Everyone signed in |
 | GET /api/email-state | No sign-in |
 | GET /api/google-sign-in | No sign-in |
-| GET /api/invitations-from | Everyone signed in |
 | GET /api/link-preview/image | Everyone signed in |
 | GET /api/messages/events | Everyone signed in |
 | GET /api/messages/people | Everyone signed in |
@@ -304,6 +303,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | invitations.changeInvitationEmail | Invite and import members |
 | invitations.inviteMember | Invite and import members |
 | invitations.resendInvitation | Invite and import members |
+| invitations.sendHeldInvitations | Invite and import members |
 | ledger.addEntry | Manage the ledger |
 | ledger.deleteEntry | Manage the ledger |
 | ledger.downloadLedger | Manage the ledger, with Download CSVs too |
