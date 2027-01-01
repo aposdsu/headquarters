@@ -374,7 +374,7 @@ export function WhoOwes({
                               <Link
                                 href={`/money/members/${r.memberId}`}
                                 prefetch={false}
-                                className="flex items-center gap-2 after:absolute after:inset-y-0 after:left-0 after:w-[100cqw] md:whitespace-nowrap"
+                                className="flex items-center gap-2 after:absolute after:inset-y-0 after:left-0 after:w-[100cqw]"
                               >
                                 <MemberAvatar initials={r.initials} size={24} />
                                 <span className="min-w-0 wrap-anywhere">
