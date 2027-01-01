@@ -17,7 +17,9 @@ export async function withParticipants(
   eventIds: string[],
 ): Promise<Set<string>> {
   if (!eventIds.length) return new Set();
-  const [signUps, waiting, guests, checkIns, given] = await Promise.all([
+  // One after another: a transaction runs one query at a time.
+  const rows = [];
+  for (const query of [
     db
       .select({ id: eventSignUps.eventId })
       .from(eventSignUps)
@@ -43,10 +45,8 @@ export async function withParticipants(
       .select({ id: credits.eventId })
       .from(credits)
       .where(inArray(credits.eventId, eventIds)),
-  ]);
-  return new Set(
-    [...signUps, ...waiting, ...guests, ...checkIns, ...given].flatMap((r) =>
-      r.id ? [r.id] : [],
-    ),
-  );
+  ]) {
+    rows.push(...(await query));
+  }
+  return new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
 }
