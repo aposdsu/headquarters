@@ -5,6 +5,7 @@ import { signIn } from "../support/auth";
 import { test, expect as baseExpect } from "../support/test";
 import { getDb } from "../../server/db/index.ts";
 import {
+  calendars,
   credits,
   eventCheckIns,
   eventCredits,
@@ -16,7 +17,14 @@ import {
   notifications,
   requirementTerms,
 } from "../../server/db/schema.ts";
-import { createRequirement } from "../../server/actions/requirements.ts";
+import {
+  createRequirement,
+  deleteRequirement,
+} from "../../server/actions/requirements.ts";
+import {
+  createCalendar,
+  deleteCalendar,
+} from "../../server/actions/calendars.ts";
 import {
   cancelEvent,
   createEvent,
@@ -630,12 +638,68 @@ test.describe("Cancel before delete", () => {
   });
 
   test("Confirm deleting a calendar never deletes an event with participants that isn't cancelled", async () => {
-    // Only the rule itself can be reached without a calendar's own screens: the
-    // event delete refuses, whoever asks. Calendar and requirement deletion are
-    // covered where they live (calendar-settings.test.ts, requirements).
-    const ev = await makeEventWith();
-    const refused = await deleteEvent(db(), await asExec(), { id: ev.id });
-    expect(refused.ok).toBe(false);
+    const calendar = await createCalendar(db(), await asExec(), {
+      name: `Calendar ${tag()}`,
+    });
+    if (!calendar.ok) throw new Error(JSON.stringify(calendar));
+    const ev = await makeEvent({ calendarId: calendar.data.id });
+    const person = await putOn(ev.id, "sign-up");
+    expect((await getEvent(db(), ev.id))?.calendarId).toBe(calendar.data.id);
+
+    const deleted = await deleteCalendar(db(), await asExec(), {
+      id: calendar.data.id,
+    });
+    const gone = await db()
+      .select({ id: calendars.id })
+      .from(calendars)
+      .where(eq(calendars.id, calendar.data.id));
+    // Either the calendar refuses to go, or it goes and the event is kept.
+    expect(deleted.ok || gone.length === 1, JSON.stringify(deleted)).toBe(true);
     expect(await exists(ev.id)).toBe(true);
+    const signUps = await db()
+      .select()
+      .from(eventSignUps)
+      .where(eq(eventSignUps.eventId, ev.id));
+    expect(signUps.map((r) => r.memberId)).toEqual([person.id]);
+    expect((await getEvent(db(), ev.id))?.cancelled ?? null).toBeNull();
+  });
+
+  test("Confirm deleting a requirement an event gives credit for never deletes the event or its participants", async () => {
+    const extra = await createRequirement(db(), await asExec(), {
+      name: `Extra ${tag()}`,
+      kind: "hours",
+    });
+    if (!extra.ok) throw new Error(JSON.stringify(extra));
+    const main = await createRequirement(db(), await asExec(), {
+      name: `Main ${tag()}`,
+      kind: "hours",
+    });
+    if (!main.ok) throw new Error(JSON.stringify(main));
+    const ev = await makeEvent({
+      attendCredit: [
+        { requirementId: main.data.id, credit: "1h" },
+        { requirementId: extra.data.id, credit: "1h" },
+      ],
+    });
+    const person = await putOn(ev.id, "sign-up");
+
+    // Its main requirement can't go while the event is upcoming.
+    const refused = await deleteRequirement(db(), await asExec(), {
+      id: main.data.id,
+    });
+    expect(refused.ok, JSON.stringify(refused)).toBe(false);
+    expect(await exists(ev.id)).toBe(true);
+
+    // A requirement it also gives credit for can go; the event stays.
+    const done = await deleteRequirement(db(), await asExec(), {
+      id: extra.data.id,
+    });
+    expect(done.ok, JSON.stringify(done)).toBe(true);
+    expect(await exists(ev.id)).toBe(true);
+    const signUps = await db()
+      .select()
+      .from(eventSignUps)
+      .where(eq(eventSignUps.eventId, ev.id));
+    expect(signUps.map((r) => r.memberId)).toEqual([person.id]);
   });
 });
