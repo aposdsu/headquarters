@@ -8,7 +8,6 @@ import { pathToFileURL } from "node:url";
 import Papa from "papaparse";
 
 const HEADINGS = [
-  "APOonline ID",
   "Full Name",
   "First Name",
   "Preferred First Name",
@@ -42,7 +41,8 @@ const HEADINGS = [
   "Nickname",
 ] as const;
 
-type Row = Record<(typeof HEADINGS)[number], string>;
+/** One row. `key` says who it is for a test to look up; it is never written. */
+type Row = Record<(typeof HEADINGS)[number], string> & { key: string };
 
 const FIRST = [
   "Zoë",
@@ -112,7 +112,7 @@ export const KINDS = {
   "": 2,
 } as const;
 
-/** The people the file repeats or gets wrong, by APOonline ID, for a test to look up. */
+/** The people the file repeats or gets wrong, by the key the rows carry, for a test to look up. */
 export const ODD = {
   /** Two accounts for one person: another ID, no email on the second. */
   secondAccount: { first: "900001", second: "990001" },
@@ -126,6 +126,10 @@ export const ODD = {
   impossibleBirthday: "900007",
   isoBirthday: "900008",
   oldClass: "900620",
+  /** Dates written as APOonline writes them: "January 4, 2015". */
+  writtenDates: "900011",
+  /** A graduation class that is not one of the chapter's terms. */
+  oldGraduationClass: "900012",
   spaces: "900009",
   /** Whose last name differs in the later export. */
   renamed: "900010",
@@ -154,7 +158,7 @@ export function madeUpExport({ later = false } = {}): string {
     const contact = n % 3 === 0 ? address : n % 2 === 0 ? "Hidden" : "";
     const joined = alum ? 1990 + (n % 34) : 2023 + (n % 4);
     return {
-      "APOonline ID": String(900000 + n),
+      key: String(900000 + n),
       "Full Name": `${first} ${last}`,
       "First Name": first,
       "Preferred First Name": n % 9 === 0 ? "Ace" : "",
@@ -194,7 +198,7 @@ export function madeUpExport({ later = false } = {}): string {
     };
   });
 
-  const by = (id: string) => rows.find((r) => r["APOonline ID"] === id)!;
+  const by = (id: string) => rows.find((r) => r.key === id)!;
   const set = (id: string, cells: Partial<Row>) => Object.assign(by(id), cells);
 
   set(ODD.secondAccount.first, {
@@ -215,24 +219,30 @@ export function madeUpExport({ later = false } = {}): string {
     "Last Name": " García  ",
     "Login Email": " member9@example.com ",
   });
+  set(ODD.writtenDates, {
+    "Date Registered": "January 4, 2015",
+    "Date Last Logged In": "December 9, 2026",
+    Birthday: "March 3, 2004",
+  });
+  set(ODD.oldGraduationClass, { "Graduation Class": "Fall 1987" });
   if (later) set(ODD.renamed, { "Last Name": "Newlywed" });
 
   rows.splice(60, 0, {
     ...by(ODD.secondAccount.first),
-    "APOonline ID": ODD.secondAccount.second,
+    key: ODD.secondAccount.second,
     "Login Email": "Hidden",
     "Contact Email": "",
   });
   rows.splice(61, 0, {
     ...by(ODD.sharedEmail.first),
-    "APOonline ID": ODD.sharedEmail.second,
+    key: ODD.sharedEmail.second,
     "Login Email": "Member2@Example.com",
   });
   rows.splice(62, 0, { ...by(ODD.repeatedRow) });
   const empty = Object.fromEntries(HEADINGS.map((h) => [h, ""])) as Row;
   rows.unshift({
     ...empty,
-    "APOonline ID": ODD.system,
+    key: ODD.system,
     "First Name": "System",
     "Last Name": "Account",
     "Account Type": "System",
@@ -240,7 +250,7 @@ export function madeUpExport({ later = false } = {}): string {
   if (later) {
     rows.push({
       ...empty,
-      "APOonline ID": "990100",
+      key: "990100",
       "First Name": "Nell",
       "Last Name": "Newcomer",
       "Login Email": "newcomer@example.com",

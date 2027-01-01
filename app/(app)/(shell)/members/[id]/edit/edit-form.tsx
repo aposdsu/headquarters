@@ -420,8 +420,7 @@ function OpenEditProfileForm({
           do nothing. */}
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-          Editing a profile needs JavaScript. Turn it on in your browser to save
-          your changes.
+          This page needs JavaScript. Turn it on in your browser.
         </p>
       </noscript>
       <KeptNotice thing="member" busy={saving} />
@@ -655,7 +654,7 @@ function OpenEditProfileForm({
             <Field
               id="pnm-class"
               label="PNM class"
-              hint="The app works it out from the first term they had a status, or takes it from the import. Choose another one only to correct it."
+              hint="Set from their first term or the import. Change it only to correct it."
             >
               {(props) => (
                 <select

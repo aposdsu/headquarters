@@ -18,74 +18,29 @@ export const METER_LABELS: Record<Meter, string> = {
   messages: "Messages",
 };
 
+/** An alert's fixed levels, and who it goes to. */
 export type Alert = {
-  on: boolean;
   /** Percent of the limit. */
   first: number;
   second: number | null;
   /** Database hours only: also when the month is on pace to run out. */
   pace: boolean;
-  /** The system admin. */
-  me: boolean;
-  advisor: boolean;
-  memberIds: string[];
 };
 
-const OFF: Alert = {
-  on: false,
-  first: 80,
-  second: null,
-  pace: false,
-  me: true,
-  advisor: false,
-  memberIds: [],
+/** Every alert is always on at these levels; only who gets them is chosen. */
+export const ALERT_LEVELS: Record<Meter, Alert> = {
+  "database-hours": { first: 50, second: 80, pace: true },
+  emails: { first: 80, second: null, pace: false },
+  jobs: { first: 80, second: null, pace: false },
+  storage: { first: 80, second: null, pace: false },
+  messages: { first: 60, second: 80, pace: false },
 };
-
-export const ALERT_DEFAULTS: Record<Meter, Alert> = {
-  "database-hours": {
-    on: true,
-    first: 50,
-    second: 80,
-    pace: true,
-    me: true,
-    advisor: true,
-    memberIds: [],
-  },
-  emails: OFF,
-  jobs: OFF,
-  storage: OFF,
-  messages: { ...OFF, on: true, first: 60, second: 80, advisor: true },
-};
-
-/** "Database hours on; 3 off", "2 on; 2 off", "All 4 on" or "All off", of the meters shown. */
-export function alertsSummary(
-  alerts: Record<Meter, Alert>,
-  shown: readonly Meter[],
-): string {
-  const on = shown.filter((m) => alerts[m].on);
-  if (on.length === 0) return "All off";
-  const off = shown.length - on.length;
-  if (off === 0) return `All ${on.length} on`;
-  const names = on.length === 1 ? METER_LABELS[on[0]] : on.length;
-  return `${names} on; ${off} off`;
-}
 
 /**
- * "At 50% and 80% · System admin, Advisor", or "Off". Past two people the rest
- * are counted: "System admin, Advisor and 3 more".
+ * "System admins only", "System admins and 2 more": who gets the alerts, the
+ * one choice there. The advisor's address and each chosen person count.
  */
-export function alertSummary(alert: Alert, memberNames: string[]): string {
-  if (!alert.on) return "Off";
-  const levels = [alert.first, alert.second]
-    .filter((level) => level !== null)
-    .map((level) => `${level}%`)
-    .join(" and ");
-  const who = [
-    alert.me && "System admin",
-    alert.advisor && "Advisor",
-    ...memberNames,
-  ].filter(Boolean);
-  const named = who.slice(0, 2).join(", ");
-  const more = who.length > 2 ? ` and ${who.length - 2} more` : "";
-  return `At ${levels} · ${named}${more}`;
+export function recipientsSummary(chosen: number, advisor: boolean): string {
+  const more = chosen + (advisor ? 1 : 0);
+  return more === 0 ? "System admins only" : `System admins and ${more} more`;
 }

@@ -465,7 +465,6 @@ const CASES: Record<string, Case> = {
             name: "",
             email: "",
             apoonline: {
-              "APOonline ID": "ao-1001",
               "First Name": "Ana",
               "Last Name": "Import",
               "Login Email": "ana@example.test",
@@ -518,6 +517,10 @@ const NOT_NEW_FROM_THE_ID = [
   // The id is the batch's. It changes members who are already there, to what
   // this send holds.
   "members.update-from-list",
+  // The id is the draft's. Saving it again replaces the draft with what was
+  // sent, and discarding one that's gone is refused.
+  "event-drafts.save",
+  "event-drafts.discard",
   // The id is of something that's already there, and there's nothing typed
   // that a second try could change: it moves, removes, ticks or sends on.
   "account-types.delete",

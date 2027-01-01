@@ -20,7 +20,7 @@ import { hasGoogleSignIn } from "../email-change.ts";
 import { CALENDAR_PROVIDER } from "../google/member-calendar.ts";
 import type { HookContext } from "../sessions.ts";
 import { forgetResetLinks, NO_LINK_EMAIL } from "./password-reset.ts";
-import { escapeHtml, link, sendEmails } from "./send.ts";
+import { escapeHtml, sendEmails, type Email } from "./send.ts";
 
 // The email telling someone their password was changed, or that one was set for
 // an account that had none, and what to do if it wasn't them. It holds no
@@ -160,66 +160,86 @@ export function sendPasswordChangedEmail(
       settings.timeZone,
       "EEE, MMM d 'at' h:mm a",
     );
-    const greeting = member ? `Hi ${shownFirstName(member)},` : "Hi,";
-    const google =
-      googleEnded && calendarEnded
-        ? ", and Google sign-in and Google Calendar were disconnected"
-        : googleEnded
-          ? ", and Google sign-in was disconnected"
-          : calendarEnded
-            ? ", and Google Calendar was disconnected"
-            : "";
-    const connectAgain =
-      googleEnded && calendarEnded
-        ? "You can connect them again in Settings, under Account and Google Calendar."
-        : googleEnded
-          ? "You can connect Google again in Settings, under Account."
-          : calendarEnded
-            ? "You can connect Google Calendar again in Settings, under Google Calendar."
-            : null;
-    const happened = first
-      ? `A password was set for your ${app} account on ${when}${google}.`
-      : `Your password was changed on ${when}${google}.`;
-    const signsIn = googleEnded
-      ? " You can sign in with the password and your email."
-      : " You can sign in with it and your email.";
-    const lines = member
-      ? {
-          what: `${happened}${first ? signsIn : ""} If that wasn't you, reset it now:`,
-          link: appUrl("/forgot-password"),
-          after: [NO_LINK_EMAIL, ...(connectAgain ? [connectAgain] : [])],
-        }
-      : // The system admin's login has no name, and only the recovery command
-        // gives it a new password.
-        {
-          what: `${happened} If that wasn't you, run the recovery command. It sets a new password and signs out every device. ${app}'s README says how, under Recovering the system admin login.`,
-        };
     await send({
       db,
       jobKey: jobKey(memberId, changeId),
       emails: [
-        {
-          kind: PASSWORD_CHANGED_KIND,
-          to: { ...(member && { name: memberName(member) }), address: to },
-          subject: first
-            ? `A password was set for your ${app} account`
-            : `Your ${app} password was changed`,
-          text: `${greeting}\n\n${lines.what}\n${lines.link ? `${[lines.link, ...lines.after].join("\n\n")}\n` : ""}`,
-          html: [
-            escapeHtml(greeting),
-            escapeHtml(lines.what),
-            ...(lines.link
-              ? [
-                  link(lines.link, "Reset your password"),
-                  ...lines.after.map(escapeHtml),
-                ]
-              : []),
-          ]
-            .map((p) => `<p>${p}</p>`)
-            .join("\n"),
-          footer: `This email is about your ${app} account, so it always comes.`,
-        },
+        passwordChangedEmail({
+          app,
+          when,
+          address: to,
+          member: member
+            ? { name: memberName(member), firstName: shownFirstName(member) }
+            : null,
+          first,
+          googleEnded,
+          calendarEnded,
+        }),
       ],
     });
+  };
+}
+
+/** The email about a password being set or changed. */
+export function passwordChangedEmail(input: {
+  app: string;
+  when: string;
+  address: string;
+  /** Null for the system admin's login, which has no name. */
+  member: { name: string; firstName: string } | null;
+  first: boolean;
+  googleEnded: boolean;
+  calendarEnded: boolean;
+}): Email {
+  const { app, when, member, first, googleEnded, calendarEnded } = input;
+  const greeting = member ? `Hi ${member.firstName},` : "Hi,";
+  const google =
+    googleEnded && calendarEnded
+      ? ", and Google sign-in and Google Calendar were disconnected"
+      : googleEnded
+        ? ", and Google sign-in was disconnected"
+        : calendarEnded
+          ? ", and Google Calendar was disconnected"
+          : "";
+  const connectAgain =
+    googleEnded && calendarEnded
+      ? "You can connect them again in Settings, under Account and Google Calendar."
+      : googleEnded
+        ? "You can connect Google again in Settings, under Account."
+        : calendarEnded
+          ? "You can connect Google Calendar again in Settings, under Google Calendar."
+          : null;
+  const happened = first
+    ? `A password was set for your ${app} account on ${when}${google}.`
+    : `Your password was changed on ${when}${google}.`;
+  const signsIn = googleEnded
+    ? " You can sign in with the password and your email."
+    : " You can sign in with it and your email.";
+  const lines = member
+    ? {
+        what: `${happened}${first ? signsIn : ""} If that wasn't you, reset it now:`,
+        link: appUrl("/forgot-password"),
+        after: [NO_LINK_EMAIL, ...(connectAgain ? [connectAgain] : [])],
+      }
+    : // The system admin's login has no name, and only the recovery command
+      // gives it a new password.
+      {
+        what: `${happened} If that wasn't you, run the recovery command. It sets a new password and signs out every device. ${app}'s README says how, under Recovering the system admin login.`,
+      };
+  return {
+    kind: PASSWORD_CHANGED_KIND,
+    to: { ...(member && { name: member.name }), address: input.address },
+    subject: first
+      ? `A password was set for your ${app} account`
+      : `Your ${app} password was changed`,
+    text: `${greeting}\n\n${lines.what}\n${lines.link ? `${[lines.link, ...lines.after].join("\n\n")}\n` : ""}`,
+    html: [escapeHtml(greeting), escapeHtml(lines.what)]
+      .map((p) => `<p>${p}</p>`)
+      .join("\n"),
+    ...(lines.link && {
+      action: { label: "Reset your password", url: lines.link },
+      after: lines.after.map((p) => `<p>${escapeHtml(p)}</p>`).join("\n"),
+    }),
+    footer: `This email is about your ${app} account, so it always comes.`,
   };
 }

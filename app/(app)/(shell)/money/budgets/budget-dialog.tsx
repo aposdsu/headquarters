@@ -24,7 +24,7 @@ import { cn, within15s, couldnt } from "@/lib/utils";
 import { createBudget, setBudgetAudience, updateBudget } from "../actions";
 import { refusals, WIDE } from "../dialogs";
 
-// New budget, Edit budget and "Who can see this budget". The actions hold
+// New budget, Edit budget and "Visibility". The actions hold
 // every rule; the dialog checks only what it can before sending.
 
 /** A group or position a budget can be for, or a group or member who can see one. */
@@ -184,7 +184,7 @@ export function BudgetDialog({
 
   const title =
     mode === "audience"
-      ? "Who can see this budget"
+      ? "Visibility"
       : mode === "edit"
         ? "Edit budget"
         : "New budget";
@@ -296,7 +296,7 @@ export function BudgetDialog({
           {mode !== "edit" && (
             <fieldset className="flex flex-col gap-2">
               {mode === "new" && (
-                <legend className="font-semibold">Who can see this</legend>
+                <legend className="font-semibold">Visibility</legend>
               )}
               <p className={cn("text-fg-muted", TYPE.small)}>
                 The Treasurer and the President always see every budget.

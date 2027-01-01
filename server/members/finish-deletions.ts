@@ -1,5 +1,5 @@
 import { symmetricDecrypt } from "better-auth/crypto";
-import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { asc, desc, eq, isNotNull } from "drizzle-orm";
 import { leaveUpcomingEvents } from "../actions/waitlist.ts";
 import { recordAudit } from "../audit-record.ts";
 import { forgetAuthor } from "../blog/remove.ts";
@@ -7,7 +7,6 @@ import { forgetStoppedDriver } from "../carpools.ts";
 import type { Database } from "../db/index.ts";
 import { members, twoFactors } from "../db/schema.ts";
 import { holdDues } from "../dues.ts";
-import { isDeletedApoonlineId, madeWithThisSecret } from "./apoonline-id.ts";
 import { forgetMember } from "./forget.ts";
 import { memberName, memberNameColumns } from "./name.ts";
 
@@ -23,9 +22,8 @@ export class FinishDeletionsError extends Error {}
 
 /**
  * Whether BETTER_AUTH_SECRET is the one the app uses with this database: it
- * opens the newest two-step sign-in, or made the newest mark on a deleted
- * account. Older ones may be from a secret the app used before. Null when the
- * database holds neither.
+ * opens the newest two-step sign-in. Older ones may be from a secret the app
+ * used before. Null when the database holds none.
  */
 async function secretFits(db: Database): Promise<boolean | null> {
   const [newest] = await db
@@ -43,19 +41,10 @@ async function secretFits(db: Database): Promise<boolean | null> {
       () => false,
     );
   }
-  const marks = await db
-    .select({ id: members.apoonlineId })
-    .from(members)
-    .where(and(isNotNull(members.deletedAt), isNotNull(members.apoonlineId)))
-    .orderBy(desc(members.deletedAt));
-  const mark = marks.find(({ id }) => isDeletedApoonlineId(id!));
-  return mark ? madeWithThisSecret(mark.id!) : null;
+  return null;
 }
 
-/**
- * The mark left of an APOonline ID can't be made again, so a wrong secret
- * stops the command before it changes anything.
- */
+/** A wrong secret stops the command before it changes anything. */
 async function checkSecret(db: Database, hosted: boolean) {
   if (!process.env.BETTER_AUTH_SECRET) {
     throw new FinishDeletionsError(
@@ -98,7 +87,6 @@ export async function finishDeletions(
         .select({
           ...memberNameColumns,
           accountId: members.accountId,
-          apoonlineId: members.apoonlineId,
           deletedAt: members.deletedAt,
           deletedBy: members.deletedByMemberId,
         })

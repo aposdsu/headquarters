@@ -132,6 +132,13 @@ export default {
         input,
       ),
   },
+  "files.discardUpload": {
+    who: "the member who uploaded it",
+    given: upload,
+    input: () => ({ fileId: id }),
+    allowed: ["plain"],
+    refused: ["other", "admin"],
+  },
   "files.confirmUpload": {
     who: "the member who uploaded it",
     given: upload,
@@ -164,7 +171,6 @@ export default {
     ],
   },
   "google-sign-in.disconnectGoogleSignIn": { who: "everyone" },
-  "import-people.readInvitationsFrom": { who: "everyone" },
   "notification-settings.setNotificationChoice": {
     who: "everyone",
     input: () => ({ kind: "event-reminder", channel: "email", on: true }),

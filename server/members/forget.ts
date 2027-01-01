@@ -67,12 +67,12 @@ import {
   termStarts,
   verifications,
 } from "../db/schema.ts";
+import { discardDraftsOf } from "../event-drafts.ts";
 import { GROUP_EMAIL_KIND } from "../email/group-email.ts";
 import { WEEKLY_EVENTS_KIND } from "../email/weekly-events.ts";
 import { dropFromAlerts } from "../meter-alerts.ts";
 import { deleteUploadsBy } from "../task-uploads.ts";
 import { addressesOf, addressesToStopSharing } from "./addresses.ts";
-import { deletedApoonlineId, isDeletedApoonlineId } from "./apoonline-id.ts";
 import { memberName, type NameParts } from "./name.ts";
 
 // What deleting an account takes out of the rest of HQ, inside the caller's
@@ -84,7 +84,6 @@ import { memberName, type NameParts } from "./name.ts";
 type Leaving = NameParts & {
   id: string;
   accountId: string | null;
-  apoonlineId: string | null;
 };
 
 export async function forgetMember(
@@ -101,6 +100,7 @@ export async function forgetMember(
   await forgetEmail(tx, member, addresses);
   await forgetSharing(tx, stopped);
   await forgetFormAnswers(tx, member.id, by);
+  await discardDraftsOf(tx, member.id, by, "Its maker's account was deleted");
   await forgetEventsToCome(tx, member.id, at);
   await forgetWords(tx, member.id);
   await forgetPicks(tx, member.id);
@@ -334,9 +334,6 @@ async function forgetOwnThings(tx: Database, member: Leaving) {
     .set({
       progressSort: null,
       importedPnmClass: null,
-      ...(member.apoonlineId && !isDeletedApoonlineId(member.apoonlineId)
-        ? { apoonlineId: deletedApoonlineId(member.apoonlineId) }
-        : {}),
     })
     .where(eq(members.id, member.id));
 }

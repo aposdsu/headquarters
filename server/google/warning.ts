@@ -1,4 +1,3 @@
-import type { InvitationsDue } from "../invitations.ts";
 import type { AccountStatus } from "./status.ts";
 
 // The admins' warning when HQ can't use one of its Google accounts: Google ended
@@ -88,17 +87,8 @@ function refusal(
   return sentences(why, held, ask);
 }
 
-const howMany = (n: number) =>
-  n === 1 ? "1 invitation is" : `${n} invitations are`;
-
-/** What email waits for the sending account, and what's due on a coming day. */
-function heldEmail(n: number, due: InvitationsDue | null): string {
-  if (!due) return n ? `${emails(n)} waiting.` : "";
-  const invitations = `${howMany(due.count)} due to go out on ${due.day}`;
-  return n
-    ? `${emails(n)} waiting, and ${invitations}.`
-    : `${invitations}, and won't until this is fixed.`;
-}
+/** What email waits for the sending account. */
+const heldEmail = (n: number) => (n ? `${emails(n)} waiting.` : "");
 
 const ended = (account: string) =>
   `Google ended its access to the ${account} account.`;
@@ -108,17 +98,16 @@ const sentences = (...all: (string | undefined)[]) =>
 
 /**
  * The warning for the accounts HQ can't use, or null when it can use them all.
- * `due` is the invitations held for a coming day, which aren't late yet.
  */
-export function googleWarning(
-  status: { sending: Status; calendar: Status; files: Status },
-  due: InvitationsDue | null = null,
-): GoogleWarning | null {
+export function googleWarning(status: {
+  sending: Status;
+  calendar: Status;
+  files: Status;
+}): GoogleWarning | null {
   const { sending, calendar, files } = status;
   const bad = [sending, calendar, files].filter(cannotWork);
-  const unset = aboutSetUp(sending, due);
-  const alsoDue =
-    cannotWork(sending) && due ? heldEmail(0, due) : (unset?.text ?? "");
+  const unset = aboutSetUp(sending);
+  const alsoDue = unset?.text ?? "";
   // Changes to calendars pile up without a word otherwise.
   const calendarNotSetUp =
     notSetUp(calendar) && calendar.waiting > 0
@@ -148,7 +137,7 @@ export function googleWarning(
     };
   }
   if (cannotWork(sending)) {
-    const held = heldEmail(sending.waiting, due);
+    const held = heldEmail(sending.waiting);
     const refused = refusal("sending", sending, held);
     return {
       lead: "The app can't send email.",
@@ -204,23 +193,12 @@ export function googleWarning(
  * A sending account that isn't set up, once something needs it: a new chapter
  * isn't asked to before.
  */
-function aboutSetUp(
-  sending: Status,
-  due: InvitationsDue | null,
-): GoogleWarning | null {
-  if (!notSetUp(sending)) return null;
-  if (sending.waiting > 0) {
-    return {
-      lead: "The app can't send email.",
-      text: `The sending account isn't set up. ${heldEmail(sending.waiting, due)}`,
-    };
-  }
-  return (
-    due && {
-      lead: "The app can't send email yet.",
-      text: `${howMany(due.count)} due to go out on ${due.day}. ${due.count === 1 ? "It" : "They"} won't until the sending account is set up.`,
-    }
-  );
+function aboutSetUp(sending: Status): GoogleWarning | null {
+  if (!notSetUp(sending) || sending.waiting === 0) return null;
+  return {
+    lead: "The app can't send email.",
+    text: `The sending account isn't set up. ${heldEmail(sending.waiting)}`,
+  };
 }
 
 const heldChanges = (n: number) => (n ? `${changes(n)} waiting.` : "");

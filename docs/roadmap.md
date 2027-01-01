@@ -78,7 +78,7 @@ The order inside the milestone, so that each step stands on the one before:
    - The screen that shows where each permission comes from.
 5. **Members:**
    - Profiles and profile fields with who can see them, decided by the chapter or chosen by each member (client decision, 2026-12-06).
-   - The invitation list, the spreadsheet and APOonline imports, and records without an email (a member with no email can't sign in; an admin or exec member adds one on the profile or by importing HQ's own member export back, which updates members matched by their HQ ID, client decision 2026-12-17). The APOonline import fills the built-in fields taken from APOonline: nickname, maiden name, suffix, chapter ID number, APOonline ID and the two APOonline dates (client decision, 2026-12-10).
+   - The invitation list, the spreadsheet and APOonline imports, and records without an email (a member with no email can't sign in; an admin or exec member adds one on the profile or by importing HQ's own member export back, which updates members matched by their HQ ID, client decision 2026-12-17). The APOonline import fills the built-in fields taken from APOonline: nickname, maiden name, suffix, chapter ID number, and the two APOonline dates (client decision, 2026-12-10). The app keeps no APOonline ID, and an import holds its invitations until an officer sends them (client decision, 2026-12-31).
    - Invitation email from `notifications@app.aposdsu.org`, through the outbox and QStash, with bounces read back.
    - Onboarding.
    - Members changing their own sign-in email (after disconnecting Google sign-in), and officers changing it for them.
@@ -104,6 +104,7 @@ Decided on 2026-12-23, each in the milestone its area belongs to:
 
 - Milestone 1: whether a member's profile keeps a position they were taken off while the term ran is a chapter setting that starts on, and officers who manage the roster can correct a member's PNM class.
 - Milestone 2: each term has the day its requirements start, chosen by someone who can change term dates. With no day chosen, requirements don't start at all, and nobody is behind or reminded. For a percentage target only events from that day on count; hours and counts earned earlier still count. Terms that had begun keep their first day.
+- Milestone 2: a new event saves itself as a draft, and Events has a Drafts button beside New event that opens a drawer of the person's own drafts, to continue or discard (client decision, 2026-12-31). Drafts are private to their maker and appear nowhere members see events. Discarding a draft deletes its pictures and files; the daily clean-up leaves a draft and what's in it alone.
 - Milestone 3: before an announcement is posted or scheduled, the officer sees it as members will, with who it goes to, how they're notified and when, and confirms. People added to a posted announcement are the only ones notified, once, and the form says how many before it saves.
 
 ### Before private messages are switched on

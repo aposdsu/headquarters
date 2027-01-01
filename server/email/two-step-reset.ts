@@ -13,7 +13,7 @@ import {
   shownFirstName,
 } from "../members/name.ts";
 import { NO_LINK_EMAIL } from "./password-reset.ts";
-import { escapeHtml, link, sendEmails } from "./send.ts";
+import { escapeHtml, link, sendEmails, type Email } from "./send.ts";
 
 // The email telling someone their two-step sign-in was reset, and what to do
 // if they didn't ask: until they set it up again, their password is all that
@@ -67,34 +67,56 @@ export function sendTwoStepResetEmail(
       settings.timeZone,
       "EEE, MMM d 'at' h:mm a",
     );
-    const greeting = `Hi ${shownFirstName(member)},`;
-    const what = `${officer ? memberName(officer) : "The system admin"} reset your two-step sign-in on ${when}. You're signed out everywhere, and your old authenticator app and backup codes no longer work. Sign in to set it up again:`;
-    const warning =
-      "If you didn't ask for this, someone may know your password. Set a new one now:";
-    const signIn = appUrl("/");
-    const newPassword = appUrl("/forgot-password");
     await send({
       db,
       jobKey: `${TWO_STEP_RESET_KIND}:${memberId}:${resetId}`,
       emails: [
-        {
-          kind: TWO_STEP_RESET_KIND,
-          to: { name: memberName(member), address: to },
-          subject: `Your ${app} two-step sign-in was reset`,
-          text: `${greeting}\n\n${what}\n${signIn}\n\n${warning}\n${newPassword}\n\n${NO_LINK_EMAIL}\n`,
-          html: [
-            escapeHtml(greeting),
-            escapeHtml(what),
-            link(signIn, `Sign in to ${app}`),
-            escapeHtml(warning),
-            link(newPassword, "Reset your password"),
-            escapeHtml(NO_LINK_EMAIL),
-          ]
-            .map((p) => `<p>${p}</p>`)
-            .join("\n"),
-          footer: `This email is about your ${app} account, so it always comes.`,
-        },
+        twoStepResetEmail({
+          app,
+          when,
+          address: to,
+          name: memberName(member),
+          firstName: shownFirstName(member),
+          by: officer ? memberName(officer) : null,
+        }),
       ],
     });
+  };
+}
+
+/** The email about a member's two-step sign-in being reset. */
+export function twoStepResetEmail(input: {
+  app: string;
+  when: string;
+  address: string;
+  name: string;
+  firstName: string;
+  /** The officer who reset it; null for the system admin. */
+  by: string | null;
+}): Email {
+  const { app, when } = input;
+  const greeting = `Hi ${input.firstName},`;
+  const what = `${input.by ?? "The system admin"} reset your two-step sign-in on ${when}. You're signed out everywhere, and your old authenticator app and backup codes no longer work. Sign in to set it up again:`;
+  const warning =
+    "If you didn't ask for this, someone may know your password. Set a new one now:";
+  const signIn = appUrl("/");
+  const newPassword = appUrl("/forgot-password");
+  return {
+    kind: TWO_STEP_RESET_KIND,
+    to: { name: input.name, address: input.address },
+    subject: `Your ${app} two-step sign-in was reset`,
+    text: `${greeting}\n\n${what}\n${signIn}\n\n${warning}\n${newPassword}\n\n${NO_LINK_EMAIL}\n`,
+    html: [escapeHtml(greeting), escapeHtml(what)]
+      .map((p) => `<p>${p}</p>`)
+      .join("\n"),
+    after: [
+      escapeHtml(warning),
+      link(newPassword, "Reset your password"),
+      escapeHtml(NO_LINK_EMAIL),
+    ]
+      .map((p) => `<p>${p}</p>`)
+      .join("\n"),
+    action: { label: `Sign in to ${app}`, url: signIn },
+    footer: `This email is about your ${app} account, so it always comes.`,
   };
 }

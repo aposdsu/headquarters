@@ -1,39 +1,32 @@
 // The system admin's alert and upload settings, on the server (PGlite). The
 // screens are in system-settings.alone.spec.ts. Project modules are loaded with
-// load() so a missing module fails only the test that needs it. Beyond who
-// gets an email and how often, its subject, figures, link and closing line are
-// fixed.
+// load() so a missing module fails only the test that needs it. Every alert is
+// always on at fixed levels; the only choices are who gets them and the
+// advisor's address, and the largest document.
 //
 // The interface these tests build to (settings are chapter_settings rows, so
 // no migration):
 //   server/meter-alerts.ts
-//     getAlertSettings(db): Promise<Record<Meter, Alert>>
-//       Meter = "database-hours" | "emails" | "jobs" | "storage" | "messages"
-//       Alert = { on: boolean, first: number | null, second: number | null,
-//                 pace: boolean (database hours), me: boolean,
-//                 advisor: boolean, memberIds: string[] }
-//       Unsaved: database hours on, 50 and 80, pace, me and advisor, nobody
-//       chosen; messages on (message-usage.test.ts has it); emails, jobs and
-//       storage off.
+//     getAlertRecipients(db): Promise<string[]>   the chosen members' ids
+//       Unsaved: nobody chosen.
 //     checkMeterAlerts(): DailyTask          jobs, emails, storage and messages
 //     meterAlertHandlers({ google? }): Handlers   delivers what it queued
-//       `me` is every system admin, `advisor` the chapter
-//       setting advisorEmail, memberIds the members' email addresses.
-//       Jobs: job_calls of 1,000 per UTC day. Emails: email_sends sent, of
-//       2,000 per chapter day. Storage: stored files, of 10 GB.
-//       Each sweep looks at the day so far and the day before (a level passed
-//       after that day's sweep), and each level alerts once per day counted;
-//       storage alerts once per level per month.
+//       Every email goes to every system admin, the chosen members and the
+//       advisor address (when set). Fixed levels: emails, jobs and storage at
+//       80%. Jobs: job_calls of 1,000 per UTC day. Emails: email_sends sent,
+//       of 2,000 per chapter day. Storage: stored files, of 10 GB. Each sweep
+//       looks at the day so far and the day before, each level alerts once per
+//       day counted; storage once per level per month.
 //   server/actions/alert-settings.ts
-//     saveAlertSettings(db, { meter, ...Alert }) (defineSystemAction)
-//     saveAdvisorEmail(db, { email }) (defineSystemAction
-//       "system.advisor-email"; an empty email removes the advisorEmail row)
+//     saveAlertRecipients(db, { memberIds }) (defineSystemAction)
+//     saveAdvisorEmail(db, { email }) (defineSystemAction "system.advisor-email";
+//       an empty email removes the advisorEmail row). The page's one Save
+//       sends both.
 //   server/actions/upload-settings.ts
-//     saveUploadSettings(db, UploadSettings) (defineSystemAction; caps in bytes)
+//     saveUploadSettings(db, { documentCapBytes }) (defineSystemAction)
 //   server/storage/files.ts
-//     getUploadSettings(db): Promise<UploadSettings>
-//   server/database-hours.ts keeps its surface and follows the saved
-//   database-hours alert.
+//     getUploadSettings(db): Promise<UploadSettings> (image values are fixed)
+//   server/database-hours.ts keeps its surface.
 //   server/jobs/handlers.ts wires checkMeterAlerts() into dailyTasks and
 //   meterAlertHandlers() into handlers.
 import { randomUUID } from "node:crypto";
@@ -122,20 +115,17 @@ async function world() {
   }) as typeof globalThis.fetch;
   const googleDeps = { fetch: gmailFetch, sleep: async () => {}, env };
 
-  /** Saves one alert through the action; unnamed values are the usual ones. */
-  const save = async (input: Record<string, unknown>) => {
-    const { saveAlertSettings } = await load(
-      "@root/server/actions/alert-settings.ts",
-    );
-    return saveAlertSettings(db, {
-      on: true,
-      first: 80,
-      second: null,
-      pace: true,
-      me: true,
-      advisor: false,
-      memberIds: [],
-      ...input,
+  /** Saves who gets the alerts and the advisor address (the usual one). */
+  const save = async (
+    input: { memberIds?: string[]; advisorEmail?: string } = {},
+  ) => {
+    const actions = await load("@root/server/actions/alert-settings.ts");
+    const people = await actions.saveAlertRecipients(db, {
+      memberIds: input.memberIds ?? [],
+    });
+    if (!people.ok) return people;
+    return actions.saveAdvisorEmail(db, {
+      email: input.advisorEmail ?? ADVISOR,
     });
   };
   const deliver = async (handlers: unknown) =>
@@ -169,127 +159,56 @@ async function world() {
 }
 
 describe("Alert settings", () => {
-  it("Confirm database hours starts on at 50% and 80% to the system admin and the advisor, and emails, jobs and storage start off", async () => {
+  it("Confirm nobody beyond the system admins is chosen to start, and the advisor address is the chapter's", async () => {
     const w = await world();
-    const { getAlertSettings } = await load("@root/server/meter-alerts.ts");
-    const settings = await getAlertSettings(w.db);
-    expect(settings["database-hours"]).toMatchObject({
-      on: true,
-      first: 50,
-      second: 80,
-      pace: true,
-      me: true,
-      advisor: true,
-      memberIds: [],
-    });
-    for (const meter of ["emails", "jobs", "storage"]) {
-      expect(settings[meter].on, meter).toBe(false);
-    }
+    const { getAlertRecipients } = await load("@root/server/meter-alerts.ts");
+    expect(await getAlertRecipients(w.db)).toEqual([]);
+    expect(await stored(w, "advisorEmail")).toEqual([ADVISOR]);
   });
 
-  it("Confirm a saved alert keeps its levels and who gets it", async () => {
+  it("Confirm saved recipients and advisor address are kept", async () => {
     const w = await world();
     const chosen = await w.member("chosen@example.test");
-    const saved = {
-      meter: "storage",
-      on: true,
-      first: 60,
-      second: 90,
-      me: false,
-      advisor: true,
-      memberIds: [chosen],
-    };
-    expect(await w.save(saved)).toMatchObject({ ok: true });
-    const { getAlertSettings } = await load("@root/server/meter-alerts.ts");
-    const { meter, ...alert } = saved;
-    expect((await getAlertSettings(w.db))[meter]).toMatchObject(alert);
+    expect(
+      await w.save({ memberIds: [chosen], advisorEmail: "new@example.test" }),
+    ).toMatchObject({ ok: true });
+    const { getAlertRecipients } = await load("@root/server/meter-alerts.ts");
+    expect(await getAlertRecipients(w.db)).toEqual([chosen]);
+    expect(await stored(w, "advisorEmail")).toEqual(["new@example.test"]);
   });
 
-  it("Confirm HQ refuses levels outside 1 to 100, a second level that isn't higher, and an alert that is on with nobody to get it", async () => {
+  it("Confirm HQ refuses an advisor email that isn't an email address, with the reason, and keeps the old one", async () => {
     const w = await world();
-    for (const [input, message] of [
-      [{ first: 0 }, "Enter a level from 1 to 100."],
-      [{ first: 101 }, "Enter a level from 1 to 100."],
-      [
-        { first: 80, second: 80 },
-        "Make the second level higher than the first.",
-      ],
-      [{ me: false }, "Choose at least one person."],
-    ] as const) {
-      const result = await w.save({ meter: "jobs", ...input });
-      expect(result).toMatchObject({ ok: false, error: "invalid-input" });
-      expect(JSON.stringify(result.fieldErrors)).toContain(message);
-    }
-    const { getAlertSettings } = await load("@root/server/meter-alerts.ts");
-    expect((await getAlertSettings(w.db)).jobs.on).toBe(false);
-  });
-});
-
-describe("The advisor's email", () => {
-  async function advisor() {
-    const w = await world();
-    const { saveAdvisorEmail } = await load(
-      "@root/server/actions/alert-settings.ts",
-    );
-    return {
-      ...w,
-      saveAdvisor: (email: string) => saveAdvisorEmail(w.db, { email }),
-      stored: async () =>
-        (await w.db.select().from(w.s.chapterSettings))
-          .filter((r: { name: string }) => r.name === "advisorEmail")
-          .map((r: { value: string }) => r.value),
-      audit: async () =>
-        (await w.db.select().from(w.s.auditLog)).filter(
-          (r: { action: string }) => r.action === "system.advisor-email",
-        ),
-    };
-  }
-
-  it("Confirm the next alert to the advisor goes to a newly saved address, and the audit log records each change", async () => {
-    const w = await advisor();
-    await w.save({ meter: "jobs", me: false, advisor: true });
-    expect(await w.saveAdvisor("new-advisor@example.test")).toMatchObject({
-      ok: true,
-    });
-    await w.jobs("2027-02-20", 900);
-    await w.sweep("2027-02-20T11:00:00Z");
-    expect(w.sentTo()).toEqual(["new-advisor@example.test"]);
-    expect(await w.audit()).toMatchObject([{ actorKind: "system-admin" }]);
-
-    await w.saveAdvisor("later-advisor@example.test");
-    expect(await w.stored()).toEqual(["later-advisor@example.test"]);
-    expect(await w.audit()).toHaveLength(2);
-  });
-
-  it("Confirm HQ refuses an advisor email that isn't an email address and keeps the old one", async () => {
-    const w = await advisor();
-    const result = await w.saveAdvisor("not-an-email");
+    const result = await w.save({ advisorEmail: "not-an-email" });
     expect(result).toMatchObject({ ok: false, error: "invalid-input" });
     expect(JSON.stringify(result.fieldErrors)).toContain(
       "Enter an email address, like name@example.com.",
     );
-    expect(await w.stored()).toEqual([ADVISOR]);
-    expect(await w.audit()).toEqual([]);
+    expect(await stored(w, "advisorEmail")).toEqual([ADVISOR]);
   });
 
-  it("Confirm clearing the advisor email removes it, records it and sends the advisor nothing", async () => {
-    const w = await advisor();
-    await w.save({ meter: "jobs", advisor: true });
-    expect(await w.saveAdvisor("")).toMatchObject({ ok: true });
-    expect(await w.stored()).toEqual([]);
-    expect(await w.audit()).toHaveLength(1);
+  it("Confirm clearing the advisor email removes it and the advisor gets nothing", async () => {
+    const w = await world();
+    expect(await w.save({ advisorEmail: "" })).toMatchObject({ ok: true });
+    expect(await stored(w, "advisorEmail")).toEqual([]);
     await w.jobs("2027-02-20", 900);
     await w.sweep("2027-02-20T11:00:00Z");
     expect(w.sentTo()).toEqual([ADMIN]);
   });
 });
 
+async function stored(w: Awaited<ReturnType<typeof world>>, name: string) {
+  return (await w.db.select().from(w.s.chapterSettings))
+    .filter((r: { name: string }) => r.name === name)
+    .map((r: { value: string }) => r.value);
+}
+
 describe("Meter alerts in the daily sweep", () => {
-  it("Confirm jobs passing 800 of 1,000 today emails the people chosen at the next daily sweep, and nobody else", async () => {
+  it("Confirm jobs passing 800 of 1,000 today emails every system admin, the chosen members and the advisor at the next daily sweep, and nobody else", async () => {
     const w = await world();
     const chosen = await w.member("chosen@example.test");
     await w.member("other@example.test");
-    await w.save({ meter: "jobs", memberIds: [chosen] });
+    await w.save({ memberIds: [chosen] });
 
     await w.jobs("2027-02-20", 799);
     await w.sweep("2027-02-20T11:00:00Z");
@@ -297,47 +216,41 @@ describe("Meter alerts in the daily sweep", () => {
 
     await w.jobs("2027-02-20", 801);
     await w.sweep("2027-02-20T11:00:00Z");
-    expect(w.sentTo()).toEqual(["chosen@example.test", ADMIN]);
+    expect(w.sentTo()).toEqual([ADVISOR, "chosen@example.test", ADMIN].sort());
   });
 
-  it("Confirm a level passed after a day's sweep alerts at the next day's sweep, once per level for each day counted", async () => {
+  it("Confirm jobs at 50% send nothing, since emails, jobs and storage alert only at 80%", async () => {
     const w = await world();
-    await w.save({ meter: "jobs", first: 50, second: 80 });
+    await w.jobs("2027-02-20", 600);
+    await w.sweep("2027-02-20T11:00:00Z");
+    expect(w.sentTo()).toEqual([]);
+  });
+
+  it("Confirm a level passed after a day's sweep alerts at the next day's sweep, and each day over the level alerts once", async () => {
+    const w = await world();
+    await w.save({ advisorEmail: "" });
 
     // Passed on the 19th, after that morning's sweep.
-    await w.jobs("2027-02-19", 600);
+    await w.jobs("2027-02-19", 850);
     await w.sweep("2027-02-20T11:00:00Z");
     await w.sweep("2027-02-20T11:00:00Z");
     expect(w.sentTo()).toHaveLength(1);
 
-    // The 20th passes both levels, then its count only grows.
-    await w.jobs("2027-02-20", 850);
+    await w.jobs("2027-02-20", 950);
     await w.sweep("2027-02-20T12:00:00Z");
     expect(w.sentTo()).toHaveLength(2);
-    await w.jobs("2027-02-20", 950);
     await w.sweep("2027-02-21T11:00:00Z");
     expect(w.sentTo()).toHaveLength(2);
 
-    // A new day over the level alerts again.
     await w.jobs("2027-02-21", 850);
     await w.sweep("2027-02-22T11:00:00Z");
     expect(w.sentTo()).toHaveLength(3);
   });
 
-  it("Confirm an alert that is off emails nobody", async () => {
+  it("Confirm the emails alert counts the previous day's emails against 2,000 and goes to the advisor and the system admin", async () => {
     const w = await world();
-    await w.save({ meter: "jobs" });
-    await w.save({ meter: "jobs", on: false });
-    await w.jobs("2027-02-20", 1000);
-    await w.sweep("2027-02-20T11:00:00Z");
-    expect(w.sentTo()).toEqual([]);
-  });
-
-  it("Confirm the emails alert counts the previous day's emails against 2,000", async () => {
-    const w = await world();
-    await w.save({ meter: "emails", first: 50, me: false, advisor: true });
     await w.db.insert(w.s.emailSends).values(
-      Array.from({ length: 1001 }, (_, i) => ({
+      Array.from({ length: 1601 }, (_, i) => ({
         jobKey: "earlier",
         address: `p${i}@example.test`,
         kind: "test",
@@ -345,19 +258,18 @@ describe("Meter alerts in the daily sweep", () => {
       })),
     );
     await w.sweep("2027-02-20T11:00:00Z");
-    expect(w.sentTo()).toEqual([ADVISOR]);
+    expect(w.sentTo()).toEqual([ADVISOR, ADMIN].sort());
   });
 
-  it("Confirm the storage alert counts stored files against 10 GB and alerts once a month", async () => {
+  it("Confirm the storage alert counts stored files against 10 GB at 80% and alerts once a month", async () => {
     const w = await world();
-    await w.save({ meter: "storage", first: 50 });
     const at = new Date("2027-02-01T00:00:00Z");
     await w.db.insert(w.s.storedFiles).values(
-      [1, 2, 3, 4].map(() => ({
+      [1, 2, 3, 4, 5].map(() => ({
         key: `event-file/${randomUUID()}`,
         bucket: "b",
         kind: "event-file",
-        size: 1_500_000_000,
+        size: 1_620_000_000,
         contentType: "application/pdf",
         belongsToType: "event",
         belongsToId: randomUUID(),
@@ -366,16 +278,15 @@ describe("Meter alerts in the daily sweep", () => {
     );
     await w.sweep("2027-02-20T11:00:00Z");
     await w.sweep("2027-02-21T11:00:00Z");
-    expect(w.sentTo()).toEqual([ADMIN]);
+    expect(w.sentTo()).toEqual([ADVISOR, ADMIN].sort());
     await w.sweep("2027-03-03T11:00:00Z");
-    expect(w.sentTo()).toEqual([ADMIN, ADMIN]);
+    expect(w.sentTo()).toHaveLength(4);
   });
 
   it("Confirm a meter alert's email reads sizes as the System page does, with the Open the System page link and why they get it", async () => {
     vi.stubEnv("BETTER_AUTH_URL", "https://hq.example.test");
     const w = await world();
-    await w.save({ meter: "storage", first: 80 });
-    // 8.1 GB in five files: one file's size has to fit the column.
+    await w.save({ advisorEmail: "" });
     await w.db.insert(w.s.storedFiles).values(
       [1, 2, 3, 4, 5].map(() => ({
         key: `event-file/${randomUUID()}`,
@@ -405,7 +316,7 @@ describe("Meter alerts in the daily sweep", () => {
   });
 });
 
-describe("Database-hours alert settings", () => {
+describe("Database-hours alerts are always on at 50%, 80% and on pace to run out", () => {
   async function databaseSweep(
     w: Awaited<ReturnType<typeof world>>,
     hours: number,
@@ -429,39 +340,32 @@ describe("Database-hours alert settings", () => {
     await w.deliver(mod.databaseHoursHandlers({ google: w.googleDeps }));
   }
 
-  it("Confirm turning the database-hours alert off stops its emails", async () => {
-    const w = await world();
-    expect(await w.save({ meter: "database-hours", on: false })).toMatchObject({
-      ok: true,
-    });
-    await databaseSweep(w, 90, "2027-02-20T11:00:00Z");
-    expect(w.sentTo()).toEqual([]);
-  });
-
-  it("Confirm the database-hours alert uses the saved levels, pace choice and people", async () => {
+  it("Confirm one email per level passed goes to every system admin, the chosen members and the advisor: 50%, then 80%", async () => {
     const w = await world();
     const chosen = await w.member("chosen@example.test");
-    await w.save({
-      meter: "database-hours",
-      first: 30,
-      pace: false,
-      me: false,
-      memberIds: [chosen],
-    });
-    // 25 hours in 3.5 days is on pace to run out, but that choice is off.
-    await databaseSweep(w, 25, "2027-02-04T12:00:00Z");
+    await w.save({ memberIds: [chosen] });
+    const everyone = [ADVISOR, "chosen@example.test", ADMIN].sort();
+    // Feb 20 12:00 = day 19.5 of 28: 55 hours is a pace of 79, under 100.
+    await databaseSweep(w, 55, "2027-02-20T12:00:00Z");
+    expect(w.sentTo()).toEqual(everyone);
+    // Feb 25 12:00 = day 24.5: 85 hours is a pace of 97, under 100.
+    await databaseSweep(w, 85, "2027-02-25T12:00:00Z");
+    expect(w.sentTo()).toEqual([...everyone, ...everyone].sort());
+  });
+
+  it("Confirm below 50% and not on pace to run out sends nothing, with no setting to change that", async () => {
+    const w = await world();
+    // Feb 10 00:00: 20 hours in 9 days is a pace of 62.
+    await databaseSweep(w, 20, "2027-02-10T00:00:00Z");
     expect(w.sentTo()).toEqual([]);
-    await databaseSweep(w, 35, "2027-02-20T11:00:00Z");
-    expect(w.sentTo()).toEqual(["chosen@example.test"]);
   });
 });
 
 describe("Upload settings", () => {
-  const DEFAULTS = {
+  const FIXED = {
     photo: { longestSide: 1600, quality: 80 },
     graphic: { longestSide: 2048, quality: 92 },
     imageCapBytes: 2 * MB,
-    documentCapBytes: 10 * MB,
   };
 
   async function uploads() {
@@ -472,52 +376,58 @@ describe("Upload settings", () => {
     const { getUploadSettings } = await load("@root/server/storage/files.ts");
     return {
       ...w,
-      saveUploads: (over: Record<string, unknown>) =>
-        saveUploadSettings(w.db, { ...DEFAULTS, ...over }),
+      saveDocuments: (mb: number) =>
+        saveUploadSettings(w.db, { documentCapBytes: mb * MB }),
       current: () => getUploadSettings(w.db),
     };
   }
 
-  it("Confirm the upload settings start at the defaults", async () => {
+  it("Confirm the upload settings start with photos at 80 and 1,600px, graphics at 92 and 2,048px, 2 MB an image and documents up to 10 MB", async () => {
     const w = await uploads();
-    expect(await w.current()).toEqual(DEFAULTS);
+    expect(await w.current()).toEqual({ ...FIXED, documentCapBytes: 10 * MB });
   });
 
-  it("Confirm HQ refuses a quality, image cap or longest side that would break uploads, and says why", async () => {
+  it("Confirm HQ refuses a documents size under 1 MB or over 100 MB and says Enter a size from 1 to 100 MB.", async () => {
     const w = await uploads();
-    const quality = "Enter a quality from 50 to 100.";
-    const cap = "Enter a cap of 5 MB or less.";
-    const side = "Enter a longest side from 640 to 4,096 pixels.";
-    for (const [over, message] of [
-      [{ photo: { longestSide: 1600, quality: 49 } }, quality],
-      [{ photo: { longestSide: 1600, quality: 101 } }, quality],
-      [{ graphic: { longestSide: 2048, quality: 49 } }, quality],
-      [{ imageCapBytes: 5 * MB + 1 }, cap],
-      [{ photo: { longestSide: 639, quality: 80 } }, side],
-      [{ graphic: { longestSide: 4097, quality: 92 } }, side],
-    ] as const) {
-      const result = await w.saveUploads(over);
-      expect(result, JSON.stringify(over)).toMatchObject({
+    for (const mb of [0, 0.5, 101]) {
+      const result = await w.saveDocuments(mb);
+      expect(result, String(mb)).toMatchObject({
         ok: false,
         error: "invalid-input",
       });
-      expect(JSON.stringify(result.fieldErrors)).toContain(message);
+      expect(JSON.stringify(result.fieldErrors)).toContain(
+        "Enter a size from 1 to 100 MB.",
+      );
     }
-    expect(await w.current()).toEqual(DEFAULTS);
+    expect((await w.current()).documentCapBytes).toBe(10 * MB);
   });
 
-  it("Confirm the values at the limits are accepted", async () => {
+  it("Confirm 1 MB and 100 MB are accepted, and saving them leaves the fixed image values alone", async () => {
     const w = await uploads();
-    const limits = {
+    for (const mb of [1, 100]) {
+      expect(await w.saveDocuments(mb)).toMatchObject({ ok: true });
+      expect(await w.current()).toEqual({
+        ...FIXED,
+        documentCapBytes: mb * MB,
+      });
+    }
+  });
+
+  it("Confirm image quality, dimensions and size can't be saved: extra values are ignored and the fixed ones stay", async () => {
+    const w = await uploads();
+    const { saveUploadSettings } = await load(
+      "@root/server/actions/upload-settings.ts",
+    );
+    await saveUploadSettings(w.db, {
+      documentCapBytes: 12 * MB,
       photo: { longestSide: 640, quality: 50 },
       graphic: { longestSide: 4096, quality: 100 },
       imageCapBytes: 5 * MB,
-    };
-    expect(await w.saveUploads(limits)).toMatchObject({ ok: true });
-    expect(await w.current()).toMatchObject(limits);
+    });
+    expect(await w.current()).toEqual({ ...FIXED, documentCapBytes: 12 * MB });
   });
 
-  it("Confirm new upload settings apply to the next upload and leave stored files unchanged", async () => {
+  it("Confirm saving a documents size leaves stored files unchanged and an image over 2 MB is still refused", async () => {
     const w = await uploads();
     const fake = createFakeR2({ now: () => w.clock.now() });
     let r2Calls = 0;
@@ -542,14 +452,8 @@ describe("Upload settings", () => {
     });
     const before = await w.db.select().from(w.s.storedFiles);
 
-    await w.saveUploads({
-      photo: { longestSide: 1200, quality: 60 },
-      imageCapBytes: 1 * MB,
-    });
-    expect((await w.current()).photo).toEqual({
-      longestSide: 1200,
-      quality: 60,
-    });
+    await w.saveDocuments(50);
+    expect((await w.current()).documentCapBytes).toBe(50 * MB);
     expect(await w.db.select().from(w.s.storedFiles)).toEqual(before);
     expect(r2Calls).toBe(0);
 
@@ -560,12 +464,12 @@ describe("Upload settings", () => {
       {
         kind: "profile-photo",
         contentType: "image/webp",
-        size: 1.5 * MB,
+        size: 3 * MB,
         belongsToType: "member",
         belongsToId: uploader,
       },
     );
     expect(result).toMatchObject({ ok: false, error: "invalid-input" });
-    expect(JSON.stringify(result.fieldErrors)).toContain("1 MB");
+    expect(JSON.stringify(result.fieldErrors)).toContain("2 MB");
   });
 });

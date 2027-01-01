@@ -36,7 +36,6 @@ import {
   invitationMayHaveReached,
   keepOrReplaceLink,
   sendAgain,
-  type HeldUntil,
 } from "../invitations.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { confirmUpload } from "./files.ts";
@@ -474,7 +473,6 @@ export const changeMemberEmail = defineAction({
           name: memberName(target),
           waiting: false,
           invited: false,
-          heldUntil: null,
         };
       }
       const held = await emailHeld(
@@ -494,7 +492,6 @@ export const changeMemberEmail = defineAction({
         name: memberName(target),
         waiting: true,
         invited: false,
-        heldUntil: null,
       };
     }
     if (!can(access, "edit-member-details")) throw new Forbidden();
@@ -543,6 +540,7 @@ export const changeMemberEmail = defineAction({
         sentAt: invitations.sentAt,
         expiresAt: invitations.expiresAt,
         tokenHash: invitations.tokenHash,
+        notSentReason: invitations.notSentReason,
       })
       .from(invitations)
       .where(
@@ -551,9 +549,11 @@ export const changeMemberEmail = defineAction({
           isNull(invitations.acceptedAt),
         ),
       );
-    const invited = !!pending && (await isOn(tx, "invitations", access));
-    let heldUntil: HeldUntil = null;
-    if (pending) {
+    // One an import or an update held stays held until an officer sends it.
+    const held = pending?.notSentReason === "held";
+    const invited =
+      !!pending && !held && (await isOn(tx, "invitations", access));
+    if (pending && !held) {
       const reached =
         changed &&
         target.recordEmail !== null &&
@@ -573,7 +573,7 @@ export const changeMemberEmail = defineAction({
       if (told) await countOfficerWork(tx, "sign-in-emails", actor.memberId);
       if (invited) {
         if (!changed) await countResend(tx, pending.id);
-        heldUntil = await sendAgain(tx, pending.id, actor.memberId);
+        await sendAgain(tx, pending.id, actor.memberId);
       } else if (changed || target.bouncedAt) {
         await keepOrReplaceLink(tx, pending, {
           reached,
@@ -590,7 +590,6 @@ export const changeMemberEmail = defineAction({
       name: memberName(member),
       waiting: false,
       invited,
-      heldUntil,
     };
   },
   // The member's name only, never the address.
@@ -969,7 +968,6 @@ export const deleteAccount = defineAction({
         ...memberNameColumns,
         accountId: members.accountId,
         removedAt: members.removedAt,
-        apoonlineId: members.apoonlineId,
         deletedAt: members.deletedAt,
       })
       .from(members)

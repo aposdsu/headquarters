@@ -1,7 +1,12 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
-import { rolePermissions, roles } from "../../server/db/schema.ts";
+import {
+  eventDrafts,
+  members,
+  rolePermissions,
+  roles,
+} from "../../server/db/schema.ts";
 import { switchOn } from "../support/switches";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
@@ -448,9 +453,9 @@ test("Confirm a menu link asks before leaving the system admin's upload settings
   await asSystemAdmin(page, async () => {
     await page.goto("/system/settings/uploads");
     const images = page
-      .getByRole("spinbutton", { name: /^Images/ })
-      .or(page.getByRole("textbox", { name: /^Images/ }));
-    const typed = (await images.inputValue()) === "3" ? "4" : "3";
+      .getByRole("spinbutton", { name: /^Maximum size/ })
+      .or(page.getByRole("textbox", { name: /^Maximum size/ }));
+    const typed = (await images.inputValue()) === "13" ? "14" : "13";
     await typeInto(images, typed);
     const address = page.url();
     await followLinkAway(page, "System");
@@ -460,7 +465,7 @@ test("Confirm a menu link asks before leaving the system admin's upload settings
   });
 });
 
-test("Confirm Back asks before leaving a new event with a title typed, and Leave goes back to Events", async ({
+test("Confirm Back leaves a new event with a title typed without asking, and keeps it as a draft", async ({
   context,
   page,
 }) => {
@@ -471,17 +476,31 @@ test("Confirm Back asks before leaving a new event with a title typed, and Leave
   );
   await atPath(page, "/events/new");
   const title = textbox(page, "Title");
-  await typeInto(title, "Unsaved event");
-  const address = page.url();
+  const typed = `Unsaved event ${tag()}`;
+  await typeInto(title, typed);
 
   await back(page);
-  await keepEditing(page);
-  await expect(page).toHaveURL(address);
-  await expect(title).toHaveValue("Unsaved event");
-
-  await back(page);
-  await leave(page);
   await atPath(page, "/events");
+  await expectNoDialog(page);
+
+  const [exec] = await getDb()
+    .select({ id: members.id })
+    .from(members)
+    .where(eq(members.email, SEEDED.exec));
+  await expect
+    .poll(
+      async () => {
+        const drafts = await getDb()
+          .select()
+          .from(eventDrafts)
+          .where(eq(eventDrafts.memberId, exec!.id));
+        return drafts
+          .map((d) => JSON.stringify(d.form))
+          .filter((form) => form.includes(typed)).length;
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(1);
 });
 
 test("Confirm Back asks before leaving a new announcement with something typed, and Leave goes back to Manage announcements", async ({

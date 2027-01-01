@@ -21,6 +21,7 @@ export type Moment =
   | "loading"
   | "failed"
   | "empty"
+  | "no-one-else"
   | "offline"
   | "lost"
   | "paused"

@@ -84,7 +84,12 @@ async function filterBy(
     .poll(() => new URL(page.url()).searchParams.get("from"))
     .toBe(from);
   await expect.poll(() => new URL(page.url()).searchParams.get("to")).toBe(to);
-  if (category) await choose(page, "Category", category);
+  if (category) {
+    await choose(page, "Category", category);
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get("category"))
+      .toBe(category);
+  }
   if (isPhone(page)) await page.keyboard.press("Escape");
 }
 
@@ -153,6 +158,30 @@ test("Confirm the Add entry dialog asks for money in or out, and refuses a bad a
   );
 });
 
+/**
+ * Opens an entry's Edit entry dialog from its row. Phones open it directly;
+ * tablet and desktop open the details panel first, and its "Edit" opens it.
+ */
+async function openEntryDialog(page: Page, note: string) {
+  await click(noteShown(page, note));
+  if (!isPhone(page)) {
+    await click(
+      page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Edit", exact: true }),
+    );
+  }
+}
+
+/** Closes what the entry dialog left behind: on tablet and desktop, the panel. */
+async function settleEntry(page: Page) {
+  if (!isPhone(page)) {
+    await page.keyboard.press("Escape");
+    await expect(page).not.toHaveURL(/entry=/);
+  }
+  await expectNoDialog(page);
+}
+
 test("Confirm opening an entry lets the Treasurer change it, and deleting it asks first and then takes it off the ledger, while a cancelled delete keeps a changed note that closing then asks about, the browser's Back on the delete question over a changed entry asks too, and leaves the page over an unchanged one", async ({
   context,
   page,
@@ -170,16 +199,17 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await signIn(context, keeper.email);
   await openMoneyByLinks(page, "Ledger");
   await filterBy(page, { from: "2099-01-01", to: "2099-12-31", category });
-  await click(noteShown(page, `Paper ${t}`));
+  await openEntryDialog(page, `Paper ${t}`);
   const dialog = page.getByRole("dialog", { name: "Edit entry" });
   await dialog.getByRole("textbox", { name: "Amount" }).fill("125.50");
   await click(dialog.getByRole("button", { name: "Save entry" }));
   await expect(dialog).toBeHidden();
+  await settleEntry(page);
   await expect(main(page).getByText("Net −$125.50")).toBeVisible();
 
   const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   const note = dialog.getByLabel("What it was for");
-  await click(noteShown(page, `Paper ${t}`));
+  await openEntryDialog(page, `Paper ${t}`);
   await note.fill(`Card stock ${t}`);
   await click(dialog.getByRole("button", { name: "Delete entry…" }));
   await expect(confirm.getByText("Delete this entry?")).toBeVisible();
@@ -190,18 +220,20 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await expect(note).toHaveValue(`Card stock ${t}`);
   await page.keyboard.press("Escape");
   await answerDiscard(page, "Discard");
-  await expectNoDialog(page);
+  await settleEntry(page);
 
   const address = page.url();
   const question = confirm.getByText("Delete this entry?");
   const remove = dialog.getByRole("button", { name: "Delete entry…" });
-  await click(noteShown(page, `Paper ${t}`));
+  await openEntryDialog(page, `Paper ${t}`);
   await note.fill(`Card stock ${t}`);
   await click(remove);
   await expect(question).toBeVisible();
   await back(page);
   await expect(discardQuestion(page)).toBeVisible();
-  await expect(page).toHaveURL(address);
+  await expect(page).toHaveURL(
+    (url) => url.href.replace(/&entry=[^&]*/, "") === address,
+  );
   await answerDiscard(page, "Keep editing");
   await expect(question).toBeVisible();
   // Escape there goes back to the form without asking.
@@ -212,29 +244,55 @@ test("Confirm opening an entry lets the Treasurer change it, and deleting it ask
   await expect(question).toBeVisible();
   await back(page);
   await answerDiscard(page, "Discard");
-  await expectNoDialog(page);
-  await expect(page).toHaveURL(address);
+  await settleEntry(page);
+  await expect(page).toHaveURL(
+    (url) => url.href.replace(/&entry=[^&]*/, "") === address,
+  );
   // Neither saved nor deleted.
   await expect(noteShown(page, `Paper ${t}`)).toBeVisible();
 
   // Nothing changed: Back leaves the page.
   await click(noteShown(page, `Paper ${t}`));
-  await click(remove);
-  await expect(question).toBeVisible();
-  await back(page);
-  await expect(page).toHaveURL((url) => url.pathname === "/");
+  if (isPhone(page)) {
+    await click(remove);
+    await expect(question).toBeVisible();
+    await back(page);
+    await expect(page).toHaveURL((url) => url.pathname === "/");
+  } else {
+    // The panel's Delete… asks at once. Back closes what is on top and leaves
+    // the ledger where it was.
+    await click(
+      page.getByRole("dialog").getByRole("button", { name: "Delete…" }),
+    );
+    await expect(question).toBeVisible();
+    await back(page);
+    await expect(page).not.toHaveURL(/entry=/);
+    await expect(page).toHaveURL((url) => url.pathname === "/money");
+  }
   await expectNoDialog(page);
 
   await openMoneyByLinks(page, "Ledger");
   await filterBy(page, { from: "2099-01-01", to: "2099-12-31", category });
   await click(noteShown(page, `Paper ${t}`));
-  await click(dialog.getByRole("button", { name: "Delete entry…" }));
+  await click(
+    isPhone(page)
+      ? dialog.getByRole("button", { name: "Delete entry…" })
+      : page.getByRole("dialog").getByRole("button", { name: "Delete…" }),
+  );
   await expect(confirm.getByText("Delete this entry?")).toBeVisible();
   await shot(page, testInfo, "delete entry confirmation");
   await click(confirm.getByRole("button", { name: "Delete entry" }).last());
+  // While the panel is open the page behind it is hidden from role queries, so
+  // wait until nothing is open before looking for what is left on the ledger.
+  // Deleting closes the panel by itself: pressing Escape as well could go back
+  // twice and drop the filters.
+  await expectNoDialog(page);
+  await expect(page).not.toHaveURL(/entry=/);
   await expect(main(page).getByText(`Paper ${t}`)).toHaveCount(0);
+  // With other entries on the ledger the filters match nothing; when this was
+  // the only entry, the ledger is empty.
   await expect(
-    main(page).getByText("Nothing matches these filters."),
+    main(page).getByText(/^Nothing (matches these filters|in the ledger yet)/),
   ).toBeVisible();
 });
 

@@ -37,6 +37,14 @@ import {
 } from "@/components/rich-text-link-cards";
 import { RICH_TEXT } from "@/components/rich-text-style";
 import {
+  ChipTooltip,
+  chipKeyDown,
+  insertChip,
+  keepChipsInLines,
+  chipMouseDown,
+  chipTypedText,
+} from "@/components/rich-text-merge-tag";
+import {
   addRow,
   cellAtSelection,
   isLastCell,
@@ -45,6 +53,7 @@ import {
 } from "@/components/rich-text-table";
 import { TYPE } from "@/components/ui/type";
 import { CAPTION_MAX, sanitizeRichText } from "@/lib/rich-text";
+import { withoutChips, withChips, type MergeTag } from "@/lib/merge-tags";
 import { notAnImage } from "@/lib/prepare-upload";
 import { cn } from "@/lib/utils";
 
@@ -141,16 +150,10 @@ export function RichTextEditor({
   tall = false,
 }: {
   /**
-   * A last toolbar group with one button that types `text` at the cursor,
-   * labelled with its icon and a word or two.
+   * A merge tag the app fills in, shown as a chip, with a last toolbar group
+   * whose one button puts the chip at the cursor.
    */
-  insert?: {
-    text: string;
-    label: string;
-    ariaLabel: string;
-    tooltip: string;
-    icon: LucideIcon;
-  };
+  insert?: MergeTag & { icon: LucideIcon };
   /** 10 lines to start (8 on phones), growing to 20: for a whole letter. */
   tall?: boolean;
   id: string;
@@ -181,9 +184,15 @@ export function RichTextEditor({
   const [address, setAddress] = useState("");
   const [empty, setEmpty] = useState(!initialHtml);
   const [inTable, holdTable] = useInTable(area);
+  const chipped = (html: string) => (insert ? withChips(html, insert) : html);
 
-  const changed = () => {
+  // The saved HTML, with each chip back to its merge tag.
+  const savedHtml = () => {
     const html = area.current ? htmlWithoutCards(area.current) : "";
+    return insert ? withoutChips(html, insert) : html;
+  };
+  const changed = () => {
+    const html = savedHtml();
     setEmpty(
       !area.current?.textContent?.trim() && !/<(img|table)\b/.test(html),
     );
@@ -192,10 +201,10 @@ export function RichTextEditor({
   const links = useLinkCards(area, readPreview, changed);
   useKeptControl(area, {
     label,
-    get: () => (area.current ? htmlWithoutCards(area.current) : ""),
+    get: savedHtml,
     set: (kept) => {
       if (!area.current) return;
-      area.current.innerHTML = sanitizeRichText(String(kept));
+      area.current.innerHTML = chipped(sanitizeRichText(String(kept)));
       links.open();
       changed();
     },
@@ -203,7 +212,7 @@ export function RichTextEditor({
 
   useEffect(() => {
     if (!area.current) return;
-    area.current.innerHTML = initialHtml;
+    area.current.innerHTML = chipped(initialHtml);
     // New lines are paragraphs, as the saved HTML has them.
     document.execCommand("defaultParagraphSeparator", false, "p");
     links.open();
@@ -407,20 +416,22 @@ export function RichTextEditor({
                 aria-hidden
                 className="mx-1 h-5 w-px shrink-0 bg-border-default"
               />
-              <Tooltip label={insert.tooltip}>
-                <Button
-                  variant="invisible"
-                  size="icon"
-                  aria-label={insert.ariaLabel}
-                  tabIndex={-1}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => exec("insertText", insert.text)}
-                  className="w-auto px-2 md:w-auto lg:w-auto"
-                >
-                  <insert.icon aria-hidden />
-                  {insert.label}
-                </Button>
-              </Tooltip>
+              {/* Its words say what it does, so it has no tooltip. */}
+              <Button
+                variant="invisible"
+                size="icon"
+                tabIndex={-1}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  inArea();
+                  insertChip(area.current!, insert);
+                  changed();
+                }}
+                className="w-auto px-2 md:w-auto lg:w-auto"
+              >
+                <insert.icon aria-hidden />
+                {insert.button}
+              </Button>
             </div>
           )}
         </div>
@@ -467,11 +478,24 @@ export function RichTextEditor({
             contentEditable
             suppressContentEditableWarning
             onInput={() => {
+              // A typed or pasted merge tag becomes a chip. Chrome ignores an
+              // edit made while a paste is still being handled, so it's made
+              // just after.
+              const el = area.current;
+              if (insert && el) {
+                queueMicrotask(() => {
+                  keepChipsInLines(el);
+                  if (chipTypedText(el, insert)) changed();
+                });
+              }
               links.interrupted();
               links.place();
               changed();
             }}
-            onMouseDown={links.interrupted}
+            onMouseDown={(e) => {
+              if (insert && chipMouseDown(e)) return;
+              links.interrupted();
+            }}
             onKeyUp={(e) => {
               links.keyUp(e);
               // The browser scrolls only the cursor's line into view, so the
@@ -481,6 +505,7 @@ export function RichTextEditor({
             }}
             onKeyDown={(e) => {
               if (links.keyDown(e)) return;
+              if (insert && chipKeyDown(e)) return;
               // Tab in a table's last cell adds a row and moves into it.
               if (e.key === "Tab" && !e.shiftKey && area.current) {
                 const cell = cellAtSelection(area.current);
@@ -507,7 +532,15 @@ export function RichTextEditor({
               const html = e.clipboardData.getData("text/html");
               if (!html) return;
               e.preventDefault();
-              document.execCommand("insertHTML", false, sanitizeRichText(html));
+              // A chip copied from the editor stays a chip.
+              document.execCommand(
+                "insertHTML",
+                false,
+                chipped(
+                  sanitizeRichText(insert ? withoutChips(html, insert) : html),
+                ),
+              );
+              if (insert && area.current) keepChipsInLines(area.current);
               changed();
             }}
             className={cn(
@@ -518,6 +551,7 @@ export function RichTextEditor({
               RICH_TEXT,
             )}
           />
+          {insert && <ChipTooltip area={area} explains={insert.explains} />}
         </div>
         <input
           ref={picker}

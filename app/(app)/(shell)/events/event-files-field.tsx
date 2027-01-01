@@ -37,6 +37,8 @@ export function EventFilesField({
   saved: initiallySaved,
   uploadSettings,
   onChange,
+  startWith = [],
+  onAdded,
 }: {
   eventId: string;
   /** The event's files when the form opened. */
@@ -44,14 +46,21 @@ export function EventFilesField({
   uploadSettings: UploadSettings;
   /** The files to add when the form is saved. */
   onChange: (files: NewEventFile[]) => void;
+  /** Files already added, when a draft is opened. */
+  startWith?: AddedFile[];
+  /** The files added so far, as the field shows them, for a draft to keep. */
+  onAdded?: (files: AddedFile[]) => void;
 }) {
   const [saved, setSaved] = useState(initiallySaved);
-  const [added, setAdded] = useState<Added[]>([]);
+  const [added, setAdded] = useState<Added[]>(() =>
+    startWith.map((f) => ({ ...f, key: crypto.randomUUID() })),
+  );
   const [open, setOpen] = useState(false);
   const [removing, setRemoving] = useState<EventFile | null>(null);
 
   const update = (next: Added[]) => {
     setAdded(next);
+    onAdded?.(next.map(({ key: _key, ...file }) => file));
     onChange(
       next.map((f) =>
         f.type === "upload"

@@ -102,7 +102,7 @@ export function CancelOrder({
         open={open}
         onOpenChange={setOpen}
         title={`Cancel order ${order.number}?`}
-        description={`It's removed, and you won't owe its ${money(order.totalCents)}.`}
+        description={`You'll no longer owe ${money(order.totalCents)}.`}
       />
     </>
   );

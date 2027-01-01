@@ -20,6 +20,7 @@ import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
+import { ButtonGroup, plainCancel, type ButtonWeight } from "./button-group";
 import { DialogError, KEEPS_ERROR } from "./dialog-error";
 import { useReturnFocus } from "./return-focus";
 
@@ -43,6 +44,7 @@ export function DialogContent({
   title,
   description,
   footer,
+  footerWeight,
   children,
   className,
   hideX = false,
@@ -62,6 +64,8 @@ export function DialogContent({
   description?: ReactNode;
   /** The buttons; null for a sheet the x closes. */
   footer: ReactNode;
+  /** How the footer's buttons share the width on phones (see ButtonGroup). */
+  footerWeight?: ButtonWeight;
   /**
    * Something in it isn't saved, so Escape, the x and the backdrop ask before
    * they close it. Its own Cancel (`DialogClose`) doesn't. Left out, the dialog
@@ -147,9 +151,9 @@ export function DialogContent({
         ref={content}
         {...(description || asking ? {} : { "aria-describedby": undefined })}
         className={cn(
-          "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)))] flex-col rounded-t-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom motion-reduce:animate-none",
+          "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)))] flex-col overflow-y-auto rounded-t-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom motion-reduce:animate-none",
           !inside &&
-            "md:inset-x-auto md:top-[calc(50%-var(--toast-room,0px)/2)] md:bottom-auto md:left-[calc(50%+48px)] md:max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(480px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
+            "md:inset-x-auto md:top-[calc(50%-var(--toast-room,0px)/2)] md:bottom-auto md:left-[calc(50%+48px)] md:max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(480px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:overflow-visible md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
           !asking && className,
           inside &&
             "absolute max-h-[90%] md:max-h-[90%] lg:text-sm lg:leading-5",
@@ -232,19 +236,32 @@ export function DialogContent({
           {children && (
             <div
               className={cn(
-                "min-h-0 flex-1 overflow-y-auto px-4 pb-4",
+                "px-4 pb-4",
+                // The footer is part of what scrolls on phones, so the body
+                // only scrolls by itself where the footer stays put. A body
+                // laid out as a column (a picker with a list that scrolls
+                // inside it) fills the sheet's height and keeps scrolling by
+                // itself, with the footer under it, never over it.
+                footer && !COLUMN.test(bodyClassName ?? "")
+                  ? "md:min-h-0 md:flex-1 md:overflow-y-auto"
+                  : "min-h-0 flex-1 overflow-y-auto",
                 bodyClassName,
               )}
             >
               {children}
             </div>
           )}
-          {footer && <DialogFooter>{footer}</DialogFooter>}
+          {footer && (
+            <DialogFooter weight={footerWeight}>
+              {plainCancel(footer)}
+            </DialogFooter>
+          )}
         </div>
         {asking && (
           // Named by the question: a screen reader doesn't read out words that
           // change in a dialog already open, only what focus moves into.
           <DialogFooter
+            weight="equal"
             {...KEEPS_ERROR}
             role="group"
             aria-labelledby={`${id}-question`}
@@ -270,6 +287,8 @@ export function DialogContent({
     </DialogPrimitive.Portal>
   );
 }
+
+const COLUMN = /(^|\s)flex-col(\s|$)/;
 
 /** While it saves, the dialog's own rule says whether it can close. */
 const isSaving = (dialog: HTMLElement) =>
@@ -315,11 +334,14 @@ function useBack(
   }, [content]);
 }
 
-function DialogFooter(props: ComponentProps<"div">) {
+function DialogFooter({
+  className,
+  ...props
+}: ComponentProps<typeof ButtonGroup>) {
   return (
-    <div
+    <ButtonGroup
       {...props}
-      className="flex flex-col-reverse gap-2 border-t border-border-default p-4 md:flex-row md:justify-end [&>*]:w-full md:[&>*]:w-auto"
+      className={cn("border-t border-border-default p-4", className)}
     />
   );
 }

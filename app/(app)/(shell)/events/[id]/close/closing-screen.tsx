@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { FullSizeImage } from "@/components/full-size-image";
 import { MemberAvatar } from "@/components/ui/avatar";
 import { Button, wrapsLabel } from "@/components/ui/button";
+import { ActionBar, useInPanel } from "@/components/ui/details-panel";
 import { CheckboxRow } from "@/components/ui/checkbox";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import {
@@ -141,6 +142,8 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   // The header's copy of the main action and status is desktop's; phones
   // and tablets have the bar, so the header leaves their page entirely.
   const desktop = useMedia(DESKTOP);
+  // Beside the closing queue, it's arranged as on phones.
+  const inPanel = useInPanel();
   const editable = data.state === "open" && data.canClose;
   const attending = data.credits.filter((c) => c.kind === "attending");
   const driving = data.credits.filter((c) => c.kind === "driving");
@@ -246,7 +249,7 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       size={bar ? "bar" : "control"}
       onClick={() => setAsking("close")}
       busy={busy === "close"}
-      className={bar ? "flex-1 md:flex-none" : undefined}
+      className={bar ? (inPanel ? "flex-1" : "flex-1 md:flex-none") : undefined}
     >
       Close event
     </Button>
@@ -338,31 +341,8 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
   const reopenBelow =
     data.canClose && data.state !== "open" && !data.canApprove;
 
-  return (
-    <Page
-      title="Close event"
-      width="full"
-      backLabel={data.title}
-      actions={
-        desktop && header && <div className="hidden lg:block">{header}</div>
-      }
-      sub={
-        <>
-          {data.state !== "open" && (
-            <span className="mb-1 block">
-              {data.state === "waiting" ? (
-                <StatusLabel variant="attention">
-                  Waiting for approval
-                </StatusLabel>
-              ) : (
-                <StatusLabel variant="done">Closed</StatusLabel>
-              )}
-            </span>
-          )}
-          {data.dateLine}
-        </>
-      }
-    >
+  const body = (
+    <>
       <noscript>
         <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
           This page needs JavaScript. Turn it on in your browser.
@@ -404,13 +384,10 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
       </div>
       {bar && (
         <>
-          <div aria-hidden className="h-17.25 lg:hidden" />
-          <div
-            data-bottom-bar
-            className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:hidden"
-          >
+          {!inPanel && <div aria-hidden className="h-17.25 lg:hidden" />}
+          <ActionBar className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 md:left-24 md:justify-end md:px-6 lg:hidden">
             {bar}
-          </div>
+          </ActionBar>
         </>
       )}
       {changing && (
@@ -517,6 +494,61 @@ export function ClosingScreen({ data }: { data: ClosingData }) {
           }
         />
       </Dialog>
+    </>
+  );
+  // In the details panel: its title is "Close event", so the line under it
+  // names the event.
+  if (inPanel) {
+    return (
+      <>
+        <p className={cn("mb-4 text-fg-muted", TYPE.small)}>
+          {data.state !== "open" && (
+            <span className="mb-1 block">
+              {data.state === "waiting" ? (
+                <StatusLabel variant="attention">
+                  Waiting for approval
+                </StatusLabel>
+              ) : (
+                <StatusLabel variant="done">Closed</StatusLabel>
+              )}
+            </span>
+          )}
+          <strong className="font-semibold text-fg-default">
+            {data.title}
+          </strong>
+          {" · "}
+          {data.dateLine}
+        </p>
+        {body}
+      </>
+    );
+  }
+  return (
+    <Page
+      title="Close event"
+      width="full"
+      backLabel={data.title}
+      actions={
+        desktop && header && <div className="hidden lg:block">{header}</div>
+      }
+      sub={
+        <>
+          {data.state !== "open" && (
+            <span className="mb-1 block">
+              {data.state === "waiting" ? (
+                <StatusLabel variant="attention">
+                  Waiting for approval
+                </StatusLabel>
+              ) : (
+                <StatusLabel variant="done">Closed</StatusLabel>
+              )}
+            </span>
+          )}
+          {data.dateLine}
+        </>
+      }
+    >
+      {body}
     </Page>
   );
 }
@@ -599,6 +631,7 @@ function Attendance({
   onChangeCredit: (row: Row) => void;
   onApproveEveryone: () => void;
 }) {
+  const inPanel = useInPanel();
   const anyToApprove = rows.some(canApproveTogether);
   const approveAll = (className: string, size: "control" | "small") =>
     editable &&
@@ -722,11 +755,16 @@ function Attendance({
         <Counter>{rows.length}</Counter>
         {editable && undecided > 0 && (
           // On desktop the line under Close event says it.
-          <span className={cn("text-fg-muted lg:hidden", TYPE.small)}>
+          <span
+            className={cn(
+              inPanel ? "text-fg-muted" : "text-fg-muted lg:hidden",
+              TYPE.small,
+            )}
+          >
             {undecided} to decide
           </span>
         )}
-        <span className="ml-auto hidden md:flex">
+        <span className={inPanel ? "hidden" : "ml-auto hidden md:flex"}>
           {approveAll(
             cn(wrapsLabel, "hidden md:inline-flex lg:hidden"),
             "control",
@@ -742,7 +780,12 @@ function Attendance({
               in it. Larger text gets the phone's arrangement. */}
           <ul className={ROWS_ONLY}>
             {editable && anyToApprove && (
-              <li className="border-b border-border-muted px-4 py-3 md:hidden">
+              <li
+                className={cn(
+                  "border-b border-border-muted px-4 py-3",
+                  !inPanel && "md:hidden",
+                )}
+              >
                 {approveAll(cn(wrapsLabel, "w-full"), "control")}
               </li>
             )}

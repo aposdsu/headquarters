@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { isCalendarDate } from "@/lib/calendar-steps";
 import { saysPhone } from "@/lib/device";
+import { wallInstant } from "@/lib/event-reminder";
 import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { getCalendarView } from "@/server/actions/calendar-view";
@@ -24,6 +25,9 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
+import { calendars } from "@/server/db/schema";
+import { listEventDrafts } from "@/server/event-drafts";
+import { logError } from "@/server/log";
 import { isOn } from "@/server/features/check";
 import { refreshBusyTimes } from "@/server/google/busy-times";
 import { can, editsACalendar } from "@/server/permissions/check";
@@ -31,6 +35,8 @@ import { getRequestAccess } from "@/server/request";
 import type { Requirement } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
 import { capFigure } from "../requirements/figures";
+import { DraftsDrawer, type DraftRow } from "./drafts-drawer";
+import { draftSummary } from "./draft-form";
 import { EventsCalendar } from "./events-calendar";
 import { SummaryProvider, SummaryToggle } from "./summary-toggle";
 
@@ -59,6 +65,7 @@ export default async function EventsPage({ searchParams }: Props) {
     !!access &&
     (editsACalendar(access) || can(access, "suggest-events")) &&
     (await isOn(getDb(), "events", access));
+  const drafts = canCreate ? await draftRows(access.memberId) : undefined;
   // Desktop's column of sign-ups and free time comes with the calendar views;
   // its Hide button is one of the page header's buttons.
   const column = !!access && (await isOn(getDb(), "month-calendar", access));
@@ -84,6 +91,7 @@ export default async function EventsPage({ searchParams }: Props) {
           (column || canCreate) && (
             <>
               {column && <SummaryToggle reading={reading} />}
+              {drafts !== undefined && <DraftsDrawer rows={drafts} />}
               {canCreate && (
                 <Link
                   href="/events/new"
@@ -128,6 +136,48 @@ export default async function EventsPage({ searchParams }: Props) {
       </Page>
     </SummaryProvider>
   );
+}
+
+/** The member's drafts as the drawer lists them; null when they couldn't be read. */
+async function draftRows(memberId: string): Promise<DraftRow[] | null> {
+  try {
+    const { timeZone } = await getChapterSettings(getDb());
+    const found = await listEventDrafts(getDb(), memberId);
+    const all = await getDb().select().from(calendars);
+    const named = new Map(all.map((c) => [c.id, c]));
+    return found.map((d) => {
+      const { title, date, time, calendar, mainRequirement } = draftSummary(
+        d.form,
+      );
+      const on =
+        calendar === "main"
+          ? all.find(
+              (c) => c.requirementId && c.requirementId === mainRequirement,
+            )
+          : calendar
+            ? named.get(calendar)
+            : undefined;
+      return {
+        id: d.id,
+        title,
+        calendar: on ? { name: on.name, color: on.color } : null,
+        when: date ? dateLine(date, time, timeZone) : null,
+        savedAt: d.updatedAt.toISOString(),
+      };
+    });
+  } catch (error) {
+    logError("Couldn't read a member's event drafts", error);
+    return null;
+  }
+}
+
+/** "Thu, Mar 18 · 2:00 PM": a draft's date, with its time when it has one. */
+function dateLine(date: string, time: number | null, timeZone: string) {
+  const at = wallInstant(date, time ?? 0, timeZone);
+  const day = formatChapterTime(at, timeZone, "EEE, MMM d");
+  return time === null
+    ? day
+    : `${day} · ${formatChapterTime(at, timeZone, "h:mm a")}`;
 }
 
 /** Loading state: 3 skeleton rows in two day boxes. */

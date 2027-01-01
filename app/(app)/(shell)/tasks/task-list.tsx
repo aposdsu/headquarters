@@ -108,6 +108,7 @@ export function TaskTabs({
       </ul>
       {panel && (
         <DetailsPanel
+          row={panel.id}
           title={panel.title}
           fullPage={`/tasks/${panel.id}`}
           position={at < 0 ? "" : `${at + 1} of ${rows.length}`}
@@ -304,6 +305,7 @@ export function TaskRow({
   const link = (className: string, children: ReactNode) =>
     panelHref ? (
       <PanelLink
+        row={task.id}
         href={href}
         panelHref={panelHref}
         open={open}

@@ -423,18 +423,13 @@ test("Confirm a member edits a field they may edit and it is saved and audited, 
   await expect(main(page).getByText(`kept-${t}`)).toBeVisible();
 });
 
-test("Confirm nobody can edit Registered on Edit profile, and neither the APOonline ID nor the day someone last signed in there is on a profile or Edit profile", async ({
+test("Confirm nobody can edit Registered on Edit profile, and the day someone last signed in there is on a profile or Edit profile", async ({
   context,
   page,
 }) => {
   const t = tag();
   const me = await makeMember({ lastName: `Apo${t}`, signIn: true });
   const roster = await makeOfficer(`ApoKeeper${t}`);
-  const apoId = `apo-id-${t}`;
-  await getDb().$client.query(
-    "update members set apoonline_id = $2 where id = $1",
-    [me.id, apoId],
-  );
   await getDb().$client.query(
     `insert into profile_answers (member_id, field_id, value)
      select $1, id, case key when 'registered-on-apoonline' then '2019-08-27' else '2011-11-30' end
@@ -458,7 +453,7 @@ test("Confirm nobody can edit Registered on Edit profile, and neither the APOonl
         "",
       );
       expect(text, path).not.toMatch(/APOonline|\b2011\b/);
-      expect(text, path).not.toContain(apoId);
+      expect(text, path).not.toMatch(/APOonline ID/);
     }
   }
   // The officer's view of the profile still has the day they registered.

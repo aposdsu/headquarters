@@ -244,7 +244,6 @@ describe("Cancelling an invitation", () => {
       "@root/server/actions/import-people.ts",
     );
     const headers = [
-      "APOonline ID",
       "First Name",
       "Middle Name",
       "Last Name",
@@ -282,7 +281,6 @@ describe("Cancelling an invitation", () => {
       email: "",
       apoonline: {
         ...Object.fromEntries(headers.map((h) => [h, ""])),
-        "APOonline ID": `ao-${first}`,
         "First Name": first,
         "Last Name": "Imported",
         "Login Email": email,

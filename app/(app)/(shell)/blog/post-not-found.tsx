@@ -8,14 +8,18 @@ import { EmptyBox } from "./empty-box";
 export function PostNotFound() {
   return (
     <Page title="Post not found" width="reading">
-      <EmptyBox
-        icon={Newspaper}
-        title="This post doesn't exist or was deleted."
-      >
-        <Link href="/blog" className={buttonClass()}>
-          Back to Blog
-        </Link>
-      </EmptyBox>
+      <PostNotFoundBox />
     </Page>
+  );
+}
+
+/** What the page says, also shown in the details panel beside Notifications. */
+export function PostNotFoundBox() {
+  return (
+    <EmptyBox icon={Newspaper} title="This post doesn't exist or was deleted.">
+      <Link href="/blog" className={buttonClass()}>
+        Back to Blog
+      </Link>
+    </EmptyBox>
   );
 }

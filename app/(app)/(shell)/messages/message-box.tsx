@@ -20,7 +20,14 @@ import { useMessages, useModel, useParts, useTools } from "./context";
 import type { SendExtras } from "./model";
 import { inOrder, type Box, type Completing } from "./part";
 import { TextButton } from "./states";
-import { chatName, firstName, moved, people, type Place } from "./words";
+import {
+  chatName,
+  isYourself,
+  firstName,
+  moved,
+  people,
+  type Place,
+} from "./words";
 
 // The box to write in, or why nobody can write from here.
 
@@ -420,9 +427,11 @@ function Writing({ chat, open }: { chat: ChatView; open: boolean }) {
             aria-controls={completing ? listId : undefined}
             aria-activedescendant={active}
             placeholder={
-              chat.kind === "direct"
-                ? `Message ${firstName(name)}`
-                : `Message ${people(chat.size)}`
+              isYourself(chat)
+                ? "Message yourself"
+                : chat.kind === "direct"
+                  ? `Message ${firstName(name)}`
+                  : `Message ${people(chat.size)}`
             }
             value={text}
             onChange={(e) => {

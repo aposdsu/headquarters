@@ -226,7 +226,7 @@ export async function openProgress(page: Page, search?: string, term?: string) {
 /**
  * Chooses a filter's option: straight from the select on tablets and desktop,
  * and through the sheet "Filter" opens on phones. `option` may leave out the
- * count the option ends with ("Behind on something (188)").
+ * count the option ends with ("Behind (188)").
  */
 export async function chooseFilter(
   page: Page,

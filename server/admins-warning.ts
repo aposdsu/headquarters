@@ -7,7 +7,6 @@ import {
   notSetUp,
   type GoogleWarning,
 } from "./google/warning.ts";
-import { invitationsDue } from "./invitations.ts";
 import {
   loadPushStatus,
   type PushStatus,
@@ -51,13 +50,7 @@ export async function adminsWarning(
   { push, env = process.env }: { push: boolean; env?: Env },
 ): Promise<GoogleWarning | null> {
   const status = await loadGoogleStatus(db, env);
-  const google = googleWarning(
-    status,
-    // Asked only when they couldn't go out as things are.
-    cannotWork(status.sending) || notSetUp(status.sending)
-      ? await invitationsDue(db)
-      : null,
-  );
+  const google = googleWarning(status);
   if (google) return google;
   if ((await stopsOf(db, ["jobs"])).length > 0) return JOBS_WARNING;
   return push ? pushWarning(await loadPushStatus(db, env)) : null;

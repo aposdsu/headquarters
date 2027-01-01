@@ -12,6 +12,7 @@ import { useMessages, useModel, useNow } from "../context";
 import { line, Words } from "../sheets";
 import {
   chatName,
+  isYourself,
   clockTime,
   dayAndTime,
   firstName,
@@ -112,14 +113,20 @@ function DeleteQuestion({ chat }: { chat: ChatView }) {
   return (
     <div className={cn("grid gap-2 pb-1", TYPE.body)}>
       <p>
-        {`Your copy of ${direct ? `your chat with ${name}` : `“${name}”`} is deleted, and you can't get it back. ${direct ? `${firstName(name)} keeps theirs` : "Everyone else keeps theirs"}.`}
+        {isYourself(chat)
+          ? "Your chat with yourself is deleted, and you can't get it back."
+          : `Your copy of ${direct ? `your chat with ${name}` : `“${name}”`} is deleted, and you can't get it back. ${direct ? `${firstName(name)} keeps theirs` : "Everyone else keeps theirs"}.`}
       </p>
-      {chat.you.inChat && (
-        <p>
-          {`${direct ? "" : "You stay in it. "}If someone writes, it comes back with only the new messages.`}
-        </p>
+      {!isYourself(chat) && (
+        <>
+          {chat.you.inChat && (
+            <p>
+              {`${direct ? "" : "You stay in it. "}If someone writes, it comes back with only the new messages.`}
+            </p>
+          )}
+          <p>If something in it should be reported, do that first.</p>
+        </>
       )}
-      <p>If something in it should be reported, do that first.</p>
     </div>
   );
 }
@@ -148,7 +155,7 @@ function DeleteButtons({ chat }: { chat: ChatView }) {
 
 /** The question before a chat is deleted for this member. */
 export const deleteSheet = (chat: ChatView) => ({
-  title: "Delete this chat for you?",
+  title: isYourself(chat) ? "Delete this chat?" : "Delete this chat for you?",
   body: <DeleteQuestion chat={chat} />,
   footer: <DeleteButtons chat={chat} />,
 });

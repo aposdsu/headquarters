@@ -9,6 +9,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -34,6 +35,31 @@ let openedHere = false;
 
 /** The panel's footer: undefined outside a panel, null until it's there. */
 const FooterContext = createContext<HTMLElement | null | undefined>(undefined);
+
+/**
+ * Inside the details panel, where a page is arranged as on phones.
+ *
+ * To lay a page out for the panel, give its tablet and desktop classes the
+ * `page-md:` and `page-lg:` variants (`max-page-md:` and `max-page-lg:` for
+ * phones), which don't apply inside the panel. Server and client parts both
+ * work that way, with one class list each. Use this only for what classes
+ * can't do, such as leaving a part out.
+ */
+export function useInPanel(): boolean {
+  return useContext(FooterContext) !== undefined;
+}
+
+/**
+ * Opens a row in the panel: adds it to the list's address, so Back closes
+ * the panel again.
+ */
+export function useOpenPanel() {
+  const router = useRouter();
+  return (panelHref: string) => {
+    openedHere = true;
+    router.push(panelHref, { scroll: false });
+  };
+}
 
 /**
  * Where a page's primary action goes: the sticky action bar on its own page,
@@ -67,12 +93,16 @@ export function ActionBar({
  * JavaScript it's the page.
  */
 export function PanelLink({
+  row,
   href,
   panelHref,
   className,
   children,
   open,
+  onKeyUp,
 }: {
+  /** The row's id, so focus can go back to it when the panel closes. */
+  row: string;
   /** The row's own page. */
   href: string;
   /** The list's address with this row open. */
@@ -81,23 +111,25 @@ export function PanelLink({
   children: ReactNode;
   /** This row's panel is open. */
   open?: boolean;
+  onKeyUp?: (e: KeyboardEvent<HTMLAnchorElement>) => void;
 }) {
-  const router = useRouter();
+  const openPanel = useOpenPanel();
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
     if (!window.matchMedia(PANEL_WIDTH).matches) return;
     e.preventDefault();
-    openedHere = true;
-    router.push(panelHref, { scroll: false });
+    openPanel(panelHref);
   };
   return (
     <Link
       href={href}
       prefetch={false}
       onClick={go}
+      onKeyUp={onKeyUp}
       aria-current={open ? "true" : undefined}
+      data-panel-row={row}
       className={cn(className, open && "bg-control-hover")}
     >
       {children}
@@ -106,6 +138,7 @@ export function PanelLink({
 }
 
 export function DetailsPanel({
+  row,
   title,
   fullPage,
   position,
@@ -114,6 +147,8 @@ export function DetailsPanel({
   close,
   children,
 }: {
+  /** The open row's id: focus goes back to its `data-panel-row` on close. */
+  row: string;
   /** The row's page title, the panel's heading. */
   title: string;
   /** The row's own page; null when it has none, which offers its link. */
@@ -166,11 +201,28 @@ export function DetailsPanel({
           e.preventDefault();
           panel.current?.focus();
         }}
+        // Focus goes back to the row open last, the one Up and Down reached,
+        // even when it was opened by clicking a cell rather than a control.
+        onCloseAutoFocus={(e) => {
+          // A list can draw a row twice, once for each width; the one on
+          // screen is the one to go back to.
+          const opener = [
+            ...document.querySelectorAll<HTMLElement>(
+              `[data-panel-row="${row}"]`,
+            ),
+          ].find((el) => el.getClientRects().length > 0);
+          if (!opener) return;
+          e.preventDefault();
+          opener.focus();
+        }}
       >
         <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border-default px-2">
           {fullPage ? (
             <Link
               href={fullPage}
+              // Opening some pages records it (a message report's audit log
+              // entry), so the page loads only when it's opened.
+              prefetch={false}
               className={cn(buttonClass("invisible"), "h-10 w-auto lg:h-8")}
             >
               <Maximize2 aria-hidden />
@@ -205,7 +257,7 @@ export function DetailsPanel({
             <X aria-hidden />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+        <div data-details-panel className="min-h-0 flex-1 overflow-y-auto p-4">
           <SheetTitle className="mb-4 text-xl leading-7 font-semibold wrap-anywhere">
             {title}
           </SheetTitle>
@@ -215,6 +267,7 @@ export function DetailsPanel({
         </div>
         <div
           ref={setFooter}
+          data-details-panel
           className="shrink-0 border-t border-border-default px-4 py-3 empty:hidden"
         />
       </SheetContent>

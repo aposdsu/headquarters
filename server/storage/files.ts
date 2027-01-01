@@ -50,20 +50,21 @@ export const SYSTEM_ADMIN_DELETE_REASON =
 
 const UPLOAD_SETTINGS = "uploadSettings";
 
-/** The system admin's upload settings, or the defaults until they're saved. */
+/**
+ * What uploads use: the app's own image sizes and qualities, and the
+ * document size the system admin chose (the default until one is saved).
+ */
 export async function getUploadSettings(db: Database): Promise<UploadSettings> {
   const [row] = await db
     .select({ value: chapterSettings.value })
     .from(chapterSettings)
     .where(eq(chapterSettings.name, UPLOAD_SETTINGS));
-  return row ? JSON.parse(row.value) : UPLOAD_DEFAULTS;
+  const { documentCapBytes } = row ? JSON.parse(row.value) : UPLOAD_DEFAULTS;
+  return { ...UPLOAD_DEFAULTS, documentCapBytes };
 }
 
-export async function storeUploadSettings(
-  db: Database,
-  settings: UploadSettings,
-) {
-  const value = JSON.stringify(settings);
+export async function storeDocumentCap(db: Database, documentCapBytes: number) {
+  const value = JSON.stringify({ documentCapBytes });
   await db
     .insert(chapterSettings)
     .values({ name: UPLOAD_SETTINGS, value })

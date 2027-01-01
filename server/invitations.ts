@@ -39,18 +39,8 @@ export const INVITE_EMAIL_KIND = "invite-email";
 /** The outbox kind of a batch of invitation emails, from an import. */
 export const INVITE_BATCH_KIND = "invite-email-batch";
 
-/** The kind of the job for the moment held invitations are due. */
-export const INVITATIONS_OPEN_KIND = "invitations-open";
-
 /** How many invitations one batch row holds. */
 export const INVITE_BATCH_SIZE = 25;
-
-/**
- * The day HQ opens to the whole chapter. In production, invitations from an
- * import made before it wait until it starts, so officers can import everyone
- * and fix the list first. Inviting one person by hand doesn't wait.
- */
-export const OPENING_DAY = "2027-01-01";
 
 /** How long a link works. */
 export const INVITATION_DAYS = 7;
@@ -65,6 +55,8 @@ export type InvitationState =
   | "bouncing"
   | "expired"
   | "no-email"
+  /** Made by an import or an update, and not sent until someone chooses. */
+  | "held"
   /** Its email couldn't go out, and nothing is waiting to: send it again. */
   | "not-sent";
 
@@ -111,118 +103,68 @@ export function invitationExpiry(from: Date): Date {
   return new Date(from.getTime() + DAYS_MS);
 }
 
-/** When an import's invitations go out: now, or once HQ opens. */
-export async function importSendTime(
-  db: Database,
-): Promise<{ sentAt: Date; invitationsOn: string | null }> {
+/**
+ * What an import or an update makes for someone it hasn't invited: a record
+ * with no email going out and nothing booked. Someone who can invite sends it
+ * (`sendHeldInvitations`, or one at a time).
+ */
+export function heldInvitation(actorId: string | null) {
   const sentAt = now();
-  if (process.env.VERCEL_ENV !== "production") {
-    return { sentAt, invitationsOn: null };
-  }
-  const { timeZone } = await getChapterSettings(db);
-  const opens = chapterDayStart(OPENING_DAY, timeZone);
-  return opens > sentAt
-    ? { sentAt: opens, invitationsOn: OPENING_DAY }
-    : { sentAt, invitationsOn: null };
+  return {
+    sentAt,
+    expiresAt: sentAt,
+    notSentReason: "held" as const,
+    invitedByMemberId: actorId,
+  };
 }
 
-/** The moment and time zone a preview names, or null when nothing is held. */
-export type HeldUntil = { at: string; timeZone: string } | null;
-
-export async function heldUntil(db: Database): Promise<HeldUntil> {
-  const { sentAt, invitationsOn } = await importSendTime(db);
-  if (!invitationsOn) return null;
-  const { timeZone } = await getChapterSettings(db);
-  return { at: sentAt.toISOString(), timeZone };
-}
+const heldWhere = and(
+  eq(invitations.notSentReason, "held"),
+  lte(invitations.expiresAt, invitations.sentAt),
+  isNull(invitations.acceptedAt),
+  isNull(members.removedAt),
+);
 
 /**
- * Gives the invitations held until `from` the send time an import would set
- * now, for when the chapter's time zone changes. One that wasn't sent stays so.
+ * Sends every held invitation whose person has a good email, a batch of
+ * emails at a time. One that was sent meanwhile isn't held any more, so a
+ * second call sends nothing.
  */
-export async function moveHeldInvitations(tx: Database, from: Date) {
-  const { sentAt } = await importSendTime(tx);
-  await tx
-    .update(invitations)
-    .set({ sentAt, expiresAt: invitationExpiry(sentAt) })
-    .where(
-      and(
-        eq(invitations.sentAt, from),
-        gt(invitations.expiresAt, invitations.sentAt),
-      ),
-    );
-  // Handed over once the change is committed (sweep-schedule.ts).
-  await bookHeldInvitations(tx, null);
-}
-
-/**
- * Books a delivery for the moment the held invitations are due, since on a
- * quiet night nothing else would wake HQ before the daily sweep. Call it after
- * holding some or moving them: it goes by what's stored, and replaces one
- * booked for another time.
- */
-export async function bookHeldInvitations(
-  tx: Database,
-  qstash: QStashClient | null = getQStash(),
-) {
-  const [held] = await tx
-    .select({ due: min(invitations.sentAt) })
-    .from(invitations)
-    .where(
-      and(
-        gt(invitations.sentAt, now()),
-        gt(invitations.expiresAt, invitations.sentAt),
-        isNull(invitations.acceptedAt),
-      ),
-    );
-  const due = held?.due ?? null;
-  const key = due && `${INVITATIONS_OPEN_KIND}:${due.toISOString()}`;
-  await tx
-    .delete(scheduledJob)
-    .where(
-      and(
-        eq(scheduledJob.kind, INVITATIONS_OPEN_KIND),
-        isNull(scheduledJob.queuedAt),
-        key ? ne(scheduledJob.key, key) : undefined,
-      ),
-    );
-  if (!due || !key) return;
-  await scheduleJob(tx, qstash, {
-    key,
-    kind: INVITATIONS_OPEN_KIND,
-    payload: { due: due.toISOString() },
-    timing: "deadline",
-    due,
-  });
-}
-
-/** How many invitations are held for a coming day, and which: "January 1". */
-export type InvitationsDue = { count: number; day: string };
-
-/** The ones that would go out on the next such day, or null when none is held. */
-export async function invitationsDue(
-  db: Database,
-): Promise<InvitationsDue | null> {
-  const [row] = await db
-    .select({ count: count(), first: min(invitations.sentAt) })
+export async function sendHeld(tx: Database, actorId: string) {
+  const held = await tx
+    .select({ id: invitations.id })
     .from(invitations)
     .innerJoin(members, eq(members.id, invitations.memberId))
     .where(
-      and(
-        gt(invitations.sentAt, now()),
-        gt(invitations.expiresAt, invitations.sentAt),
-        isNull(invitations.acceptedAt),
-        isNotNull(members.email),
-        isNull(members.emailBouncedAt),
-        isNull(members.removedAt),
-      ),
-    );
-  if (!row?.first) return null;
-  const { timeZone } = await getChapterSettings(db);
-  return {
-    count: row.count,
-    day: formatChapterTime(row.first, timeZone, "MMMM d"),
-  };
+      and(heldWhere, isNotNull(members.email), isNull(members.emailBouncedAt)),
+    )
+    .for("update", { of: invitations });
+  const toEmail: { invitationId: string; sendId: string; token: string }[] = [];
+  for (const { id } of held) {
+    const { token, columns } = newLink(actorId);
+    await tx.update(invitations).set(columns).where(eq(invitations.id, id));
+    toEmail.push({ invitationId: id, sendId: randomUUID(), token });
+  }
+  const batchId = randomUUID();
+  for (let n = 0; n * INVITE_BATCH_SIZE < toEmail.length; n++) {
+    await queueSideEffect(tx, {
+      key: `${INVITE_BATCH_KIND}:${batchId}:${n}`,
+      kind: INVITE_BATCH_KIND,
+      payload: {
+        batchId: `${batchId}:${n}`,
+        invitations: toEmail.slice(
+          n * INVITE_BATCH_SIZE,
+          (n + 1) * INVITE_BATCH_SIZE,
+        ),
+      },
+    });
+  }
+  const [left] = await tx
+    .select({ n: count() })
+    .from(invitations)
+    .innerJoin(members, eq(members.id, invitations.memberId))
+    .where(and(heldWhere, isNull(members.email)));
+  return { sent: toEmail.length, withoutEmail: left?.n ?? 0 };
 }
 
 export const notSent = (row: { sentAt: Date; expiresAt: Date }) =>
@@ -241,7 +183,7 @@ function stateOf(row: {
   // Imported without an email: nobody is contacted until one is added.
   if (!row.email) return "no-email";
   if (row.bouncedAt) return "bouncing";
-  if (notSent(row)) return "not-sent";
+  if (notSent(row)) return row.notSentReason === "held" ? "held" : "not-sent";
   if (row.goingOut) return "going-out";
   // Its link goes on working, in case it did arrive.
   if (row.notSentReason === "not-delivered") return "not-sent";
@@ -253,9 +195,10 @@ const ORDER: Record<InvitationState, number> = {
   "not-sent": 1,
   expired: 2,
   "no-email": 3,
-  "going-out": 4,
-  waiting: 5,
-  accepted: 6,
+  held: 4,
+  "going-out": 5,
+  waiting: 6,
+  accepted: 7,
 };
 
 /** Every invitation: bouncing first, then not sent, expired, no email, going out, waiting and accepted, each newest first. */
@@ -308,7 +251,11 @@ export async function listInvitations(db: Database): Promise<InvitationRow[]> {
         email: r.email,
         state,
         notSentReason:
-          notSent(r) || state === "not-sent" ? r.notSentReason : null,
+          state === "held"
+            ? null
+            : notSent(r) || state === "not-sent"
+              ? r.notSentReason
+              : null,
         createdAt: r.createdAt,
         sentAt: r.sentAt,
         expiresAt: r.expiresAt,
@@ -686,8 +633,7 @@ export async function queueInvitationEmail(
 }
 
 /**
- * What a new link sets on its invitation, and the token it holds. A `sentAt`
- * still to come holds the email until then. `actorId` is null when no member
+ * What a new link sets on its invitation, and the token it holds. `actorId` is null when no member
  * made it: the recovery command did.
  */
 export function newLink(actorId: string | null, sentAt = now()) {
@@ -704,30 +650,16 @@ export function newLink(actorId: string | null, sentAt = now()) {
   };
 }
 
-/**
- * Replaces an invitation's link, so the old one stops working, and queues the
- * email. One that's waiting for HQ to open keeps waiting, and the answer says
- * until when.
- */
+/** Replaces an invitation's link, so the old one stops working, and queues the email. */
 export async function sendAgain(
   tx: Database,
   invitationId: string,
   actorId: string,
-): Promise<HeldUntil> {
-  const [before] = await tx
-    .select({ sentAt: invitations.sentAt })
-    .from(invitations)
-    .where(eq(invitations.id, invitationId));
-  const { token, columns } = newLink(
-    actorId,
-    before && before.sentAt > now() ? before.sentAt : now(),
-  );
+) {
+  const { token, columns } = newLink(actorId);
   await tx
     .update(invitations)
     .set(columns)
     .where(eq(invitations.id, invitationId));
   await queueInvitationEmail(tx, invitationId, token);
-  if (columns.sentAt <= now()) return null;
-  const { timeZone } = await getChapterSettings(tx);
-  return { at: columns.sentAt.toISOString(), timeZone };
 }

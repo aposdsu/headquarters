@@ -9,9 +9,6 @@
  */
 const ASKING = ["ask-again"];
 
-/** The moment held invitations are due: it comes before the invitations. */
-const OPENING = ["invitations-open"];
-
 /** Someone is at a screen waiting for it, or has to know at once. */
 const AT_ONCE = [
   "password-reset-email",
@@ -49,7 +46,6 @@ const TO_MANY = [
 
 export const PRIORITY_KINDS = [
   ...ASKING,
-  ...OPENING,
   ...AT_ONCE,
   ...INVITING,
   ...MANY_INVITATIONS,
@@ -59,7 +55,7 @@ export const PRIORITY_KINDS = [
 // Anything named in no list, such as a push or a calendar change, is quick,
 // so it goes before the emails that take minutes.
 function rank(kind: string): number {
-  if (ASKING.includes(kind) || OPENING.includes(kind)) return 0;
+  if (ASKING.includes(kind)) return 0;
   if (AT_ONCE.includes(kind) || INVITING.includes(kind)) return 1;
   if (MANY_INVITATIONS.includes(kind)) return 3;
   return TO_MANY.includes(kind) ? 4 : 2;

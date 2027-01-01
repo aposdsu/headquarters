@@ -40,7 +40,7 @@ export const wrapsLabel =
  * right column shows as an invisible one: full width, its words on the left.
  */
 export const INVISIBLE_ON_DESKTOP =
-  "lg:w-full lg:justify-start lg:border-0 lg:aria-busy:focus-visible:after:inset-0 lg:bg-transparent lg:text-fg-default lg:hover:bg-control-hover lg:disabled:hover:bg-transparent lg:aria-busy:hover:bg-transparent lg:[&_svg]:text-current";
+  "page-lg:w-full page-lg:justify-start page-lg:border-0 page-lg:aria-busy:focus-visible:after:inset-0 page-lg:bg-transparent page-lg:text-fg-default page-lg:hover:bg-control-hover page-lg:disabled:hover:bg-transparent page-lg:aria-busy:hover:bg-transparent page-lg:[&_svg]:text-current";
 
 export type ButtonProps = ComponentProps<"button"> & {
   variant?: keyof typeof VARIANT;

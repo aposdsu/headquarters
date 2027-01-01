@@ -153,6 +153,29 @@ function toItem(row: Row): NotificationItem {
 }
 
 /**
+ * One of a member's own notifications, within the 12 months the page shows,
+ * or null: someone else's answers the same as one that isn't there.
+ */
+export async function getNotification(
+  db: Database,
+  memberId: string,
+  id: string,
+): Promise<NotificationItem | null> {
+  const [row] = await db
+    .select()
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.id, id),
+        eq(notifications.memberId, memberId),
+        gte(notifications.createdAt, oldestKept()),
+      ),
+    )
+    .limit(1);
+  return row ? toItem(row) : null;
+}
+
+/**
  * One batch of a member's notifications, newest first, within the 12 months
  * the page shows. `before` continues down the list; `after` catches up on
  * what arrived since a row the page already has (still newest first).
