@@ -2,6 +2,7 @@
 
 import { listAccountTypes } from "@/server/account-types";
 import { getDb } from "@/server/db";
+import { allIn, mapIn } from "@/server/in-turn";
 import { isOn } from "@/server/features/check";
 import { listGroups, pickerMembers } from "@/server/groups";
 import { can } from "@/server/permissions/check";
@@ -47,24 +48,22 @@ export async function readGiveRoleOptions(): Promise<GiveRoleOptions | null> {
   if (!access || !viewer || !can(access, "assign-roles")) return null;
   const db = getDb();
   if (!(await isOn(db, "roles-and-grants", access))) return null;
-  const [roles, terms, today, groups, types, people] = await Promise.all([
-    listRoles(db),
-    listTerms(db),
-    termForToday(db),
-    listGroups(db, null),
-    listAccountTypes(db),
-    pickerMembers(db, viewer),
+  const [roles, terms, today, groups, types, people] = await allIn(db, [
+    () => listRoles(db),
+    () => listTerms(db),
+    () => termForToday(db),
+    () => listGroups(db, null),
+    () => listAccountTypes(db),
+    () => pickerMembers(db, viewer),
   ]);
   const reach = Object.fromEntries(
-    await Promise.all(
-      terms.map(async (t) => {
-        const counts = await audiences(db, t.id);
-        return [
-          t.id,
-          Object.fromEntries([...counts].map(([k, ids]) => [k, ids.length])),
-        ] as const;
-      }),
-    ),
+    await mapIn(db, terms, async (t) => {
+      const counts = await audiences(db, t.id);
+      return [
+        t.id,
+        Object.fromEntries([...counts].map(([k, ids]) => [k, ids.length])),
+      ] as const;
+    }),
   );
   return {
     roles: roles.map((r) => ({
