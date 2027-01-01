@@ -836,6 +836,31 @@ export default {
       },
     ],
   },
+  "calendar-suggesters.setSuggestingEvents": {
+    input: () => ({ on: true }),
+    allowed: ["only:manage-calendars", "admin"],
+    refused: ["plain", "editor", "all-but:manage-calendars"],
+  },
+  "calendar-suggesters.changeSuggesters": {
+    who: "the calendar's editors, and Manage calendars",
+    input: (w) => ({
+      calendarId: w.calendar,
+      who: [{ kind: "group", id: w.group }],
+    }),
+    allowed: ["editor", "only:manage-calendars", "admin"],
+    refused: [
+      "plain",
+      "otherEditor",
+      "all-but:manage-calendars",
+      {
+        as: "editor",
+        input: (w) => ({
+          calendarId: w.otherCalendar,
+          who: [{ kind: "group", id: w.group }],
+        }),
+      },
+    ],
+  },
   "calendar-view.setCalendarColor": {
     who: "Manage calendars; for a requirement's calendar, Set requirements",
     input: (w) => ({ calendarId: w.calendar, color: "red" }),

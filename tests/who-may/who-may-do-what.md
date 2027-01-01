@@ -168,6 +168,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | budgets.updateBudget | Manage the ledger |
 | bugs.bugReportStatus | Everyone signed in |
 | bugs.reportBug | Everyone signed in |
+| calendar-suggesters.changeSuggesters | The calendar's editors, and Manage calendars |
+| calendar-suggesters.describeSuggestingOff | Manage calendars |
+| calendar-suggesters.setSuggestingEvents | Manage calendars |
 | calendar-view.saveCalendarView | Everyone signed in |
 | calendar-view.setCalendarColor | Manage calendars; for a requirement's calendar, Set requirements |
 | calendar-view.setCalendarHidden | The member themself, in their own view |
