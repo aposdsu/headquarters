@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { buttonClass } from "@/components/ui/button";
 import { closingPage } from "../events/[id]/close/close-data";
+import { eventPage } from "../events/[id]/event-body";
+import { SuggestedEvent } from "../events/[id]/suggested-event";
 import { ClosingScreen } from "../events/[id]/close/closing-screen";
 import { postPage } from "../blog/[id]/post-body";
 import { PostNotFoundBox } from "../blog/post-not-found";
@@ -16,6 +18,7 @@ import type { PanelTarget } from "./panel-target";
 
 /** The panel's title when its record can't be shown. */
 export const PANEL_TITLE: Record<PanelTarget["kind"], string> = {
+  event: "Event",
   task: "Task",
   submission: "Answers",
   close: "Close event",
@@ -27,6 +30,7 @@ export const PANEL_TITLE: Record<PanelTarget["kind"], string> = {
 
 /** What the panel says it couldn't load. */
 export const PANEL_THING: Record<PanelTarget["kind"], string> = {
+  event: "event",
   task: "task",
   submission: "submission",
   close: "event",
@@ -70,6 +74,27 @@ export async function panelBody(
   const gone = { title: PANEL_TITLE[target.kind], body: <NoLongerAvailable /> };
   const narrow = { narrow: true };
   switch (target.kind) {
+    case "event": {
+      const page = await eventPage(target.id);
+      if (!page || page.kind === "redirect") return gone;
+      if (page.kind === "suggestion") {
+        return {
+          title: page.event.title,
+          body: (
+            <SuggestedEvent event={page.event} access={page.access} narrow />
+          ),
+        };
+      }
+      return {
+        title: page.title,
+        body: (
+          <>
+            {page.sub && <p className="mb-4 text-fg-muted">{page.sub}</p>}
+            {page.body}
+          </>
+        ),
+      };
+    }
     case "task":
       return (await taskPage(target.id, narrow)) ?? gone;
     case "submission": {

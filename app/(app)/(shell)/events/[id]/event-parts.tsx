@@ -30,7 +30,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 /** The page's buttons: a row that wraps under the title; on desktop, stacked in the right column. */
 export const EVENT_ACTIONS =
-  "flex flex-wrap gap-2 lg:order-3 lg:flex-col lg:flex-nowrap";
+  "flex flex-wrap gap-2 page-lg:order-3 page-lg:flex-col page-lg:flex-nowrap";
 
 /** "Edit event", which phones shorten to "Edit" on the screen only. */
 export function EditEventLink({ id }: { id: string }) {
@@ -41,7 +41,7 @@ export function EditEventLink({ id }: { id: string }) {
     >
       <Pencil aria-hidden />
       <span>
-        Edit<span className="max-md:sr-only"> event</span>
+        Edit<span className="max-page-md:sr-only"> event</span>
       </span>
     </Link>
   );

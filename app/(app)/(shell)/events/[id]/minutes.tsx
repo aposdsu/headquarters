@@ -133,10 +133,10 @@ export function MinutesBox({
           {updated && (
             <>
               {" · Updated "}
-              <span className="whitespace-nowrap md:hidden">
+              <span className="whitespace-nowrap page-md:hidden">
                 {updated.short}
               </span>
-              <span className="hidden whitespace-nowrap md:inline">
+              <span className="hidden whitespace-nowrap page-md:inline">
                 {updated.full}
               </span>
             </>
@@ -164,7 +164,7 @@ export function MinutesBox({
       >
         <span
           className={cn(
-            "flex size-10 shrink-0 items-center justify-center rounded-md lg:size-8",
+            "flex size-10 shrink-0 items-center justify-center rounded-md page-lg:size-8",
             unavailable
               ? "bg-danger-muted"
               : "bg-canvas-subtle outline-1 -outline-offset-1 outline-border-muted",
@@ -367,7 +367,7 @@ export function LinkMinutesButton({
       <Button
         variant={variant}
         onClick={() => setOpen(true)}
-        className={cn("lg:w-full lg:justify-start", className)}
+        className={cn("page-lg:w-full page-lg:justify-start", className)}
       >
         <FileText aria-hidden />
         Link minutes
