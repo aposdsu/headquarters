@@ -13,8 +13,8 @@ import { expect, test } from "vitest";
 const RECORD = [
   "app/(app)/(shell)/admin/audit/page.tsx › AuditLogPage",
   "app/(app)/(shell)/events/[id]/check-in/page.tsx › CheckInPage",
-  "app/(app)/(shell)/events/[id]/page.tsx › EventPage",
-  "app/(app)/(shell)/events/[id]/page.tsx › minutesOf",
+  "app/(app)/(shell)/events/[id]/event-body.tsx › eventPage",
+  "app/(app)/(shell)/events/[id]/event-body.tsx › minutesOf",
   "app/(app)/(shell)/events/[id]/suggested-event.tsx › SuggestedEvent",
   "app/(app)/(shell)/events/form-data.ts › loadFormData",
   "app/(app)/(shell)/money/(tabs)/page.tsx › MoneyPage",
@@ -72,6 +72,7 @@ const HERE = [
   "server/progress-table.ts › loadProgressTable",
   "app/(app)/(shell)/settings/chapter/calendars/who-can-see.ts › audienceNames",
   "app/(app)/_shell/load.ts › loadShell",
+  "app/(app)/(shell)/settings/groups.ts › loadSettingsGroups",
   "app/(app)/system/admins/page.tsx › AdminsPage",
   "server/actions/calendars.ts › named",
   "server/actions/members.ts › markEmailWorking",

@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
+import { MemberAvatar } from "@/components/ui/avatar";
 import { Kbd } from "@/components/ui/kbd";
 import { useReturnFocus } from "@/components/ui/return-focus";
 import { openPage } from "@/lib/leaving-page";
@@ -210,12 +211,12 @@ export function Highlight({ text, match }: { text: string; match: string }) {
 export function ResultIcon({ icon }: { icon: SearchRow["icon"] }) {
   if (typeof icon === "object") {
     return (
-      <span
-        aria-hidden
-        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-avatar-bg text-[0.8125rem] font-semibold text-fg-muted shadow-[inset_0_0_0_1px_var(--logo-outline)] lg:size-6 lg:text-xs"
-      >
-        {icon.initials}
-      </span>
+      <MemberAvatar
+        initials={icon.initials}
+        photoUrl={icon.photoUrl}
+        size={32}
+        className="lg:size-6 lg:text-xs"
+      />
     );
   }
   const Icon = icon === "settings" ? Settings : ICONS[icon];

@@ -1,4 +1,7 @@
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import { getDb } from "../../server/db/index.ts";
+import { storedFiles } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -14,6 +17,7 @@ import { optionTexts } from "./select-helpers";
 import { choice, openSearch, result } from "./search-helpers";
 import { openNotifications, row } from "./notifications-helpers";
 import { makeMember } from "./roster-helpers";
+import { r2Keys } from "./stored-files-helpers";
 import { loseAnswer } from "./lost-answer-helpers";
 import { addDevice } from "./push-notifications-helpers";
 import { query } from "./officer-table-helpers";
@@ -1932,4 +1936,97 @@ test("Confirm editing a posted announcement says nobody is notified, and adding 
     expect(await told(m.id), m.email).toBe(1);
   }
   expect(await told(poster.id)).toBe(0);
+});
+
+// ---- a picture added to an announcement that is never posted ---------------------
+
+/** Adds a picture to the open form and returns its stored file's record. */
+async function addPicture(page: Page, browser: Browser) {
+  const photo = await makePhoto(browser, 800, 600, "flyer.jpg");
+  const sent = uploads(page);
+  await chooseImage(page, photo);
+  await expect(page.getByText(photo.name).first()).toBeVisible();
+  await page.getByLabel("Image description").fill("A flyer for the picture");
+  await expect.poll(() => sent.keys.length).toBeGreaterThan(0);
+  const key = sent.keys[0]!;
+  const row = async () =>
+    (
+      await getDb().select().from(storedFiles).where(eq(storedFiles.key, key))
+    )[0];
+  await expect
+    .poll(async () => (await row())?.confirmedAt ?? null)
+    .not.toBeNull();
+  return { key, row };
+}
+
+/** Deletes every announcement a poster left, posted or not, so no row shows in other tests. */
+const removeAnnouncements = (posterId: string) =>
+  query("delete from announcements where posted_by = $1", [posterId]);
+
+test("Confirm leaving a new announcement without saving deletes the picture added to it, from storage and its record", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const poster = await makePoster();
+  try {
+    await signIn(context, poster.email);
+    await openForm(page);
+    await textBox(page).fill(textOf("Never posted"));
+    const picture = await addPicture(page, browser);
+    expect(await r2Keys()).toContain(picture.key);
+
+    await cancelForm(page);
+    await click(leaveDialog(page).getByRole("button", { name: "Leave" }));
+    await onManage(page);
+
+    await expect
+      .poll(async () => (await picture.row())?.deletedAt ?? null, {
+        timeout: 15_000,
+      })
+      .not.toBeNull();
+    await expect
+      .poll(() => r2Keys(), { timeout: 15_000 })
+      .not.toContain(picture.key);
+    await shot(page, testInfo, "left-announcement-picture-deleted");
+  } finally {
+    await removeAnnouncements(poster.id);
+  }
+});
+
+test("Confirm posting a new announcement keeps the picture added to it", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const poster = await makePoster();
+  try {
+    const { type } = await makeAudience("Kept");
+    const text = textOf("Posted with a picture");
+    await signIn(context, poster.email);
+    await openForm(page);
+    await textBox(page).fill(text);
+    const picture = await addPicture(page, browser);
+    await choose(whoFor(page), "Some account types");
+    await page
+      .getByRole("checkbox", { name: new RegExp(`^Actives`) })
+      .uncheck();
+    await page.getByRole("checkbox", { name: new RegExp(type.plural) }).check();
+    await click(postButton(page));
+    await confirmPost(page);
+    await expect(said(page, "Posted.")).toBeVisible();
+    await expect(rowOf(page, text)).toBeVisible();
+
+    await expect
+      .poll(async () => (await picture.row())?.deletedAt ?? null, {
+        timeout: 15_000,
+      })
+      .toBeNull();
+    await expect
+      .poll(() => r2Keys(), { timeout: 15_000 })
+      .toContain(picture.key);
+    await shot(page, testInfo, "posted-announcement-picture-kept");
+  } finally {
+    await removeAnnouncements(poster.id);
+  }
 });

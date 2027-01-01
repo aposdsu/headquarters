@@ -107,7 +107,7 @@ function whenWords(e: TimeAndPlace, timeZone: string): string {
     : `${day}, ${at(e.startsAt, "h:mm a")} – ${at(e.endsAt, "EEE, MMM d, h:mm a")}`;
 }
 
-function notice(
+export function notice(
   title: string,
   event: TimeAndPlace,
   change: Change,

@@ -13,6 +13,7 @@ import {
   newLink,
   queueInvitationEmail,
   sendAgain,
+  sendHeld,
 } from "../invitations.ts";
 import {
   memberName,
@@ -163,6 +164,7 @@ export const resendInvitation = defineAction({
         email: members.email,
         bouncedAt: members.emailBouncedAt,
         acceptedAt: invitations.acceptedAt,
+        notSentReason: invitations.notSentReason,
         invitation: {
           id: invitations.id,
           tokenHash: invitations.tokenHash,
@@ -189,17 +191,21 @@ export const resendInvitation = defineAction({
     const person = { id: row.id, name: memberName(row) };
     // Another would only send them the same email later.
     if (await isGoingOut(tx, row.invitation)) {
-      return { ...person, heldUntil: null, goingOut: true };
+      return { ...person, goingOut: true, first: false };
     }
-    await countResend(tx, input.invitationId);
-    const heldUntil = await sendAgain(tx, input.invitationId, actor.memberId);
-    return { ...person, heldUntil, goingOut: false };
+    // Sending a held invitation is its first send, not a repeat.
+    const first = row.notSentReason === "held";
+    if (!first) await countResend(tx, input.invitationId);
+    await sendAgain(tx, input.invitationId, actor.memberId);
+    return { ...person, goingOut: false, first };
   },
   audit: (_input, member) =>
     member.goingOut
       ? null
       : {
-          summary: "Sent an invitation again",
+          summary: member.first
+            ? "Sent an invitation"
+            : "Sent an invitation again",
           recordType: "member",
           recordId: member.id,
           recordName: member.name,
@@ -267,8 +273,8 @@ export const changeInvitationEmail = defineAction({
         ...(changed && { emailCorrectedByMemberId: correctedBy(access) }),
       })
       .where(eq(members.id, row.id));
-    const heldUntil = await sendAgain(tx, row.invitationId, actor.memberId);
-    return { id: row.id, name: memberName(row), heldUntil };
+    await sendAgain(tx, row.invitationId, actor.memberId);
+    return { id: row.id, name: memberName(row) };
   },
   audit: (_input, member) => ({
     summary: "Changed an invited member's email and sent a new invitation",
@@ -351,4 +357,27 @@ export const cancelInvitation = defineAction({
     recordId: member.id,
     recordName: member.name,
   }),
+});
+
+/**
+ * Sends every invitation an import or an update held, to each person with a
+ * good email. The ones without an email stay held until one is added.
+ */
+export const sendHeldInvitations = defineAction({
+  name: "invitations.send-held",
+  input: z.object({}),
+  permission: "invite-and-import-members",
+  feature: "invitations",
+  run: async ({ tx, actor }) => {
+    return { id: randomUUID(), ...(await sendHeld(tx, actor.memberId)) };
+  },
+  audit: (_input, result) =>
+    result.sent === 0
+      ? null
+      : {
+          summary: "Sent the held invitations",
+          recordType: "import",
+          recordId: result.id,
+          recordName: `${result.sent} ${result.sent === 1 ? "invitation" : "invitations"}`,
+        },
 });

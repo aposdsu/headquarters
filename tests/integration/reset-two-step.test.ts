@@ -617,7 +617,7 @@ it("emails the address the account had at the reset, saying who did it and how t
   expect(email!.text).toContain(
     `${BASE}/forgot-password\n\nIf the email with the link doesn't come, talk to an officer.\n`,
   );
-  expect(email!.html).toMatch(/talk to an officer\.<\/p>$/);
+  expect(email!.after).toMatch(/talk to an officer\.<\/p>$/);
 
   const admin = await member("Riley");
   await t.db

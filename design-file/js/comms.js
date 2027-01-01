@@ -57,8 +57,10 @@
   var MTOOLS = [['bold', 'Bold', 'bold'], ['italic', 'Italic', 'italic'], ['underline', 'Underline', 'underline'], '|', ['heading', 'Heading', 'heading'], ['list', 'Bulleted list', 'insertUnorderedList'], ['list-ordered', 'Numbered list', 'insertOrderedList'], '|',
     ['link', 'Link', 'link'], ['image', 'Image', 'image'], ['table', 'Table', 'table'], '|', ['remove-formatting', 'Clear formatting', 'clear']];
   var MESSAGE = 'Hi {first name},\n\nSunday’s chapter meeting moves to Room 220 in the Aztec Student Union. Same time, 6:00 PM.\n\nWe’re voting on the spring retreat budget, so please come. If you can’t make it, reply to this email and let me know.\n\nAlex';
+  // The first name merge tag, shown as a chip: where each member's first name goes, removed whole, the cursor stepping over it, with its tooltip.
+  var FN_TAG = '<span class="cm-tag" contenteditable="false" tabindex="0" title="Each member sees their own first name here." aria-label="First name, filled in for each member">First name</span>';
   function msgHtml(text, name) {
-    return esc(name ? text.replace('{first name}', name) : text).split('\n\n').map(function (p) { return '<p>' + p.replace(/\n/g, '<br>') + '</p>'; }).join('');
+    return esc(name ? text.replace('{first name}', name) : text).replace(/\{first name\}/gi, FN_TAG).split('\n\n').map(function (p) { return '<p>' + p.replace(/\n/g, '<br>') + '</p>'; }).join('');
   }
 
   // st.empty, st.loading, st.sending (the newest email still going out), st.failed
@@ -166,13 +168,13 @@
         : '<p class="t-small muted" style="margin-top:8px">Covers 84 members. 2 will be skipped because their email bounces.' + (st.noEmail ? ' 1 member has no email, so they won’t get it.' : '') + '</p>')) + '</div>';
     var subject = U.field({ label: 'Subject', inp: { value: blank ? '' : EMAILS[0].s, state: st.errors ? 'error' : '' }, err: st.errors ? 'Add a subject.' : null });
     // Message (Kingsley, 2026-12-09): the Rich-text editor (Components) with its whole toolbar; "First name" is the toolbar's last group
-    // and puts {first name} at the cursor. Its buttons use data-rte-m, so the event form's description never hears them.
+    // and puts the first name merge tag at the cursor. Its buttons use data-rte-m, so the event form's description never hears them.
     var bar = '<div class="rte-bar" role="toolbar" aria-label="Formatting">' + MTOOLS.map(function (t) {
       return t === '|' ? '<span class="rte-sep" aria-hidden="true"></span>' : '<button type="button" class="btn icon ' + (d ? 'md' : 'lg') + ' rte-btn" data-rte-m="' + t[2] + '" aria-label="' + t[1] + '" title="' + t[1] + '">' + I(t[0], 16) + '</button>';
-    }).join('') + '<span class="rte-sep" aria-hidden="true"></span><button type="button" class="btn invisible ' + (d ? 'md' : 'lg') + ' rte-btn cm-fn" data-rte-m="fname" aria-label="Insert first name" title="Puts {first name} where the cursor is">' + I('braces', 16) + '<span class="lt">First name</span></button></div>';
+    }).join('') + '<span class="rte-sep" aria-hidden="true"></span><button type="button" class="btn invisible ' + (d ? 'md' : 'lg') + ' rte-btn cm-fn" data-rte-m="fname">' + I('text-cursor-input', 16) + '<span class="lt">Insert first name</span></button></div>';
     var text = blank ? 'Hi {first name},\n\n' : st.braceErr ? MESSAGE.replace('\n\nAlex', '\n\nThanks, {name}') : MESSAGE;
-    var message = '<div class="field"><div class="f-label"><span>Message</span></div><div class="f-hint">{first name} becomes each member’s first name.</div>' +
-      '<div class="rte cm-rte' + (st.braceErr ? ' error' : '') + '">' + bar + '<div class="rte-b" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message">' + msgHtml(text).replace('<p></p>', '<p><br></p>') + '</div></div>' + (st.braceErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>HQ only fills in {first name}. Change or remove {name}.</span></div>' : '') + '</div>';
+    var message = '<div class="field"><div class="f-label"><span>Message</span></div>' +
+      '<div class="rte cm-rte' + (st.braceErr ? ' error' : '') + '">' + bar + '<div class="rte-b" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Message">' + msgHtml(text).replace('<p></p>', '<p><br></p>') + '</div></div>' + (st.braceErr ? '<div class="f-err" role="alert">' + I('circle-alert', 16) + '<span>The app only fills in first names. Change or remove {name}.</span></div>' : '') + '</div>';
     var from = '<div style="margin-top:16px">' + U.box({ body: U.fact('mail', 'From APO HQ', 'notifications@app.aposdsu.org') + U.fact('reply', 'Replies go to you', esc(SENDER.email), { second2: '<a href="#" class="ul" data-go="profile-edit">Change it in your profile</a>' }) }) + '</div>';
     var buttons = d ? '<div class="btn-row" style="margin-top:32px">' + U.btn('Send', { v: 'primary', act: sendAct }) + U.btn('Preview', { icon: 'eye', act: 'rs:email-new:overlay:preview' }) + U.btn('Cancel', { v: 'invisible', go: 'group-email' }) + '</div>' : '';
     var overlay = st.overlay === 'picker' && !d ? audPicker(ctx) : st.overlay === 'preview' ? emailPreview(ctx, st) : st.overlay === 'confirm' || st.overlay === 'sending' ? sendConfirm(ctx, st) : '';
@@ -196,7 +198,7 @@
       : U.fact('send', st.noskip ? '84 sent' : st.later ? '81 sent' : '82 sent', st.noskip ? null : st.later ? '3 skipped' : '2 skipped', { bad: true });
     var facts = U.box({ body: U.fact('users', 'To ' + esc(e.to), '84 members') + sentFact + U.fact('reply', 'Replies go to ' + esc(SENDER.email)) }) +
       '<p class="t-small muted" style="margin-top:8px">Addresses that bounce after sending are marked in Membership within the hour.</p>';
-    var msg = '<h2 class="t-section section-h">Message</h2>' + U.box({ body: '<div class="cm-msg">' + esc(MESSAGE) + '</div>' });
+    var msg = '<h2 class="t-section section-h">Message</h2>' + U.box({ body: '<div class="cm-msg">' + esc(MESSAGE).replace('{first name}', FN_TAG) + '</div>' });
     var skipped = st.noskip ? '' : '<div style="margin-top:24px">' + U.box({ title: 'Skipped', counter: st.later ? 3 : 2, body: '<div class="row t-small muted" style="display:block">' + (st.later ? 'HQ didn’t send to these members. Once their address works, email them yourself.' : 'Their email bounces, so HQ didn’t send to them. Once their address works, email them yourself.') + '</div>' +
       // The label shares the name's line; the address gets the row's full width under it and breaks anywhere rather than being cut.
       // The list is who was skipped then: a corrected address changes the person's label, never takes them off.
@@ -605,12 +607,12 @@
   }
   document.addEventListener('paste', function (e) { var t = e.target; if (t && t.id === 'af-url') setTimeout(function () { afFire(t, t.value); }, 0); });
   document.addEventListener('change', function (e) { var t = e.target; if (t && t.id === 'af-url') afFire(t, t.value); });
-  // New email's Message toolbar (data-rte-m): the same commands as the event form's; "First name" types {first name} at the cursor.
+  // New email's Message toolbar (data-rte-m): the same commands as the event form's; "Insert first name" puts the first name merge tag at the cursor.
   document.addEventListener('mousedown', function (e) {
     var rb = e.target.closest && e.target.closest('[data-rte-m]'); if (!rb) return;
     e.preventDefault();
     var c = rb.getAttribute('data-rte-m'), ed = rb.closest('.rte').querySelector('.rte-b'); ed.focus();
-    if (c === 'fname') document.execCommand('insertText', false, '{first name}');
+    if (c === 'fname') document.execCommand('insertHTML', false, FN_TAG);
     else if (c === 'heading') document.execCommand('formatBlock', false, 'h3');
     else if (c === 'link') document.execCommand('createLink', false, 'https://example.org');
     else if (c === 'image') document.execCommand('insertHTML', false, '<figure class="rte-img" contenteditable="false"><span>Image (placeholder)</span></figure><p><br></p>');

@@ -1115,7 +1115,11 @@ function SaveAmounts({
                   <ul className="max-h-[240px] overflow-y-auto">
                     {everyone.map((m) => (
                       <li key={m.id} className="flex items-center gap-2 py-1">
-                        <MemberAvatar initials={m.initials} size={24} />
+                        <MemberAvatar
+                          initials={m.initials}
+                          photoUrl={m.photoUrl}
+                          size={24}
+                        />
                         {m.name}
                       </li>
                     ))}

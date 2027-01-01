@@ -54,6 +54,8 @@ export type Detail = {
   was: string;
   now: string;
   effect?: "invitation" | "new-invitation";
+  /** The invitation waits until an officer sends it. */
+  held?: true;
   /** The address they sign in with, when this changes it. */
   signsInWith?: string;
 };
@@ -75,7 +77,8 @@ export type Write = {
   /** The address a pending invitation may already have gone to. */
   oldEmail?: { email: string; bouncedAt: Date | null };
   /** The invitation to send, to a pending one or a new one. */
-  invite?: { invitationId: string | null };
+  /** The invitation to send or hold: new for no id, `held` while nobody has chosen to send it. */
+  invite?: { invitationId: string | null; held: boolean };
 };
 
 export type Plan = {
@@ -231,7 +234,11 @@ export async function planMemberUpdate(
       ),
     );
   const openInvitations = await db
-    .select({ id: invitations.id, memberId: invitations.memberId })
+    .select({
+      id: invitations.id,
+      memberId: invitations.memberId,
+      held: sql<boolean>`${invitations.notSentReason} = 'held'`,
+    })
     .from(invitations)
     .where(isNull(invitations.acceptedAt));
   const invitedBefore = await db
@@ -272,7 +279,7 @@ export async function planMemberUpdate(
       String((JSON.parse(p.value) as { email: string }).email).toLowerCase(),
     ]),
   );
-  const invitationOf = new Map(openInvitations.map((i) => [i.memberId, i.id]));
+  const invitationOf = new Map(openInvitations.map((i) => [i.memberId, i]));
   // Who has each address now; an address given out by an earlier row counts.
   const owner = new Map<string, string>();
   for (const r of records) {
@@ -436,18 +443,25 @@ export async function planMemberUpdate(
           detail.signsInWith = signIn;
         } else {
           write.columns.email = cell;
-          const invitationId = invitationOf.get(id);
-          if (invitationId) {
-            write.invite = { invitationId };
-            if (member.email) {
+          const invitation = invitationOf.get(id);
+          if (invitation) {
+            const isHeld = !!invitation.held;
+            write.invite = { invitationId: invitation.id, held: isHeld };
+            if (member.email && !isHeld) {
               write.oldEmail = {
                 email: member.email,
                 bouncedAt: member.bouncedAt,
               };
             }
-            detail.effect = member.email ? "new-invitation" : "invitation";
+            if (isHeld) detail.held = true;
+            detail.effect = isHeld
+              ? "invitation"
+              : member.email
+                ? "new-invitation"
+                : "invitation";
           } else if (!member.email && !anyInvitation.has(id)) {
-            write.invite = { invitationId: null };
+            write.invite = { invitationId: null, held: true };
+            detail.held = true;
             detail.effect = "invitation";
           }
         }

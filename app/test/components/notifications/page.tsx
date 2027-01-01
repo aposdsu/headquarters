@@ -28,6 +28,7 @@ export default async function NotificationExamplesPage() {
         member: {
           name: "Avery Lin",
           initials: "AL",
+          photoUrl: null,
           email: "avery.lin@example.test",
         },
         notifications: { count: 3 },

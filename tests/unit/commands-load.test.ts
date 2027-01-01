@@ -10,6 +10,7 @@ const COMMANDS = [
   "migrate",
   "seed",
   "switch",
+  "redact-advisor-email",
   "qstash-schedule",
   "drive-key-check",
 ];

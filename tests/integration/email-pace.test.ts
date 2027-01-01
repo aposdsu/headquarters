@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { eq, isNotNull, isNull } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { maxDuration as deliverLimit } from "@/app/api/jobs/deliver/route.ts";
@@ -27,7 +27,7 @@ import {
   GROUP_EMAIL_KIND,
   groupEmailHandlers,
 } from "@/server/email/group-email.ts";
-import { openInvitations, sendInvitationBatch } from "@/server/email/invite.ts";
+import { sendInvitationBatch } from "@/server/email/invite.ts";
 import { takesTurns } from "@/server/email/pace.ts";
 import { OverDailyLimit, sendEmails } from "@/server/email/send.ts";
 import {
@@ -38,13 +38,10 @@ import { clearSwitchCache } from "@/server/features/check.ts";
 import { GoogleStopped, type GoogleDeps } from "@/server/google/client.ts";
 import { groupEmailKey } from "@/server/group-email.ts";
 import {
-  bookHeldInvitations,
-  INVITATIONS_OPEN_KIND,
   INVITE_BATCH_KIND,
   INVITE_BATCH_SIZE,
   invitationExpiry,
   listInvitations,
-  moveHeldInvitations,
   newInvitationToken,
 } from "@/server/invitations.ts";
 import { handlers as realHandlers } from "@/server/jobs/handlers.ts";
@@ -57,7 +54,6 @@ import {
 } from "@/server/jobs/outbox.ts";
 import { inOrder, PRIORITY_KINDS } from "@/server/jobs/priority.ts";
 import { handleDeliver, handleSweep } from "@/server/jobs/routes.ts";
-import invitationWork from "@/server/jobs/work/invitations.ts";
 import { createNotificationEmailHandler } from "@/server/notifications/email.ts";
 import {
   EVENT_CHANGED_KIND,
@@ -481,7 +477,6 @@ const inviting = (): Handlers => {
     [INVITE_BATCH_KIND]: sendInvitationBatch((input) =>
       sendEmails(input, deps),
     ),
-    [INVITATIONS_OPEN_KIND]: openInvitations(async (ms) => pass(ms)),
     "bounce-check": async () => {},
   };
 };
@@ -952,71 +947,6 @@ describe("an email Gmail won't take", () => {
       await nobodyMarked();
     },
   );
-});
-
-describe("invitations held until HQ opens", () => {
-  const OPENS = new Date("2027-01-01T08:00:00Z"); // Midnight in Los Angeles
-  const booked = async () =>
-    (await t.db.select().from(scheduledJob)).filter(
-      (j) => j.kind === INVITATIONS_OPEN_KIND && !j.queuedAt,
-    );
-
-  beforeEach(() => {
-    vi.stubEnv("VERCEL_ENV", "production");
-    vi.stubEnv("BETTER_AUTH_URL", "https://app.example.test");
-    pinClock(new Date("2026-12-29T20:00:00Z"));
-  });
-
-  it("go out at midnight on a night nothing else happens", async () => {
-    await invited(60, OPENS);
-    await bookHeldInvitations(t.db);
-    await bookHeldInvitations(t.db);
-    const [job, ...others] = await booked();
-    expect(others).toEqual([]);
-    expect(job!.runAt).toEqual(OPENS);
-
-    // QStash's clock is a moment ahead of HQ's.
-    pinClock(new Date(OPENS.getTime() - 400));
-    const qstash = createFakeQstash();
-    const deps = { db: t.db, qstash, handlers: inviting() };
-    await handleDeliver(qstashRequest(DELIVER, { job: job!.key }), deps);
-    everyoneOnce(60);
-    expect(sent[0]!.at).toBeGreaterThanOrEqual(OPENS.getTime());
-    expect(sent.at(-1)!.at - OPENS.getTime()).toBeLessThan(2 * 60 * SECOND);
-  }, 60_000);
-
-  it("are booked by the daily sweep when nothing had booked them", async () => {
-    await invited(3, OPENS);
-    expect(await booked()).toEqual([]);
-    const { daily } = invitationWork;
-    const qstash = createFakeQstash();
-    for (const { task } of [...daily, ...daily])
-      await task({ db: t.db, qstash });
-    expect((await booked()).map((j) => j.runAt)).toEqual([OPENS]);
-    // Within 7 days, so QStash has it already, and only once.
-    expect(qstash.published).toHaveLength(1);
-  });
-
-  it("move with the time zone, with one delivery booked", async () => {
-    await invited(3, OPENS);
-    await bookHeldInvitations(t.db);
-    await t.db
-      .update(chapterSettings)
-      .set({ value: "America/New_York" })
-      .where(eq(chapterSettings.name, "timeZone"));
-    await moveHeldInvitations(t.db, OPENS);
-    expect((await booked()).map((j) => j.runAt)).toEqual([
-      new Date("2027-01-01T05:00:00Z"),
-    ]);
-  });
-
-  it("have nothing booked once none is held", async () => {
-    await invited(1, OPENS);
-    await bookHeldInvitations(t.db);
-    await t.db.update(invitations).set({ acceptedAt: now() });
-    await bookHeldInvitations(t.db);
-    expect(await booked()).toEqual([]);
-  });
 });
 
 it("checks for bounces once a slot, however many emails were sent", async () => {

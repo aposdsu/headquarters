@@ -43,6 +43,7 @@ export type ShownCredit = {
   memberId: string;
   memberName: string;
   memberInitials: string;
+  memberPhotoUrl: string | null;
   amount: number;
   counted: number;
   fromEvent: boolean;
@@ -216,7 +217,11 @@ export function AddCredit({
               <div>
                 <p className="font-semibold">Member</p>
                 <p className="mt-2 flex items-center gap-2">
-                  <MemberAvatar initials={fixed.initials} size={24} />
+                  <MemberAvatar
+                    initials={fixed.initials}
+                    photoUrl={fixed.photoUrl ?? null}
+                    size={24}
+                  />
                   {fixed.name}
                 </p>
               </div>
@@ -427,6 +432,7 @@ function CreditTable({
                 {!oneMember && (
                   <MemberAvatar
                     initials={c.memberInitials}
+                    photoUrl={c.memberPhotoUrl}
                     size={32}
                     className="lg:size-6 lg:text-xs"
                   />
@@ -681,7 +687,11 @@ function DeleteCredit({
           }
         >
           <div className="flex gap-3 rounded-md border border-border-default px-4 py-3">
-            <MemberAvatar initials={c.memberInitials} size={32} />
+            <MemberAvatar
+              initials={c.memberInitials}
+              photoUrl={c.memberPhotoUrl}
+              size={32}
+            />
             <div className="min-w-0 flex-1">
               <p className={TYPE.itemTitle}>{c.memberName}</p>
               <p className={cn("text-fg-muted", TYPE.small)}>

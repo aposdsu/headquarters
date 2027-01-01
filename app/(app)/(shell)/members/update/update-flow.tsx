@@ -24,13 +24,7 @@ import { cn, within15s, failedText } from "@/lib/utils";
 import type { Plan } from "@/server/members/update-plan";
 import { FormButtons } from "../form-buttons";
 import type { EmailState } from "@/server/email/state";
-import type { HeldUntil } from "@/server/invitations";
-import {
-  heldDay,
-  InvitationsGoOut,
-  updateSent,
-  useInvitationsFrom,
-} from "../invitations-go-out";
+import { updateSent } from "../invitations-go-out";
 import { useSteps } from "../use-steps";
 import { readFile } from "../import/read-csv";
 import { check, downloadList, runUpdate } from "./actions";
@@ -55,15 +49,15 @@ type Sent = { columns: string[]; rows: string[][] };
 type Checked = Omit<Plan, "writes"> & {
   /** One id for this update, so a double submit or a retry updates once. */
   updateId: string;
-  invitationsFrom: HeldUntil;
   /** How many sign-in emails it changes, and how many can be changed today. */
   signInEmails: { changes: number; left: number };
 };
 type Done = {
   updated: number;
   invitations: number;
+  /** How many now wait to be invited. */
+  held: number;
   links: number;
-  invitationsOn: string | null;
   /** Whether what it sent goes now. */
   email: EmailState;
 };
@@ -112,21 +106,11 @@ function TooManyToday({
   );
 }
 
-export function UpdateFlow({
-  canDownload,
-  canChangeZone,
-}: {
-  canDownload: boolean;
-  /** They can open the chapter setting for the time zone. */
-  canChangeZone: boolean;
-}) {
+export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   const [file, setFile] = useState<ChosenFile | null>(null);
   const [fileError, setFileError] = useState<string>();
   const [sheet, setSheet] = useState<Sent | null>(null);
   const [checked, setChecked] = useState<Checked | null>(null);
-  useInvitationsFrom(checked?.invitationsFrom != null, (invitationsFrom) =>
-    setChecked((c) => c && { ...c, invitationsFrom }),
-  );
   const [checking, setChecking] = useState(false);
   const [tab, setTab] = useState<"changes" | "skipped">("changes");
   const [confirming, setConfirming] = useState(false);
@@ -195,10 +179,10 @@ export function UpdateFlow({
   }
 
   const members = checked?.members ?? [];
-  const held = checked?.invitationsFrom ?? null;
   const skippedRows = byRow(checked?.skipped ?? []).length;
   const details = members.flatMap((m) => m.details);
-  const invitations = details.filter((d) => d.effect).length;
+  const heldCount = details.filter((d) => d.held).length;
+  const invitations = details.filter((d) => d.effect && !d.held).length;
   const linked = members.filter((m) => m.details.some((d) => d.signsInWith));
   const update = `Update ${count(members.length, "member")}`;
   const signIns = checked?.signInEmails;
@@ -209,7 +193,7 @@ export function UpdateFlow({
   }
   const setsOff = [
     invitations > 0 &&
-      `${count(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out${held ? ` on ${heldDay(held)}` : ""}`,
+      `${count(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out`,
     linked.length > 0 &&
       `${count(linked.length, "member gets", "members get")} a link to confirm a new sign-in email`,
   ].filter(Boolean);
@@ -245,12 +229,12 @@ export function UpdateFlow({
       // Nothing left to change: an earlier try that timed out had saved it.
       setDone(
         result.data.updated > 0
-          ? result.data
+          ? { ...result.data, held: heldCount }
           : {
               updated: members.length,
               invitations,
+              held: heldCount,
               links: linked.length,
-              invitationsOn: result.data.invitationsOn,
               email: result.data.email,
             },
       );
@@ -357,13 +341,6 @@ export function UpdateFlow({
               {count(checked.unchanged, "row matches", "rows match")} what the
               app has.
             </p>
-            {invitations > 0 && held && (
-              <InvitationsGoOut
-                held={held}
-                canChangeZone={canChangeZone}
-                before="update"
-              />
-            )}
             <UnderlineTabs
               label="Rows"
               tabs={[
@@ -381,7 +358,7 @@ export function UpdateFlow({
             {tab === "skipped" ? (
               <Skipped skipped={checked.skipped} leftOut={checked.leftOut} />
             ) : members.length > 0 ? (
-              <Changes members={members} held={held} />
+              <Changes members={members} />
             ) : (
               <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
                 <p className={TYPE.sectionTitle}>Nothing to change</p>
@@ -440,15 +417,22 @@ export function UpdateFlow({
             <p className={TYPE.sectionTitle}>
               {count(done.updated, "member")} updated
             </p>
-            {(done.invitations > 0 || done.links > 0) && (
+            {(done.held > 0 || done.links > 0) && (
               <p className="text-fg-muted">
                 {updateSent({
-                  invitations: done.invitations,
+                  held: done.held,
                   linked: linked.map((m) => m.name),
-                  held: done.invitationsOn ? held : null,
                   email: done.email,
                 })}
               </p>
+            )}
+            {done.held > 0 && (
+              <Link
+                href="/members/invitations?show=held"
+                className={buttonClass("default")}
+              >
+                See invitations
+              </Link>
             )}
             <Link href="/members/manage" className={buttonClass("default")}>
               Back to Membership

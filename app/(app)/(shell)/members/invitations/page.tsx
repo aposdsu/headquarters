@@ -1,7 +1,6 @@
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { formatChapterTime } from "@/server/chapter-time";
 import { getChapterSettings } from "@/server/chapter-settings";
-import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import { countMembers } from "@/server/members/removal";
 import { pnmSightFor } from "@/server/family-sight";
@@ -26,6 +25,7 @@ const NOT_SENT: Record<
   string
 > = {
   unknown: "",
+  held: "",
   removed: "They weren't in the chapter that day.",
   bouncing: "Their email was bouncing.",
   "no-email": "They had no email that day.",
@@ -34,7 +34,10 @@ const NOT_SENT: Record<
   "email-changed": "Their email was changed, so the old invitation stopped.",
 };
 
-export default async function InvitationsPage() {
+export default async function InvitationsPage({
+  searchParams,
+}: PageProps<"/members/invitations">) {
+  const { show } = await searchParams;
   await requireFeature("invitations");
   const access = await getRequestAccess();
   if (!access || !can(access, "invite-and-import-members")) {
@@ -70,8 +73,7 @@ export default async function InvitationsPage() {
   const why = (reason: keyof typeof NOT_SENT | null) =>
     reason === "removed" && removed === null ? null : reason;
   const goingOut = rows.filter((r) => r.state === "going-out");
-  const held = goingOut.find((r) => r.sentAt > now());
-  const due = goingOut.filter((r) => r.sentAt <= now()).length;
+  const due = goingOut.length;
   const items: InvitationItem[] = rows.map((r) => ({
     id: r.id,
     memberId: r.memberId,
@@ -87,22 +89,16 @@ export default async function InvitationsPage() {
           : r.notSentReason === "email-changed"
             ? NOT_SENT[r.notSentReason]
             : [
-                // Before the day it was due, it's the day they were imported.
-                `Not sent ${day(r.sentAt > now() ? r.createdAt : r.sentAt)}.`,
+                `Not sent ${day(r.sentAt)}.`,
                 NOT_SENT[why(r.notSentReason) ?? "unknown"],
               ]
                 .filter(Boolean)
                 .join(" "),
     hasLink: r.notSentReason === "not-delivered",
-    goesOut:
-      r.state !== "going-out"
-        ? null
-        : r.sentAt > now()
-          ? `Goes out ${day(r.sentAt)}`
-          : `Due ${day(r.sentAt)}`,
+    goesOut: r.state === "going-out" ? `Due ${day(r.sentAt)}` : null,
     sent:
-      r.state === "no-email"
-        ? `Imported ${day(r.createdAt)}`
+      r.state === "no-email" || r.state === "held"
+        ? `Added ${day(r.createdAt)}`
         : r.state === "not-sent"
           ? "—"
           : day(r.sentAt),
@@ -111,7 +107,9 @@ export default async function InvitationsPage() {
         ? `Accepted ${day(r.acceptedAt)}`
         : r.state === "expired"
           ? `Expired ${day(r.expiresAt)}`
-          : r.state === "no-email" || r.state === "going-out"
+          : r.state === "no-email" ||
+              r.state === "held" ||
+              r.state === "going-out"
             ? "—"
             : r.state === "not-sent"
               ? "—"
@@ -128,11 +126,7 @@ export default async function InvitationsPage() {
       profilesOn={profilesOn}
       members={profilesOn ? members : null}
       removed={removed}
-      held={
-        held
-          ? { at: held.sentAt.toISOString(), timeZone: settings.timeZone }
-          : null
-      }
+      initialShow={show === "held" ? "held" : "not-accepted"}
       pnmsSee={pnmsSee}
       canUpdate={
         can(access, "manage-the-roster") && (await isOn(db, "roster", access))

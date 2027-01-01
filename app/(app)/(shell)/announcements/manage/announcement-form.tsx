@@ -11,6 +11,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
+import { useUnsavedUploads } from "@/components/use-unsaved-uploads";
 import {
   EditableLinkPreviewCard,
   LinkPreviewSkeleton,
@@ -63,6 +64,7 @@ import type { LinkPreview } from "@/server/links/preview";
 import { Page } from "../../../_shell/page-frame";
 import { plural } from "../../groups/parts";
 import {
+  discardImageUpload,
   finishImageUpload,
   linkPreview,
   post,
@@ -265,7 +267,9 @@ function Form({ data, draft }: Props) {
     popup,
     removed,
   ];
+  const uploaded = useUnsavedUploads(discardImageUpload);
   const { go, saved, question } = useAskBeforeLeaving({
+    onLeave: uploaded.discardAll,
     typed,
     showsSaved: !!draft,
     saving,
@@ -395,6 +399,7 @@ function Form({ data, draft }: Props) {
       );
       if (!done.ok) return refuse(failed);
       if (imageUpload.current !== upload) return;
+      uploaded.track(link.data.fileId);
       setImage({
         fileId: link.data.fileId,
         name: file.name,

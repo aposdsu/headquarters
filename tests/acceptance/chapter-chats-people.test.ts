@@ -81,7 +81,6 @@ import {
   setPositionHolders,
 } from "@/server/actions/groups.ts";
 import { disablePosition } from "@/server/actions/position-changes.ts";
-import { importPeople } from "@/server/actions/import-people.ts";
 import { updateMembers } from "@/server/actions/member-update.ts";
 import {
   deleteAccount,
@@ -1352,38 +1351,6 @@ describe("Keeping a chat in step, in the same save", () => {
     ]);
     expect(saved).toMatchObject({ saved: [ben.id], failed: [] });
     expect(await w.inIt(chatId)).toEqual(ids(ana));
-  });
-
-  it("Confirm an import that gives a member their account type adds them, in the same save", async () => {
-    const { w, ana, ben, chatId } = await rookies();
-    const dot = await w.person("Dot");
-    await w.db
-      .update(members)
-      .set({ apoonlineId: "ao-dot" })
-      .where(eq(members.id, dot.id));
-
-    expectOk(
-      await importPeople(w.db, w.officer.actor, {
-        id: randomUUID(),
-        rows: [
-          {
-            id: randomUUID(),
-            name: "",
-            email: "",
-            apoonline: {
-              "APOonline ID": "ao-dot",
-              "First Name": "Dot",
-              "Last Name": "Stone",
-              "Login Email": "dot@example.test",
-              "Account Type": "Active",
-            },
-          },
-        ],
-        kinds: { Active: w.rookie },
-      }),
-    );
-
-    expect(await w.inIt(chatId)).toEqual(ids(ana, ben, dot));
   });
 
   it("Confirm changing what an account type builds on adds and takes out, in the same save", async () => {

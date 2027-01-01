@@ -73,7 +73,6 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | GET /api/blog/posts | Everyone signed in |
 | GET /api/email-state | No sign-in |
 | GET /api/google-sign-in | No sign-in |
-| GET /api/invitations-from | Everyone signed in |
 | GET /api/link-preview/image | Everyone signed in |
 | GET /api/messages/events | Everyone signed in |
 | GET /api/messages/people | Everyone signed in |
@@ -108,6 +107,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/check-in | The member HQ gave the pass to, from a code on the organiser's screen |
 | POST /api/error-check | System admin |
 | POST /api/event-minutes/check | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see |
+| POST /api/events/draft | The calendar's editors and Edit all calendars, and Suggest events |
 | POST /api/jobs/deliver | HQ's own schedule, by its signature; no sign-in |
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |
@@ -235,6 +235,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | email-change.request | The member themself, with their password |
 | email-change.resendEmailChange | The member themself, or Force a password reset, for someone else, but not a change an officer asked for if that member can change permissions |
 | event-chats.join | Whoever is signed up for the event, and its organiser and chairs |
+| event-drafts.describeEventDraft | The draft's maker |
+| event-drafts.discardEventDraft | The draft's maker |
+| event-drafts.saveEventDraft | The calendar's editors and Edit all calendars, and Suggest events |
 | event-files.addEventFiles | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
 | event-files.discardEventUpload | The member who uploaded it |
 | event-files.removeEventFile | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
@@ -265,6 +268,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | family-tree.updateFamily | Manage families |
 | feature-switches.saveSwitchesAsSystemAdmin | System admin |
 | files.confirmUpload | The member who uploaded it |
+| files.discardUpload | The member who uploaded it |
 | files.uploadLink | Everyone signed in |
 | google-calendar.addEventToGoogleCalendar | The member themself, for an event they're signed up for |
 | google-calendar.addSignedUpEvents | Everyone signed in |
@@ -295,11 +299,11 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | guests.setGuestAnswer | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
 | import-people.importPeople | Invite and import members |
 | import-people.previewPeopleImport | Invite and import members |
-| import-people.readInvitationsFrom | Everyone signed in |
 | invitations.cancelInvitation | Invite and import members |
 | invitations.changeInvitationEmail | Invite and import members |
 | invitations.inviteMember | Invite and import members |
 | invitations.resendInvitation | Invite and import members |
+| invitations.sendHeldInvitations | Invite and import members |
 | ledger.addEntry | Manage the ledger |
 | ledger.deleteEntry | Manage the ledger |
 | ledger.downloadLedger | Manage the ledger, with Download CSVs too |

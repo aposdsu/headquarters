@@ -77,6 +77,7 @@ const SYSTEM_PAGES: MenuItem[] = [
   { label: "Admins", href: "/system/admins", icon: "shield" },
   { label: "System admins", href: "/system/system-admins", icon: "key-round" },
   { label: "Logs", href: "/system/logs", icon: "scroll-text", tab: true },
+  { label: "Email templates", href: "/system/email-templates", icon: "mail" },
   { label: "Settings", href: "/system/settings", icon: "settings", tab: true },
 ];
 
@@ -381,6 +382,10 @@ const WAY_BACK: readonly {
   /** Goes to this address, not to the menu's entry of that name. */
   own?: true;
 }[] = [
+  {
+    from: /^\/system\/email-templates\/[^/]+$/,
+    to: { label: "Email templates", href: "/system/email-templates" },
+  },
   {
     from: /^\/members\/(import|update)$/,
     to: { label: "Membership", href: "/members/manage" },

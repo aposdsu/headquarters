@@ -71,7 +71,6 @@ export function useImageCrop({
         problem={problem}
         saving={saving}
         onSave={(crop, frame) => void save(crop, frame)}
-        onChooseAnother={() => document.getElementById(inputId)?.click()}
         onClose={() => setFile(null)}
       />
     ),
