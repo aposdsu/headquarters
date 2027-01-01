@@ -425,7 +425,7 @@ export function WhoOwes({
                           <Link
                             href={`/money/members/${r.memberId}`}
                             prefetch={false}
-                            className="min-w-0 wrap-anywhere after:absolute after:inset-0"
+                            className="min-w-0 truncate after:absolute after:inset-0"
                           >
                             {r.name}
                           </Link>
