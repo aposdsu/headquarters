@@ -39,10 +39,10 @@ export function useEventDraft(
   const [savedSnap, setSavedSnap] = useState<string | null>(
     startSavedAt ? snapshot : null,
   );
-  /** The session ended: the page's own signed-out handling keeps the form. */
   const [online, setOnline] = useState(true);
   /** What the server last confirmed, for the browser's own question. */
   const confirmed = useRef<string | null>(startSavedAt ? snapshot : null);
+  /** The session ended: the page's own signed-out handling keeps the form. */
   const [gone, setGone] = useState(false);
   /** Backed out of saving: the draft is made into an event or discarded. */
   const [halted, setHalted] = useState(false);
@@ -83,6 +83,7 @@ export function useEventDraft(
     const answer = await sending;
     if (isSignedOut(answer)) {
       // Nothing is saved for someone signed out, and nothing keeps trying.
+      stopped.current = true;
       on.current = false;
       setGone(true);
       setState((s) => ({ ...s, now: "idle" }));
@@ -97,6 +98,7 @@ export function useEventDraft(
         confirmed.current = fields;
         setState({ savedAt: answer.data.savedAt!, now: "idle" });
       } else {
+        stopped.current = true;
         on.current = false;
         setState((s) => ({ ...s, now: "idle" }));
       }
