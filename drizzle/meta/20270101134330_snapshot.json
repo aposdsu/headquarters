@@ -1,6 +1,6 @@
 {
-  "id": "4574f82a-a546-4ae4-9610-29cf898d4e12",
-  "prevId": "07e0cf7e-65b2-45e4-a75a-b559d7f2574b",
+  "id": "fdb45b88-c23c-4081-9ac7-1b4c23e19949",
+  "prevId": "28249d6f-47a3-4c7d-922c-a12f38f98335",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -7962,12 +7962,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "apoonline_id": {
-          "name": "apoonline_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "imported_pnm_class": {
           "name": "imported_pnm_class",
           "type": "text",
@@ -8103,13 +8097,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "members_apoonline_id_unique": {
-          "name": "members_apoonline_id_unique",
-          "columns": [
-            "apoonline_id"
-          ],
-          "nullsNotDistinct": false
-        },
         "members_account_id_unique": {
           "name": "members_account_id_unique",
           "columns": [
@@ -15754,6 +15741,87 @@
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
+    },
+    "public.event_drafts": {
+      "name": "event_drafts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form": {
+          "name": "form",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "event_drafts_member_idx": {
+          "name": "event_drafts_member_idx",
+          "columns": [
+            {
+              "expression": "member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "updated_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "event_drafts_member_id_members_id_fk": {
+          "name": "event_drafts_member_id_members_id_fk",
+          "tableFrom": "event_drafts",
+          "columnsFrom": [
+            "member_id"
+          ],
+          "tableTo": "members",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     }
   },
   "enums": {},
@@ -15779,6 +15847,6 @@
     "tables": {}
   },
   "prevIds": [
-    "07e0cf7e-65b2-45e4-a75a-b559d7f2574b"
+    "28249d6f-47a3-4c7d-922c-a12f38f98335"
   ]
 }
