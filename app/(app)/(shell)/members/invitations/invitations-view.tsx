@@ -93,7 +93,10 @@ const NONE: Record<Exclude<Show, "all">, string> = {
 
 const matches = (show: Show, state: InvitationState) =>
   show === "all" ||
-  (show === "not-accepted" ? state !== "accepted" : show === state);
+  (show === "not-accepted"
+    ? state !== "accepted"
+    : // Someone with no email is not invited yet either.
+      show === state || (show === "held" && state === "no-email"));
 
 export function InvitationsView({
   items,
