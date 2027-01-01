@@ -290,7 +290,7 @@ test("Confirm when the sheet is too narrow for both labels on one line, Crop you
   const dialog = await cropFor({ context, page, browser });
   await page.setViewportSize({ width: 320, height: 800 });
   await dialog.evaluate((el) => {
-    el.style.right = "60px";
+    el.style.right = "140px";
   });
   const save = dialog.getByRole("button", { name: "Save photo", exact: true });
   const cancel = dialog.getByRole("button", { name: "Cancel", exact: true });
