@@ -32,6 +32,7 @@ import { logError } from "@/server/log";
 import { isOn } from "@/server/features/check";
 import { refreshBusyTimes } from "@/server/google/busy-times";
 import { can, editsACalendar } from "@/server/permissions/check";
+import { suggestableCalendarIds } from "@/server/calendar-suggesters";
 import { getRequestAccess } from "@/server/request";
 import type { Requirement } from "@/server/requirements";
 import { Page } from "../../_shell/page-frame";
@@ -71,7 +72,8 @@ export default async function EventsPage({ searchParams }: Props) {
     : preferenceFrom("events-sidebars", undefined);
   const canCreate =
     !!access &&
-    (editsACalendar(access) || can(access, "suggest-events")) &&
+    (editsACalendar(access) ||
+      (await suggestableCalendarIds(getDb(), access)).size > 0) &&
     (await isOn(getDb(), "events", access));
   const drafts = canCreate ? await draftRows(access.memberId) : undefined;
   // Desktop's column of sign-ups and free time comes with the calendar views;

@@ -78,6 +78,7 @@ import {
 } from "../db/schema.ts";
 import { audienceKeys, outsideWhoCanSee } from "../../lib/audience.ts";
 import { canSeeCalendar, heldThroughBreaks, loadReach } from "../audience.ts";
+import { canSuggestOn } from "../calendar-suggesters.ts";
 import {
   EVENT_CANCELLED_KIND,
   eventCancelledKey,
@@ -135,7 +136,6 @@ import {
   loadNamesOrFormer,
 } from "../members/name.ts";
 import {
-  can,
   canEditCalendar,
   loadAccess,
   type Access,
@@ -829,18 +829,13 @@ async function pickedCalendar(
     : calendar.id;
 }
 
-/** Refuses someone who may not suggest events for this calendar: they need the permission, and to see it. */
+/** Refuses someone who may not suggest events on this calendar: the calendar's suggesters have to reach them. */
 async function requireSuggesting(
   tx: Database,
   access: Access,
   calendarId: string | null,
 ) {
-  if (!can(access, "suggest-events") || !calendarId) throw new Forbidden();
-  const audience = whoCanSeeCalendar(
-    await loadCalendarAudiences(tx),
-    calendarId,
-  );
-  if (!canSeeCalendar(access, { audience })) throw new Forbidden();
+  if (!(await canSuggestOn(tx, access, calendarId))) throw new Forbidden();
 }
 
 /** Refuses to suggest an event that's over: nobody could approve it. */
