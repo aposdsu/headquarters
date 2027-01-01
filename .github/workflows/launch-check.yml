@@ -78,7 +78,7 @@ jobs:
           - { project: phone-alone, shard: 2, shards: 2 }
     services:
       postgres:
-        image: mirror.gcr.io/library/postgres:17
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: app
@@ -88,7 +88,7 @@ jobs:
         # In memory, as in ci.yml: a runner whose disk pauses for a few seconds
         # would fail whichever test is saving.
         options: >-
-          --tmpfs /var/lib/postgresql/data
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U app"
           --health-interval 5s
           --health-timeout 5s

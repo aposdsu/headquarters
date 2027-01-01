@@ -1,7 +1,7 @@
 name: Set up
 description: >-
   Node, pnpm and the packages, and the job's throwaway database migrated and
-  seeded. Optionally Playwright's browser and system libraries, the Postgres 17
+  seeded. Optionally Playwright's browser and system libraries, the Postgres 18
   client and Next's build cache.
 
 inputs:
@@ -9,7 +9,7 @@ inputs:
     description: Install Playwright's system libraries and keep its browser cached.
     default: "false"
   postgres-client:
-    description: Install the Postgres 17 client (pg_dump, pg_restore, psql).
+    description: Install the Postgres 18 client (pg_dump, pg_restore, psql).
     default: "false"
   next-cache:
     description: Keep Next's build cache (.next/cache) between runs.
@@ -64,16 +64,16 @@ runs:
         pnpm exec playwright install-deps chromium
         cp /var/cache/apt/archives/*.deb "$debs"/ 2>/dev/null || true
 
-    # The backup scripts' tests dump and restore the Postgres 17 service,
+    # The backup scripts' tests dump and restore the Postgres 18 service,
     # and the runner's own pg_dump is older, so it would refuse. Not cached: it
     # takes about 5 seconds.
-    - name: Install the Postgres 17 client
+    - name: Install the Postgres 18 client
       if: inputs.postgres-client == 'true'
       shell: bash
       run: |
         sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
-        sudo apt-get install -y -qq postgresql-client-17 >/dev/null
-        echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+        sudo apt-get install -y -qq postgresql-client-18 >/dev/null
+        echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
 
     - if: inputs.next-cache == 'true'
       uses: actions/cache@v4
