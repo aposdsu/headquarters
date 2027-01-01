@@ -191,18 +191,21 @@ export const resendInvitation = defineAction({
     const person = { id: row.id, name: memberName(row) };
     // Another would only send them the same email later.
     if (await isGoingOut(tx, row.invitation)) {
-      return { ...person, goingOut: true };
+      return { ...person, goingOut: true, first: false };
     }
     // Sending a held invitation is its first send, not a repeat.
-    if (row.notSentReason !== "held") await countResend(tx, input.invitationId);
+    const first = row.notSentReason === "held";
+    if (!first) await countResend(tx, input.invitationId);
     await sendAgain(tx, input.invitationId, actor.memberId);
-    return { ...person, goingOut: false };
+    return { ...person, goingOut: false, first };
   },
   audit: (_input, member) =>
     member.goingOut
       ? null
       : {
-          summary: "Sent an invitation again",
+          summary: member.first
+            ? "Sent an invitation"
+            : "Sent an invitation again",
           recordType: "member",
           recordId: member.id,
           recordName: member.name,

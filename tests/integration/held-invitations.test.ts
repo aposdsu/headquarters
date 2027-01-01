@@ -13,6 +13,7 @@ import { pinClock, unpinClock } from "@/server/clock.ts";
 import { countResend } from "@/server/officer-limits.ts";
 import {
   admins,
+  auditLog,
   emailSends,
   featureSwitchAudience,
   featureSwitches,
@@ -287,6 +288,14 @@ it("sends a held invitation even when the day's resends are used up, since it is
   });
   expect(result).toMatchObject({ ok: true, data: { goingOut: false } });
   expect(await stateOf(pat.invitationId)).not.toBe("held");
+  // Its first send is logged as a send, not a repeat.
+  const entries = await t.db
+    .select({ summary: auditLog.summary })
+    .from(auditLog);
+  expect(entries.map((e) => e.summary)).toContain("Sent an invitation");
+  expect(entries.map((e) => e.summary)).not.toContain(
+    "Sent an invitation again",
+  );
 });
 
 it("tells an old address nothing when it's put back before it is sent", async () => {
