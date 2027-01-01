@@ -307,7 +307,7 @@ test("Confirm Menu has a box per group with Home always first, the phone tabs af
     "Shared files",
     "Announcements",
     "Store",
-    "Closing queue",
+    "Approvals",
     ...(switchOn("calendar-reading") ? ["Free time"] : []),
     "Manage requirements",
     "Money",
