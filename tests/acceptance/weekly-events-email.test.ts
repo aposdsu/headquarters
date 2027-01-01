@@ -105,7 +105,7 @@ const readMessage = (rawJson: string) => {
   const m = readShared(rawJson);
   return {
     ...m,
-    text: m.plain,
+    text: m.plain.replace(/[\u00a0\u202f]/g, " "),
     listUnsubscribe: m.headers["list-unsubscribe"] ?? "",
   };
 };
