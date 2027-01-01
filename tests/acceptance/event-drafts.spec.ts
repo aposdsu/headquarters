@@ -747,3 +747,97 @@ test("Confirm the new event form stays filled in until the event opens", async (
     page.getByRole("heading", { name: title, level: 1 }),
   ).toBeVisible();
 });
+
+/** Puts a saved draft on a calendar the way the form keeps it (or takes it off one). */
+async function setDraftCalendar(draftId: string, calendarId: string | null) {
+  const [draft] = await getDb()
+    .select()
+    .from(eventDrafts)
+    .where(eq(eventDrafts.id, draftId));
+  const form = draft!.form as { values: Record<string, unknown> };
+  const values = { ...form.values };
+  if (calendarId) values.calendar = calendarId;
+  else delete values.calendar;
+  await getDb()
+    .update(eventDrafts)
+    .set({ form: { ...form, values } })
+    .where(eq(eventDrafts.id, draftId));
+}
+
+test(
+  "Confirm a Drafts drawer row shows its calendar as a small colored dot and the name, and no line without one",
+  { tag: "@both" },
+  async ({ context, page, browser }, testInfo) => {
+    const me = await maker();
+    const t = tag();
+    const [calendar] = await getDb()
+      .insert(calendars)
+      .values({ name: `Service ${t}`, color: "blue" })
+      .returning();
+    const on = `On calendar ${t}`;
+    const off = `No calendar ${t}`;
+    const onId = await seedDraft(browser, me.email, on);
+    await seedDraft(browser, me.email, off);
+    await setDraftCalendar(onId, calendar!.id);
+
+    await signIn(context, me.email);
+    await page.goto("/events");
+    await openDrawer(page);
+    const rows = drawer(page).getByRole("listitem");
+    const onRow = rows.filter({ hasText: on });
+    const offRow = rows.filter({ hasText: off });
+    await expect(onRow.getByText(`Service ${t}`)).toBeVisible();
+    const dotBox = await onRow
+      .locator("span[aria-hidden='true']")
+      .first()
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return {
+          w: r.width,
+          h: r.height,
+          bg: getComputedStyle(el).backgroundColor,
+        };
+      });
+    expect(dotBox.w).toBe(8);
+    expect(dotBox.h).toBe(8);
+    expect(dotBox.bg).not.toBe("rgba(0, 0, 0, 0)");
+    await expect(offRow).toBeVisible();
+    await expect(offRow.getByText(/Service/)).toHaveCount(0);
+    await shot(page, testInfo, "drafts-drawer-calendar");
+  },
+);
+
+test(
+  "Confirm a continued draft's page title is Edit draft and a new event's stays New event",
+  { tag: "@both" },
+  async ({ context, page, browser }, testInfo) => {
+    const me = await maker();
+    const title = `Titled ${tag()}`;
+    const id = await seedDraft(browser, me.email, title);
+    await signIn(context, me.email);
+
+    await page.goto("/events/new");
+    await expect(titleField(page)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "New event" }).first(),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Edit draft" })).toHaveCount(
+      0,
+    );
+
+    await page.goto("/events");
+    await openDrawer(page);
+    await click(
+      drawer(page)
+        .getByRole("listitem")
+        .filter({ hasText: title })
+        .getByRole("button", { name: "Continue" }),
+    );
+    await expect(page).toHaveURL(new RegExp(`draft=${id}`));
+    await expect(titleField(page)).toHaveValue(title);
+    await expect(
+      page.getByRole("heading", { name: "Edit draft" }).first(),
+    ).toBeVisible();
+    await shot(page, testInfo, "draft-edit-title");
+  },
+);
