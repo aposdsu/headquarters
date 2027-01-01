@@ -3,6 +3,7 @@ import { listWaiting } from "./blog/read.ts";
 import { listEventsToClose, type CreditLabel } from "./closing.ts";
 import type { Database } from "./db/index.ts";
 import { members, taskSubmissions, tasks } from "./db/schema.ts";
+import { allIn } from "./in-turn.ts";
 import { isOn } from "./features/check.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
@@ -109,9 +110,9 @@ async function listFormAnswers(
   const live = rows.filter((r) => !r.deletedAt);
   if (!live.length) return [];
   const ids = [...new Set(live.map((r) => r.memberId))];
-  const [names, photos] = await Promise.all([
-    loadMemberNames(db, ids),
-    loadPhotoUrls(db, ids, "small"),
+  const [names, photos] = await allIn(db, [
+    () => loadMemberNames(db, ids),
+    () => loadPhotoUrls(db, ids, "small"),
   ]);
   return live.flatMap((r) => {
     const who = names.get(r.memberId);
@@ -136,18 +137,20 @@ export async function listApprovals(
   db: Database,
   access: Access,
 ): Promise<Approvals> {
-  const [events, blog, forms] = await Promise.all([
-    isOn(db, "events", access),
-    isOn(db, "blog", access),
-    isOn(db, "form-builder", access),
+  const [events, blog, forms] = await allIn(db, [
+    () => isOn(db, "events", access),
+    () => isOn(db, "blog", access),
+    () => isOn(db, "form-builder", access),
   ]);
-  const [closing, suggestions, posts, answers] = await Promise.all([
-    events ? listEventsToClose(db, access) : null,
-    events ? listSuggestions(db, access) : [],
-    blog && can(access, "publish-blog-posts") ? listWaiting(db) : [],
-    forms && can(access, "approve-form-answers")
-      ? listFormAnswers(db, access)
-      : [],
+  const [closing, suggestions, posts, answers] = await allIn(db, [
+    async () => (events ? await listEventsToClose(db, access) : null),
+    async () => (events ? await listSuggestions(db, access) : []),
+    async () =>
+      blog && can(access, "publish-blog-posts") ? await listWaiting(db) : [],
+    async () =>
+      forms && can(access, "approve-form-answers")
+        ? await listFormAnswers(db, access)
+        : [],
   ]);
   const closedEvents = closing?.toApprove ?? [];
   const result: Approvals = {
