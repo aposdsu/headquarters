@@ -58,10 +58,12 @@ async function registry() {
     name: string;
     when: string;
     source: string;
-    build: () => Promise<{ subject: string; html: string }> | {
-      subject: string;
-      html: string;
-    };
+    build: () =>
+      | Promise<{ subject: string; html: string }>
+      | {
+          subject: string;
+          html: string;
+        };
   }[];
 }
 
@@ -85,7 +87,8 @@ function emailSenders(): string[] {
       if (rel === "server/email/send.ts" || rel === "server/email/previews.ts")
         continue;
       const text = readFileSync(file, "utf8");
-      const re = /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"[^"]*\/send(?:\.ts)?"/g;
+      const re =
+        /import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*"[^"]*\/send(?:\.ts)?"/g;
       let m: RegExpExecArray | null;
       while ((m = re.exec(text))) {
         if (/(^|[\s,])(type\s+)?(Email|sendEmails)(\s|,|$)/.test(m[1]!)) {
@@ -146,10 +149,9 @@ describe("a preview is the real email, built from made-up data, and sends nothin
         /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,
       );
       for (const address of addresses ?? [])
-        expect(
-          address,
-          `${p.kind} shows a real-looking address`,
-        ).toMatch(/@([a-z0-9-]+\.)*example\.(test|com|org|net)$/i);
+        expect(address, `${p.kind} shows a real-looking address`).toMatch(
+          /@([a-z0-9-]+\.)*example\.(test|com|org|net)$/i,
+        );
     }
     expect(sent.calls, "sendEmails was called by a preview").toBe(0);
     expect(fetched, "a preview made a network call").toEqual([]);

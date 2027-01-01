@@ -1,11 +1,7 @@
 import { getDb } from "../../server/db/index.ts";
 import { expect } from "../support/test";
 import { click, isPhone, openMenu, shot } from "./shell-helpers";
-import {
-  asSystemAdmin,
-  signInMember,
-  test,
-} from "./system-page-helpers";
+import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
 // The Email templates page (/system/email-templates) in the system admin area:
 // every kind of email with its name and when it's sent, and for each one a
@@ -23,10 +19,12 @@ async function previews() {
     name: string;
     when: string;
     source: string;
-    build: () => Promise<{ subject: string; html: string }> | {
-      subject: string;
-      html: string;
-    };
+    build: () =>
+      | Promise<{ subject: string; html: string }>
+      | {
+          subject: string;
+          html: string;
+        };
   }[];
 }
 
