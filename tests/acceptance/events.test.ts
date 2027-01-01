@@ -2813,9 +2813,11 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     await w.addFile(ids[2]!);
 
     const read = async (applyTo?: string) => {
-      const { refusal: _refusal, credit: _credit, ...counts } = (
-        await w.describe_(w.creator, { id: ids[1], applyTo })
-      ).data;
+      const {
+        refusal: _refusal,
+        credit: _credit,
+        ...counts
+      } = (await w.describe_(w.creator, { id: ids[1], applyTo })).data;
       return counts;
     };
     expect(await read()).toEqual({

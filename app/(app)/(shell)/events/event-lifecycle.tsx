@@ -273,7 +273,9 @@ export function useEventLifecycle(event: LifecycleEvent, afterCancel?: string) {
                 busy={working}
                 onClick={confirmCancel}
                 aria-disabled={reasonMissing || undefined}
-                aria-describedby={reasonMissing ? "cancel-reason-needed" : undefined}
+                aria-describedby={
+                  reasonMissing ? "cancel-reason-needed" : undefined
+                }
                 className={cn(
                   reasonMissing &&
                     "cursor-not-allowed opacity-50 hover:bg-button-danger",
