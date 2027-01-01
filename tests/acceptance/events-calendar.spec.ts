@@ -5548,8 +5548,8 @@ test("Confirm dragging a column's edge changes its width on screen, and each col
 
 test(
   "Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-pixel width that another browser signed in as the member gets",
-  { tag: "@desktop" },
   async ({ browser }) => {
+    test.skip(onPhone(), "Computers only");
     const { context, page, member } = await asNewMember(browser, "Fraction");
     try {
       await wide(page);
