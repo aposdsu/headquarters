@@ -5,10 +5,11 @@ import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { click, isPhone, needsDatabase, shot } from "./shell-helpers";
 
-// Settings (/settings): Edit profile is a row under You. It always shows, its
-// summary (phone and tablet list) is the member's name plus " · pronouns" when
-// they have some, and at every size it opens /members/{own id}/edit, so it is
-// never the current item of the sub-navigation. Each test makes its own member.
+// Settings (/settings): Edit profile is a row under You. It shows only while
+// the roster feature is on (off, /members answers 404). Its summary (phone and
+// tablet list) is the member's name plus " · pronouns" when they have some, and
+// at every size it opens /members/{own id}/edit, so it is never the current
+// item of the sub-navigation. Each test makes its own member.
 
 needsDatabase();
 
