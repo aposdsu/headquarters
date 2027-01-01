@@ -39,6 +39,18 @@ async function openOwnChat(page: Page) {
   await expect(box(page)).toBeVisible();
 }
 
+const myRow = (page: Page) =>
+  page
+    .getByRole("region", { name: "Messages", exact: true })
+    .getByRole("link", { name: /Alex Kim \(You\)/ });
+
+/** On a phone Back shows the list; beside the chat the list is already there. */
+async function backToList(page: Page) {
+  const back = button(page, /^Back/);
+  if (await back.isVisible()) await click(back);
+  await expect(button(page, "New message")).toBeVisible();
+}
+
 async function send(page: Page, text: string) {
   await box(page).fill(text);
   await click(button(page, "Send"));
@@ -70,20 +82,20 @@ test("Confirm choosing myself opens my chat, titled with my name and (You), with
     page.getByRole("heading", { level: 2, name: /^Alex Kim \(You\)/ }).first(),
   ).toBeVisible();
   await expect(
-    page.getByText("Message yourself", { exact: true }),
+    page
+      .getByRole("heading", { level: 2 })
+      .getByText("Message yourself", { exact: true }),
   ).toBeVisible();
   await shot(page, testInfo, "messages-yourself-opened");
 
   // It is in the list, and choosing myself again opens the same one.
-  await page.goto(PAGE);
-  await openNewMessage(page);
+  await backToList(page);
+  await expect(myRow(page)).toHaveCount(1);
+  await click(button(page, "New message"));
   await click(button(dialog(page), /^Alex Kim \(You\)/));
   await expect(box(page)).toBeVisible();
-  await expect(
-    page
-      .getByRole("region", { name: "Messages", exact: true })
-      .getByRole("link", { name: /Alex Kim \(You\)/ }),
-  ).toHaveCount(1);
+  await backToList(page);
+  await expect(myRow(page)).toHaveCount(1);
 });
 
 test("Confirm text and links I send to myself stay in my chat, in the order I sent them", async ({
@@ -103,13 +115,9 @@ test("Confirm text and links I send to myself stay in my chat, in the order I se
   expect(at).toEqual([...at].sort((a, b) => a - b));
   await shot(page, testInfo, "messages-yourself-sent");
 
-  // Still there when I come back, and in no one else's chat.
-  await page.goto(PAGE);
-  await click(
-    page
-      .getByRole("region", { name: "Messages", exact: true })
-      .getByRole("link", { name: /Alex Kim \(You\)/ }),
-  );
+  // Still there when I leave the chat and come back to it.
+  await backToList(page);
+  await click(myRow(page));
   await expect(log(page)).toContainText("Buy poster board");
   await expect(log(page)).toContainText("Call the printer");
 });
@@ -128,12 +136,12 @@ test("Confirm a photo or file I send to myself stays in my chat", async ({
   await (
     await chooser
   ).setFiles({
-    name: "notes.txt",
-    mimeType: "text/plain",
-    buffer: Buffer.from("remember this"),
+    name: "notes.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4 remember this"),
   });
   await click(button(page, "Send"));
-  await expect(log(page)).toContainText("notes.txt");
+  await expect(log(page)).toContainText("notes.pdf");
   await shot(page, testInfo, "messages-yourself-file");
 });
 
