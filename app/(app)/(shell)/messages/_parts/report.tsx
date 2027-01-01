@@ -223,7 +223,9 @@ function ReportButtons() {
   const sending = useModel((state) => keptIn(state.kept).sending);
   return (
     <>
-      <Button onClick={() => nav.closeSheet()}>Cancel</Button>
+      <Button variant="invisible" onClick={() => nav.closeSheet()}>
+        Cancel
+      </Button>
       <Button variant="primary" type="submit" form={FORM} busy={sending}>
         {sending ? "Sending…" : "Send report"}
       </Button>

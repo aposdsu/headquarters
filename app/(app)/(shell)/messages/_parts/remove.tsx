@@ -35,7 +35,9 @@ function Buttons({ message }: { message: MessageView }) {
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <Button onClick={() => nav.closeSheet()}>Cancel</Button>
+      <Button variant="invisible" onClick={() => nav.closeSheet()}>
+        Cancel
+      </Button>
       <Button
         variant="danger"
         busy={busy}
