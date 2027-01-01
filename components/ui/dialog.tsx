@@ -238,9 +238,13 @@ export function DialogContent({
               className={cn(
                 "px-4 pb-4",
                 // The footer is part of what scrolls on phones, so the body
-                // only scrolls by itself where the footer stays put.
-                footer && "md:min-h-0 md:flex-1 md:overflow-y-auto",
-                !footer && "min-h-0 flex-1 overflow-y-auto",
+                // only scrolls by itself where the footer stays put. A body
+                // laid out as a column (a picker with a list that scrolls
+                // inside it) fills the sheet's height and keeps scrolling by
+                // itself, with the footer under it, never over it.
+                footer && !COLUMN.test(bodyClassName ?? "")
+                  ? "md:min-h-0 md:flex-1 md:overflow-y-auto"
+                  : "min-h-0 flex-1 overflow-y-auto",
                 bodyClassName,
               )}
             >
@@ -283,6 +287,8 @@ export function DialogContent({
     </DialogPrimitive.Portal>
   );
 }
+
+const COLUMN = /(^|\s)flex-col(\s|$)/;
 
 /** While it saves, the dialog's own rule says whether it can close. */
 const isSaving = (dialog: HTMLElement) =>

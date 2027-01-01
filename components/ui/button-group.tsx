@@ -25,15 +25,15 @@ import { Button } from "./button";
 export type ButtonWeight = "primary" | "equal";
 
 // Written out in full, since Tailwind finds classes by reading the source.
-// "@min-[460px]" is the group's own width from which buttons keep their natural
+// "@min-[28.75rem]" (460px at the normal text size) is the group's own width from which buttons keep their natural
 // width; the same number is in every class below.
 const ROW =
-  "flex flex-wrap gap-2 @min-[460px]:flex-row @min-[460px]:flex-nowrap @min-[460px]:justify-end has-[>:nth-child(3)]:flex-col has-[>:nth-child(3)]:flex-nowrap has-[>:nth-child(3)]:[&>*]:w-full has-[>:nth-child(3)]:[&>*]:flex-none @min-[460px]:has-[>:nth-child(3)]:flex-row @min-[460px]:has-[>:nth-child(3)]:[&>*]:w-auto";
+  "flex flex-wrap gap-2 [&>*]:whitespace-normal @min-[28.75rem]:flex-row @min-[28.75rem]:flex-nowrap @min-[28.75rem]:justify-end has-[>:nth-child(3)]:flex-col has-[>:nth-child(3)]:flex-nowrap has-[>:nth-child(3)]:[&>*]:w-full has-[>:nth-child(3)]:[&>*]:flex-none @min-[28.75rem]:has-[>:nth-child(3)]:flex-row @min-[28.75rem]:has-[>:nth-child(3)]:[&>*]:w-auto";
 
 const WEIGHT = {
-  equal: "[&>*]:min-w-fit [&>*]:flex-1 @min-[460px]:[&>*]:flex-none",
+  equal: "[&>*]:min-w-fit [&>*]:flex-1 @min-[28.75rem]:[&>*]:flex-none",
   primary:
-    "[&>:last-child]:order-first [&>:last-child]:min-w-fit [&>:last-child]:flex-1 @min-[460px]:[&>:last-child]:order-none @min-[460px]:[&>:last-child]:flex-none",
+    "[&>:last-child]:order-first [&>:last-child]:min-w-fit [&>:last-child]:flex-1 @min-[28.75rem]:[&>:last-child]:order-none @min-[28.75rem]:[&>:last-child]:flex-none",
 };
 
 export function buttonGroupClass(weight: ButtonWeight = "primary") {
