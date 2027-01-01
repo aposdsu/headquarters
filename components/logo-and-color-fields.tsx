@@ -222,6 +222,7 @@ export function LogoField({
         <DialogContent
           title="Remove the logo?"
           description="The app shows the letter mark until you upload another."
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

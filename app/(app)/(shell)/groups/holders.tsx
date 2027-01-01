@@ -599,6 +599,7 @@ export function Holders({
           <DialogContent
             title={`Delete the record of ${forgetting.person.name}?`}
             description={`${data.positionName}, ${forgetting.person.dates}.`}
+            footerWeight="equal"
             footer={
               <>
                 <DialogClose asChild>
@@ -704,6 +705,7 @@ function RemoveDialog({
     <DialogContent
       title={`Remove ${person.name} from ${positionName}?`}
       description={text}
+      footerWeight="equal"
       footer={
         <>
           <DialogClose asChild>
