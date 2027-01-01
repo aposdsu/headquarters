@@ -143,12 +143,20 @@ async function draftRows(memberId: string): Promise<DraftRow[] | null> {
   try {
     const { timeZone } = await getChapterSettings(getDb());
     const found = await listEventDrafts(getDb(), memberId);
-    const named = new Map(
-      (await getDb().select().from(calendars)).map((c) => [c.id, c]),
-    );
+    const all = await getDb().select().from(calendars);
+    const named = new Map(all.map((c) => [c.id, c]));
     return found.map((d) => {
-      const { title, date, time, calendar } = draftSummary(d.form);
-      const on = calendar ? named.get(calendar) : undefined;
+      const { title, date, time, calendar, mainRequirement } = draftSummary(
+        d.form,
+      );
+      const on =
+        calendar === "main"
+          ? all.find(
+              (c) => c.requirementId && c.requirementId === mainRequirement,
+            )
+          : calendar
+            ? named.get(calendar)
+            : undefined;
       return {
         id: d.id,
         title,

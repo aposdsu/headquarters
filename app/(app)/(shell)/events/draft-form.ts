@@ -32,6 +32,7 @@ export function draftSummary(form: Record<string, unknown>) {
     | {
         title?: string;
         calendar?: string;
+        attendCredit?: { requirementId?: string }[];
         start?: { date?: string; time?: number | null };
       }
     | undefined;
@@ -40,5 +41,7 @@ export function draftSummary(form: Record<string, unknown>) {
     date: values?.start?.date || null,
     time: values?.start?.time ?? null,
     calendar: values?.calendar ?? null,
+    /** The requirement "main" stands for. */
+    mainRequirement: values?.attendCredit?.[0]?.requirementId || null,
   };
 }
