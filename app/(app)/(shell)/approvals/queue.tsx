@@ -158,8 +158,11 @@ export function Approvals({
   const at = inOrder.findIndex((r) => r.key === openKey);
   // Where the open row sat, to move on to its neighbour once it leaves.
   const last = useRef<{ keys: string[]; at: number } | null>(null);
-  if (panel && at >= 0) last.current = { keys: inOrder.map((r) => r.key), at };
   useEffect(() => {
+    if (panel && at >= 0) {
+      last.current = { keys: inOrder.map((r) => r.key), at };
+      return;
+    }
     if (!asked || panel) return;
     const was = last.current;
     const left = new Set(inOrder.map((r) => r.key));
@@ -170,7 +173,7 @@ export function Approvals({
         ].find((k) => left.has(k))
       : undefined;
     router.replace(next ? openIn(next) : PAGE, { scroll: false });
-  }, [asked, panel, inOrder, router]);
+  }, [asked, panel, at, inOrder, router]);
   return (
     <div className="flex flex-col gap-4">
       {!single && (
