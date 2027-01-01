@@ -68,6 +68,8 @@ When nobody can sign in to change a feature switch, a developer runs the switch 
 |---|---|
 | `pnpm finish-deletions` | Says how many deleted accounts there are to go through, for a database on this computer |
 | `pnpm finish-deletions --go-ahead` | Finishes the clean-up for any deleted account. Safe to run again. `BETTER_AUTH_SECRET` must be the one the app uses with that database; it stops before changing anything when it isn't. `CHAPTER_CONTACT_EMAIL` must be the app's too, so that address keeps its calendars; it stops when that's missing |
+| `pnpm redact-advisor-email` | Says how many older audit log entries spell out the advisor's email address, and changes nothing |
+| `pnpm redact-advisor-email --go-ahead` | Replaces the address in those entries with "withheld". Safe to run again |
 | `pnpm switch list` | Prints every switch with its state, who it's on for, and when and by whom it last changed |
 | `pnpm switch <name> off` | Nobody sees the feature |
 | `pnpm switch <name> everyone` | Every member sees it |
