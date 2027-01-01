@@ -160,7 +160,12 @@ export function TotalsBox({
 }
 
 /** A tab with its totals beside it, or alone while they're hidden. */
-export function TotalsLayout(props: { boxes: ReactNode; children: ReactNode }) {
+export function TotalsLayout(props: {
+  boxes: ReactNode;
+  /** On phones, the tab comes first and the totals under it. */
+  listFirst?: boolean;
+  children: ReactNode;
+}) {
   const { hidden } = useTotals();
   return <TotalsGrid hidden={hidden} {...props} />;
 }
@@ -169,10 +174,13 @@ export function TotalsGrid({
   hidden,
   boxes,
   after,
+  listFirst,
   children,
 }: {
   hidden: boolean;
   boxes: ReactNode;
+  /** On phones, the tab comes first and the totals under it. */
+  listFirst?: boolean;
   /** A box under the others on desktop, and under the tab below it. */
   after?: ReactNode;
   children: ReactNode;
@@ -193,6 +201,7 @@ export function TotalsGrid({
           "grid min-w-0 grid-cols-1 items-start gap-4 md:grid-cols-[repeat(auto-fit,minmax(min(100%,max(15rem,calc(50%-0.5rem))),1fr))] lg:col-start-2 lg:row-start-1 lg:grid-cols-1",
           // Phones have no button to bring them back.
           hidden && "md:hidden",
+          listFirst && "max-md:order-last",
         )}
       >
         {boxes}
