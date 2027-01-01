@@ -519,7 +519,11 @@ function MemberRows({
             <span className="w-8 shrink-0 text-right font-semibold text-fg-muted tabular-nums">
               {m.rank}
             </span>
-            <MemberAvatar initials={m.initials} size={32} />
+            <MemberAvatar
+              initials={m.initials}
+              photoUrl={m.photoUrl}
+              size={32}
+            />
             <span className="min-w-0 flex-1">
               <span className={cn("block truncate", TYPE.itemTitle)}>
                 {m.name}
@@ -572,7 +576,11 @@ function MemberRows({
                 </td>
                 <td className="px-4 py-2">
                   <span className="flex items-center gap-2">
-                    <MemberAvatar initials={m.initials} size={24} />
+                    <MemberAvatar
+                      initials={m.initials}
+                      photoUrl={m.photoUrl}
+                      size={24}
+                    />
                     <span className="min-w-0">{m.name}</span>
                     {m.memberId === viewerId && <You />}
                   </span>

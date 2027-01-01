@@ -209,7 +209,11 @@ export default async function GroupEmailDetailPage({
                     key={m.memberId}
                     className="flex gap-3 border-t border-border-muted px-4 py-3"
                   >
-                    <MemberAvatar initials={m.initials} size={32} />
+                    <MemberAvatar
+                      initials={m.initials}
+                      photoUrl={m.photoUrl}
+                      size={32}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={cn(TYPE.itemTitle, "min-w-20 flex-1")}>

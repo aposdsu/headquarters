@@ -157,7 +157,7 @@ export function SystemAdmins({
             key={a.id}
             avatar={
               a.setUp ? (
-                <PersonAvatar initials={a.initials} />
+                <PersonAvatar initials={a.initials} photoUrl={null} />
               ) : (
                 <WaitingAvatar />
               )

@@ -132,7 +132,7 @@ export function MembersExamples() {
         className="flex items-end gap-3"
       >
         {([24, 32, 40, 96, 128] as const).map((size) => (
-          <MemberAvatar key={size} initials="LQ" size={size} />
+          <MemberAvatar key={size} initials="LQ" photoUrl={null} size={size} />
         ))}
       </section>
       <section

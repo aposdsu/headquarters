@@ -29,6 +29,7 @@ export default async function ShellExamplePage() {
         member: {
           name: "Avery Lin",
           initials: "AL",
+          photoUrl: null,
           email: "avery.lin@example.test",
         },
         // No badge here; the notifications examples have one.

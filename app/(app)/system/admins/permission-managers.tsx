@@ -14,6 +14,7 @@ type Person = {
   memberId: string;
   name: string;
   initials: string;
+  photoUrl: string | null;
   /** Where their role comes from: "Their role comes from being President". */
   from: string;
   offer: TwoStepResetOffer;
@@ -40,7 +41,7 @@ export function PermissionManagers({ people }: { people: Person[] }) {
             key={p.memberId}
             className="flex min-h-14 items-start gap-3 border-t border-border-muted px-4 py-2 md:items-center"
           >
-            <PersonAvatar initials={p.initials} />
+            <PersonAvatar initials={p.initials} photoUrl={p.photoUrl} />
             <div className="flex min-w-0 flex-1 flex-col items-start gap-2 md:flex-row md:items-center md:justify-between">
               <div className="max-w-full min-w-0">
                 <p className={cn("truncate", TYPE.itemTitle)}>{p.name}</p>

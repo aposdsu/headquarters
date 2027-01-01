@@ -4,6 +4,7 @@ import { allIn } from "./in-turn.ts";
 import type { Database } from "./db/index.ts";
 import { memberAccountTypes } from "./db/schema.ts";
 import { loadMemberNames } from "./members/name.ts";
+import { loadPhotoUrls } from "./members/photos.ts";
 import {
   requirementProgress,
   type RequirementProgressRow,
@@ -14,6 +15,7 @@ import { chapterTypes, type Requirement } from "./requirements.ts";
 export type ProgressMember = RequirementProgressRow & {
   name: string;
   initials: string;
+  photoUrl: string | null;
   accountTypeId: string | null;
   accountType: string;
 };
@@ -28,8 +30,9 @@ export async function loadProgressTable(
     () => chapterTypes(db),
   ]);
   const ids = rows.map((row) => row.memberId);
-  const [names, held] = await allIn(db, [
+  const [names, photos, held] = await allIn(db, [
     () => loadMemberNames(db, ids),
+    () => loadPhotoUrls(db, ids, "small"),
     async () =>
       ids.length === 0
         ? []
@@ -54,6 +57,7 @@ export async function loadProgressTable(
       ...row,
       name: names.get(row.memberId)?.name ?? "",
       initials: names.get(row.memberId)?.initials ?? "",
+      photoUrl: photos.get(row.memberId) ?? null,
       accountTypeId: typeId,
       accountType: (typeId && typeName.get(typeId)) || "",
     };
