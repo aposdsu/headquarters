@@ -951,8 +951,20 @@ test(
         .first(),
     ).toBeVisible();
 
-    // Focus the empty Description editor, then tab until focus comes round.
+    // Focusing the empty Description editor directly must not start a draft.
     await description.focus();
+    expect(
+      await description.evaluate((el) => el === document.activeElement),
+    ).toBe(true);
+
+    // Then start again from the top of the page and Tab through every field,
+    // which reaches the editor by keyboard, until focus comes round.
+    await page.evaluate(() => {
+      const start = document.createElement("span");
+      start.tabIndex = -1;
+      document.body.prepend(start);
+      start.focus();
+    });
     let editorFocused = false;
     await page.evaluate(() => {
       (window as unknown as { __seen: Set<Element> }).__seen = new Set();
