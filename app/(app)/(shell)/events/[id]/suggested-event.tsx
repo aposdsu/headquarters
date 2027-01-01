@@ -50,9 +50,12 @@ import { SuggestionActions } from "./suggestion-actions";
 export async function SuggestedEvent({
   event,
   access,
+  narrow,
 }: {
   event: EventDetail;
   access: Access;
+  /** In the details panel: the body alone, in one column. */
+  narrow?: boolean;
 }) {
   const db = getDb();
   const suggestion = event.suggestion!;
@@ -105,6 +108,182 @@ export async function SuggestedEvent({
   const decidedOn = suggestion.decidedAt && day(suggestion.decidedAt);
   const repeats = repeatsWords(event, series, timeZone);
 
+  const body = (
+    <div
+      className={
+        narrow
+          ? "grid gap-6"
+          : "grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8"
+      }
+    >
+      <div
+        className={cn(
+          "flex min-w-0 flex-col gap-4",
+          !narrow && "lg:col-start-1",
+        )}
+      >
+        <EventPeople
+          organiser={await organiserOf(db, event)}
+          chairs={event.chairIds.flatMap((id) => names.get(id) ?? [])}
+        />
+        <div className="flex flex-col gap-2">
+          <CreditLine
+            title="Credit"
+            rows={event.attendCredit}
+            requirements={requirements}
+          />
+          <CreditLine
+            title="Credit for drivers"
+            rows={carpools ? event.driverCredit : []}
+            requirements={requirements}
+          />
+        </div>
+      </div>
+
+      <aside
+        aria-label="Event details"
+        className={cn(
+          "flex flex-col gap-4",
+          !narrow && "lg:col-start-2 lg:row-span-2 lg:row-start-1",
+        )}
+      >
+        {!waiting ? (
+          <Flash variant="attention">
+            <span className="block">
+              <strong className="font-semibold">{decidedBy}</strong> declined
+              this event on {decidedOn}.
+            </span>
+            {suggestion.reason && (
+              <span className="block break-words">
+                &ldquo;{suggestion.reason}&rdquo;
+              </span>
+            )}
+            {mine && (
+              <span className="block">
+                Edit it and submit it again, or delete it.
+              </span>
+            )}
+          </Flash>
+        ) : approves ? (
+          <Flash variant="attention">
+            <span className="block">
+              <strong className="font-semibold">{suggestedBy}</strong> suggested
+              this event on {suggestedOn}.
+            </span>
+            <span className="block">
+              It isn&apos;t on the calendar, and only officers who approve
+              events can see it{!passed && ", until you approve it"}.
+            </span>
+          </Flash>
+        ) : passed ? (
+          <Flash variant="attention">
+            <span className="block">
+              This event&apos;s date has passed, so it can&apos;t be approved.
+            </span>
+            <span className="block">Change the date, or delete it.</span>
+          </Flash>
+        ) : (
+          <Flash variant="info">
+            <span className="block">
+              Not on the calendar yet. Sign-ups aren&apos;t open.
+            </span>
+            <span className="block">
+              You&apos;ll be notified of the decision.
+            </span>
+          </Flash>
+        )}
+        <SuggestionActions
+          id={event.id}
+          title={event.title}
+          state={suggestion.state}
+          under={
+            !waiting
+              ? `By ${decidedBy} · ${decidedOn}`
+              : approves
+                ? `Suggested by ${suggestedBy} · ${suggestedOn}`
+                : `Submitted ${suggestedOn}`
+          }
+          decide={
+            deciding
+              ? {
+                  passed,
+                  tells: nameOf(toTell) ?? null,
+                  dates: !event.seriesId
+                    ? "one"
+                    : othersWait
+                      ? "editable"
+                      : "all",
+                }
+              : null
+          }
+        />
+        {(deciding || mine) && (
+          <div className={EVENT_ACTIONS}>
+            {deciding && <EditEventLink id={event.id} />}
+            {mine && (
+              <MoreActions
+                event={{
+                  id: event.id,
+                  day: day(event.starts),
+                  inSeries: event.seriesId !== null,
+                  cancelled: false,
+                  cancellable: false,
+                  suggested: true,
+                }}
+              />
+            )}
+          </div>
+        )}
+        <ul
+          className={cn(
+            "flex flex-col gap-3 rounded-md border border-border-default p-4",
+            !narrow && "lg:order-2",
+          )}
+        >
+          <Fact icon={<CalendarDays aria-hidden className="size-4" />}>
+            {eventTimes(event, timeZone)}
+          </Fact>
+          {repeats && <RepeatFact repeats={repeats} />}
+          {sameTime.map((other) => (
+            <Fact
+              key={other.id}
+              icon={<CalendarX aria-hidden className="size-4" />}
+            >
+              <span className="block">Same time as {other.title}</span>
+              <span className={cn("block text-fg-muted", TYPE.small)}>
+                {eventTimes(other, timeZone, { short: true })}
+                {other.calendarName && ` · ${other.calendarName} calendar`}
+              </span>
+            </Fact>
+          ))}
+          <LocationFacts locations={event.locations} />
+          <Fact icon={<Users aria-hidden className="size-4" />}>
+            <span className="block">
+              {event.attendanceLimit === null
+                ? "No limit"
+                : `Up to ${event.attendanceLimit} ${event.attendanceLimit === 1 ? "person" : "people"}`}
+            </span>
+            <span className={cn("block text-fg-muted", TYPE.small)}>
+              Sign-ups open once it&apos;s approved
+            </span>
+          </Fact>
+          {calendar && <CalendarFact calendar={calendar} />}
+        </ul>
+      </aside>
+
+      <div
+        className={cn(
+          "flex min-w-0 flex-col gap-6",
+          !narrow && "lg:col-start-1 lg:row-start-2",
+        )}
+      >
+        <AboutEvent description={description} previews={previews} />
+      </div>
+    </div>
+  );
+  // In the details panel beside the closing queue: the body alone, in one
+  // column as on phones.
+  if (narrow) return body;
   return (
     <Page
       title={event.title}
@@ -115,153 +294,7 @@ export async function SuggestedEvent({
       })}
     >
       <NeedsJavaScript />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:gap-x-8">
-        <div className="flex min-w-0 flex-col gap-4 lg:col-start-1">
-          <EventPeople
-            organiser={await organiserOf(db, event)}
-            chairs={event.chairIds.flatMap((id) => names.get(id) ?? [])}
-          />
-          <div className="flex flex-col gap-2">
-            <CreditLine
-              title="Credit"
-              rows={event.attendCredit}
-              requirements={requirements}
-            />
-            <CreditLine
-              title="Credit for drivers"
-              rows={carpools ? event.driverCredit : []}
-              requirements={requirements}
-            />
-          </div>
-        </div>
-
-        <aside
-          aria-label="Event details"
-          className="flex flex-col gap-4 lg:col-start-2 lg:row-span-2 lg:row-start-1"
-        >
-          {!waiting ? (
-            <Flash variant="attention">
-              <span className="block">
-                <strong className="font-semibold">{decidedBy}</strong> declined
-                this event on {decidedOn}.
-              </span>
-              {suggestion.reason && (
-                <span className="block break-words">
-                  &ldquo;{suggestion.reason}&rdquo;
-                </span>
-              )}
-              {mine && (
-                <span className="block">
-                  Edit it and submit it again, or delete it.
-                </span>
-              )}
-            </Flash>
-          ) : approves ? (
-            <Flash variant="attention">
-              <span className="block">
-                <strong className="font-semibold">{suggestedBy}</strong>{" "}
-                suggested this event on {suggestedOn}.
-              </span>
-              <span className="block">
-                It isn&apos;t on the calendar, and only officers who approve
-                events can see it{!passed && ", until you approve it"}.
-              </span>
-            </Flash>
-          ) : passed ? (
-            <Flash variant="attention">
-              <span className="block">
-                This event&apos;s date has passed, so it can&apos;t be approved.
-              </span>
-              <span className="block">Change the date, or delete it.</span>
-            </Flash>
-          ) : (
-            <Flash variant="info">
-              <span className="block">
-                Not on the calendar yet. Sign-ups aren&apos;t open.
-              </span>
-              <span className="block">
-                You&apos;ll be notified of the decision.
-              </span>
-            </Flash>
-          )}
-          <SuggestionActions
-            id={event.id}
-            title={event.title}
-            state={suggestion.state}
-            under={
-              !waiting
-                ? `By ${decidedBy} · ${decidedOn}`
-                : approves
-                  ? `Suggested by ${suggestedBy} · ${suggestedOn}`
-                  : `Submitted ${suggestedOn}`
-            }
-            decide={
-              deciding
-                ? {
-                    passed,
-                    tells: nameOf(toTell) ?? null,
-                    dates: !event.seriesId
-                      ? "one"
-                      : othersWait
-                        ? "editable"
-                        : "all",
-                  }
-                : null
-            }
-          />
-          {(deciding || mine) && (
-            <div className={EVENT_ACTIONS}>
-              {deciding && <EditEventLink id={event.id} />}
-              {mine && (
-                <MoreActions
-                  event={{
-                    id: event.id,
-                    day: day(event.starts),
-                    inSeries: event.seriesId !== null,
-                    cancelled: false,
-                    cancellable: false,
-                    suggested: true,
-                  }}
-                />
-              )}
-            </div>
-          )}
-          <ul className="flex flex-col gap-3 rounded-md border border-border-default p-4 lg:order-2">
-            <Fact icon={<CalendarDays aria-hidden className="size-4" />}>
-              {eventTimes(event, timeZone)}
-            </Fact>
-            {repeats && <RepeatFact repeats={repeats} />}
-            {sameTime.map((other) => (
-              <Fact
-                key={other.id}
-                icon={<CalendarX aria-hidden className="size-4" />}
-              >
-                <span className="block">Same time as {other.title}</span>
-                <span className={cn("block text-fg-muted", TYPE.small)}>
-                  {eventTimes(other, timeZone, { short: true })}
-                  {other.calendarName && ` · ${other.calendarName} calendar`}
-                </span>
-              </Fact>
-            ))}
-            <LocationFacts locations={event.locations} />
-            <Fact icon={<Users aria-hidden className="size-4" />}>
-              <span className="block">
-                {event.attendanceLimit === null
-                  ? "No limit"
-                  : `Up to ${event.attendanceLimit} ${event.attendanceLimit === 1 ? "person" : "people"}`}
-              </span>
-              <span className={cn("block text-fg-muted", TYPE.small)}>
-                Sign-ups open once it&apos;s approved
-              </span>
-            </Fact>
-            {calendar && <CalendarFact calendar={calendar} />}
-          </ul>
-        </aside>
-
-        <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-2">
-          <AboutEvent description={description} previews={previews} />
-        </div>
-      </div>
+      {body}
       {/* The sticky bar's room at the end of the page. */}
       <div aria-hidden className="h-17.25 lg:hidden" />
     </Page>

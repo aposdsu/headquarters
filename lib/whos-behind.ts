@@ -10,7 +10,7 @@ import type { RequirementColor } from "./requirement-colors.ts";
 /** How many of a member's requirements the box names; the rest are "+2". */
 export const NAMED = 3;
 
-/** One member in Reports' Who's behind box. */
+/** One member in Reports' Members behind box. */
 export type BehindRow = {
   memberId: string;
   name: string;

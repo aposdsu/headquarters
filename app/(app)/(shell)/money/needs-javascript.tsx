@@ -4,8 +4,7 @@ export function NeedsJavaScript() {
   return (
     <noscript>
       <p className="mb-4 rounded-md border border-border-default bg-canvas-subtle px-3 py-2">
-        Money needs JavaScript. Turn it on in your browser to record payments,
-        add fees or set dues.
+        This page needs JavaScript. Turn it on in your browser.
       </p>
     </noscript>
   );

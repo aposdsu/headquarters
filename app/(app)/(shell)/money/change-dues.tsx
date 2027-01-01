@@ -262,7 +262,7 @@ export function ChangeDuesDialog({
   );
 }
 
-/** A changed-dues row's "…": Change dues again…, Put back to $85.00…. */
+/** A changed-dues row's "…": Change dues again…, Reset to $85.00…. */
 export function DuesChangeMenu({
   member,
   dues,
@@ -313,7 +313,7 @@ export function DuesChangeMenu({
           </DropdownMenuItem>
           {canPutBack && (
             <DropdownMenuItem onSelect={() => setConfirm(true)}>
-              Put back to {back}…
+              Reset to {back}…
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -327,8 +327,8 @@ export function DuesChangeMenu({
       <Confirm
         open={confirm}
         onCancel={() => setConfirm(false)}
-        title={`Put ${member.name}'s dues back to ${back}?`}
-        button="Put back"
+        title={`Reset ${member.name}'s dues to ${back}?`}
+        button="Reset dues"
         busy={busy}
         onConfirm={() => void putBack()}
       >

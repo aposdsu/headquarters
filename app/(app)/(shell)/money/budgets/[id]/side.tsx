@@ -31,7 +31,7 @@ export function SeenByLine({
   const [open, setOpen] = useState(false);
   return (
     <p className={cn("text-fg-muted md:hidden", TYPE.small)}>
-      Seen by {seenBy(budget)} ·{" "}
+      Visible to {seenBy(budget)} ·{" "}
       <button type="button" onClick={() => setOpen(true)} className="text-link">
         Change
       </button>
@@ -107,7 +107,7 @@ export function BudgetSide({
           <Fact label="Left">{money(-over)}</Fact>
         )}
         <div className="py-1 max-md:hidden">
-          <dt className="text-fg-muted">Who can see this</dt>
+          <dt className="text-fg-muted">Visibility</dt>
           <dd>
             {capital(seenBy(b))}
             {choices && (

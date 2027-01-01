@@ -35,7 +35,7 @@ export const EMPTY_PREVIEW: Record<Subject, string> = {
   credit: "No credit has been added yet.",
   events: "No events yet.",
   attendance: "No attendance has been recorded yet.",
-  money: "Nothing has been charged or paid yet.",
+  money: "No charges or payments.",
 };
 
 /** The columns a new report of each kind starts with. */

@@ -101,7 +101,7 @@ export function RemovedView({
           </h2>
         </div>
         {items.length === 0 ? (
-          <p className="px-4 py-4 text-fg-muted">No one has been removed.</p>
+          <p className="px-4 py-4 text-fg-muted">No removed members.</p>
         ) : (
           <>
             <ul className="lg:hidden">
