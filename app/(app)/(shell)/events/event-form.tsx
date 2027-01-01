@@ -1155,6 +1155,8 @@ function FormBody({
 
   // Moving the start moves the end with it, keeping the event's length.
   const moveStart = (next: When) => {
+    // A time field reports its time when it loses focus, changed or not.
+    if (next.date === start.date && next.time === start.time) return;
     const length = between(start, end);
     const minutes = (next.time ?? 0) + length;
     const days = Math.floor(minutes / 1440);
@@ -1955,7 +1957,9 @@ function FormBody({
                       describedBy={saysTime(wrongEndTime)}
                       label="End time"
                       value={end.time}
-                      onChange={(m) => edit(setEnd)({ ...end, time: m })}
+                      onChange={(m) => {
+                        if (m !== end.time) edit(setEnd)({ ...end, time: m });
+                      }}
                       onTypo={typo("end")}
                       options={endOptions(start, end)}
                       error={wrongEndTime}
@@ -1967,7 +1971,9 @@ function FormBody({
                   describedBy={saysTime(wrongEndDate)}
                   label="End"
                   value={end.date}
-                  onChange={(d) => d && edit(setEnd)({ ...end, date: d })}
+                  onChange={(d) => {
+                    if (d && d !== end.date) edit(setEnd)({ ...end, date: d });
+                  }}
                   today={today}
                   className={cn(line.date, wrongEndDate && "border-danger-fg")}
                 />
@@ -2944,7 +2950,11 @@ function DateAndTime({
           describedBy={bad ? `${hintId}-error` : undefined}
           label={`${label} time`}
           value={value.time}
-          onChange={(time) => onChange({ date: value.date || today, time })}
+          onChange={(time) => {
+            if (time !== value.time) {
+              onChange({ date: value.date || today, time });
+            }
+          }}
           onTypo={onTypo}
           error={bad}
           className="w-28 shrink-0 grow"
