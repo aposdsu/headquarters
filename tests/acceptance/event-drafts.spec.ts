@@ -695,3 +695,55 @@ test("Confirm discarding a draft right after typing, with a save in flight, leav
   await page.waitForTimeout(3_000);
   expect(await draftsOf(me.id)).toHaveLength(0);
 });
+
+test("Confirm the new event form stays filled in until the event opens", async ({
+  context,
+  page,
+}) => {
+  const me = await maker();
+  const requirement = await requirementNamed(`Service ${tag()}`);
+  await signIn(context, me.email);
+  await page.goto("/events/new");
+  const title = `Stays filled ${tag()}`;
+  await titleField(page).fill(title);
+  const rows = page.getByRole("group", {
+    name: "Credit for attending",
+    exact: true,
+  });
+  const select = rows.getByLabel("Requirement").first();
+  if (await select.evaluate((el) => el.tagName === "SELECT")) {
+    await select.selectOption({ label: requirement.name });
+  } else {
+    await click(select);
+    await page.getByRole("option", { name: requirement.name }).first().click();
+  }
+  await rows.getByLabel("Credit", { exact: true }).first().fill("1h");
+  await expect
+    .poll(async () => (await draftsOf(me.id)).map(titleOf), { timeout: 15_000 })
+    .toEqual([title]);
+  const [draft] = await draftsOf(me.id);
+
+  // The event page (document or in-app fetch) takes about 3 s to come.
+  await page.route(
+    (url) => url.pathname === `/events/${draft!.id}`,
+    async (route) => {
+      await new Promise((r) => setTimeout(r, 3_000));
+      await route.continue();
+    },
+  );
+  await click(
+    page
+      .getByRole("button", { name: "Create event" })
+      .filter({ visible: true })
+      .first(),
+  );
+  await expect(page).toHaveURL(/\/events\/new/);
+  await expect(titleField(page)).toHaveValue(title);
+
+  await expect(page).toHaveURL(new RegExp(`/events/${draft!.id}`), {
+    timeout: 20_000,
+  });
+  await expect(
+    page.getByRole("heading", { name: title, level: 1 }),
+  ).toBeVisible();
+});
