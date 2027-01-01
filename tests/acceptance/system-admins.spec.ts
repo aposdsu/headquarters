@@ -952,3 +952,97 @@ test("Confirm neither Admins nor System admins, nor the dialogs that add from th
     await removeSystemAdminRow(me.id);
   }
 });
+
+/** The words of a button that are drawn on screen, not only read out: text with room, not clipped to a pixel. */
+const drawnWords = (button: Locator) =>
+  button.evaluate((el) => {
+    const words: string[] = [];
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const text = (n.textContent ?? "").trim();
+      if (!text) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const box = range.getBoundingClientRect();
+      const style = getComputedStyle(n.parentElement!);
+      if (box.width >= 20 && box.height >= 8 && style.visibility === "visible")
+        words.push(text);
+    }
+    return words.join(" ");
+  });
+
+test("Confirm on a phone the add buttons on Admins and System admins show their words, not only an icon", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Phone rules");
+  const me = await makeSystemAdmin();
+  try {
+    await signInSystemAdmin(context, me.email);
+    for (const [path, name] of [
+      [ADMINS, ADD_ADMIN],
+      [PAGE, ADD_BUTTON],
+    ] as const) {
+      await page.goto(path);
+      const button = page.getByRole("button", { name, exact: true });
+      await expect(button).toBeVisible();
+      expect(await drawnWords(button), `${path}: the words on the button`).toBe(
+        name,
+      );
+    }
+    await shot(page, testInfo, "add-buttons-with-words");
+  } finally {
+    await removeSystemAdminRow(me.id);
+  }
+});
+
+test("Confirm on a phone a system admin who isn't set up yet has their whole email on screen, wrapped, not cut off", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(!isPhone(page), "Phone rules");
+  const email = `${"waiting-for-their-setup-".repeat(3)}${randomUUID().slice(0, 8)}@example.test`;
+  const me = await makeSystemAdmin();
+  const waiting = await makeSystemAdmin(email);
+  try {
+    await getDb()
+      .update(systemAdmins)
+      .set({
+        twoFactorEnabled: false,
+        addedBySystemAdminId: me.id,
+        setupLinkHash: randomUUID(),
+        setupLinkExpiresAt: new Date(Date.now() + 4 * 86_400_000),
+      })
+      .where(eq(systemAdmins.id, waiting.id));
+    await signInSystemAdmin(context, me.email);
+    await page.goto(PAGE);
+    const row = rowFor(page, waiting.fullName!).first();
+    await expect(row).toContainText(NOT_SET_UP);
+    const shown = row.getByText(email, { exact: true });
+    await expect(shown).toBeVisible();
+    const fit = await shown.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return {
+        clipped: el.scrollWidth > el.clientWidth,
+        right: box.right,
+        left: box.left,
+        window: window.innerWidth,
+        page: document.documentElement.scrollWidth,
+      };
+    });
+    expect(fit.clipped, "the email isn't cut off inside its own box").toBe(
+      false,
+    );
+    expect(fit.left).toBeGreaterThanOrEqual(0);
+    expect(fit.right, "the email ends inside the screen").toBeLessThanOrEqual(
+      fit.window,
+    );
+    expect(fit.page, "the page doesn't scroll sideways").toBeLessThanOrEqual(
+      fit.window,
+    );
+    await shot(page, testInfo, "pending-system-admin-long-email");
+  } finally {
+    await removeSystemAdminRow(waiting.id);
+    await removeSystemAdminRow(me.id);
+  }
+});

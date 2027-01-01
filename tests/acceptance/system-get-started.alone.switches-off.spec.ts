@@ -76,6 +76,9 @@ test("Confirm Get started lists Turn features on before Invite the first admin, 
         await expect(links.nth(1)).toContainText(
           "Start with Invitations and Roles and grants, so the first admin can join.",
         );
+        // Every switch is off here, so the step says so, with the count.
+        await expect(links.nth(1)).toContainText(/All \d+ are off/);
+        await expect(links.nth(1)).not.toContainText(/\d+ of \d+ are on/);
         await expect(links.nth(2)).toContainText("Invite the first admin");
         await expect(links.nth(2)).toContainText(
           "Turn on Invitations and Roles and grants first. Until then, an invitation can't be accepted.",

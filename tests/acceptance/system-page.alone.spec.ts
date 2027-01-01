@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { pushSubscriptions, systemAdmins } from "../../server/db/schema.ts";
@@ -24,6 +24,10 @@ import {
   withoutAdmins,
 } from "./system-page-helpers";
 import { signIn } from "../support/auth";
+import {
+  makeSignInAdmin,
+  signInAndSetUp,
+} from "./system-admin-passwords-helpers";
 import { SEEDED, click, shot } from "./shell-helpers";
 
 // The System page while HQ's Google accounts are disconnected or lack a
@@ -191,7 +195,8 @@ const STEPS = [
   },
   {
     name: /Turn features on/,
-    line: "Start with Invitations and Roles and grants, so the first admin can join.",
+    // Worded from what is on: "N of M are on." here, where every switch is.
+    line: "",
     opens: /\/system\/feature-switches$/,
   },
   {
@@ -239,6 +244,9 @@ test("Confirm a new copy's System page lists four Get started steps in order, ea
           await expect(links.nth(i)).toContainText(step.name);
           if (step.line) await expect(links.nth(i)).toContainText(step.line);
         }
+        // Every switch is on in this copy, so the step never says all are off.
+        await expect(links.nth(1)).toContainText(/\d+ of \d+ are on\./);
+        await expect(links.nth(1)).not.toContainText(/All \d+ are off/);
         expect(
           await stepsDone(page),
           "nothing is done but maybe features",
@@ -290,6 +298,36 @@ test("Confirm each Get started step done raises the count by one, a done step st
             before + 2,
           );
           await expect(getStarted(page).getByRole("link")).toHaveCount(4);
+          // A done step has the done icon and its name muted; a pending one has neither.
+          const looks = await getStarted(page)
+            .getByRole("link")
+            .evaluateAll((all) =>
+              all.map((a) => {
+                const walk = document.createTreeWalker(a, NodeFilter.SHOW_TEXT);
+                let name: Element | null = null;
+                for (let n = walk.nextNode(); n && !name; n = walk.nextNode())
+                  if (
+                    /^(\d+\. )?(Give the app|Turn features|Invite the first|Add a second)/.test(
+                      n.textContent ?? "",
+                    )
+                  )
+                    name = n.parentElement;
+                return {
+                  done: !!a.querySelector('[aria-label="Done"]'),
+                  color: getComputedStyle(name!).color,
+                };
+              }),
+            );
+          const done = looks.filter((l) => l.done);
+          const pending = looks.filter((l) => !l.done);
+          expect(done.length, "done steps show the done icon").toBe(before + 2);
+          expect(pending.length).toBeGreaterThan(0);
+          expect(new Set(done.map((l) => l.color)).size).toBe(1);
+          expect(new Set(pending.map((l) => l.color)).size).toBe(1);
+          expect(
+            done[0]!.color,
+            "a done step's name is muted, not styled like a pending one",
+          ).not.toBe(pending[0]!.color);
           await click(getStarted(page).getByRole("link").nth(2));
           await expect(page).toHaveURL(/\/system\/admins$/);
           await page.goBack();
@@ -315,4 +353,122 @@ test("Confirm each Get started step done raises the count by one, a done step st
   } finally {
     await removeSystemAdminRow(second.id);
   }
+});
+
+/** Runs `body` with the chapter's saved time zone as given (null: never saved), then puts it back. */
+async function withSavedTimeZone(
+  value: string | null,
+  body: () => Promise<void>,
+) {
+  const { $client } = getDb();
+  const kept = (
+    await $client.query(
+      "select value from chapter_settings where name = 'timeZone'",
+    )
+  ).rows as { value: string }[];
+  const clear = () =>
+    $client.query("delete from chapter_settings where name = 'timeZone'");
+  try {
+    await clear();
+    if (value)
+      await $client.query(
+        "insert into chapter_settings (name, value) values ('timeZone', $1)",
+        [value],
+      );
+    await body();
+  } finally {
+    await clear();
+    for (const row of kept)
+      await $client.query(
+        "insert into chapter_settings (name, value) values ('timeZone', $1)",
+        [row.value],
+      );
+  }
+}
+
+const savedTimeZone = async () =>
+  (
+    await getDb().$client.query(
+      "select value from chapter_settings where name = 'timeZone'",
+    )
+  ).rows[0]?.value as string | undefined;
+
+/** Finishes a new system admin's first sign-in from a browser set to Los Angeles time. */
+async function finishSignInFromLosAngeles(
+  browser: Browser,
+  baseURL: string | undefined,
+) {
+  const admin = await makeSignInAdmin();
+  const context = await browser.newContext({
+    baseURL,
+    timezoneId: "America/Los_Angeles",
+  });
+  try {
+    const page = await context.newPage();
+    await signInAndSetUp(page, admin);
+    return { page, context, admin };
+  } catch (e) {
+    await context.close();
+    await removeSystemAdminRow(admin.id);
+    throw e;
+  }
+}
+
+test("Confirm finishing sign-in from a Los Angeles browser on a copy with no saved time zone saves America/Los_Angeles, and Get started says Times are in Pacific time", async ({
+  browser,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(120_000);
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      withSavedTimeZone(null, async () => {
+        expect(await savedTimeZone()).toBeUndefined();
+        const { page, context, admin } = await finishSignInFromLosAngeles(
+          browser,
+          testInfo.project.use.baseURL,
+        );
+        try {
+          await expect.poll(savedTimeZone).toBe("America/Los_Angeles");
+          await page.goto("/system");
+          await expect(getStarted(page)).toContainText(
+            "Times are in Pacific time.",
+          );
+          await shot(page, testInfo, "get-started-time-zone");
+        } finally {
+          await context.close();
+          await removeSystemAdminRow(admin.id);
+        }
+      }),
+    ),
+  );
+});
+
+test("Confirm finishing sign-in from a Los Angeles browser never overwrites a time zone already saved", async ({
+  browser,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(120_000);
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      withSavedTimeZone("America/New_York", async () => {
+        const { page, context, admin } = await finishSignInFromLosAngeles(
+          browser,
+          testInfo.project.use.baseURL,
+        );
+        try {
+          await page.goto("/system");
+          await expect(getStarted(page)).toBeVisible();
+          expect(await savedTimeZone()).toBe("America/New_York");
+          await expect(getStarted(page)).not.toContainText(
+            "Times are in Pacific time.",
+          );
+        } finally {
+          await context.close();
+          await removeSystemAdminRow(admin.id);
+        }
+      }),
+    ),
+  );
 });
