@@ -298,6 +298,58 @@ test("Confirm typing {first name} in any capitals, or pasting it, makes a first 
   await expect(messageBox(page)).not.toContainText("{");
 });
 
+test("Confirm Insert first name inside a bulleted list item puts the chip in that item, and Preview shows a real name there", async ({
+  page,
+}) => {
+  const sender = await makeSender();
+  await startEmail(page, sender);
+  await click(messageBox(page));
+  await page.keyboard.press("Control+End");
+  await click(page.getByRole("button", { name: "Bulleted list" }));
+  await page.keyboard.type("Item one");
+  await click(page.getByRole("button", { name: "Insert first name" }));
+
+  const item = messageBox(page).locator("li").filter({ hasText: "Item one" });
+  await expect(nameTags(item)).toHaveCount(1);
+  await expect(nameTags(messageBox(page))).toHaveCount(2);
+
+  await click(page.getByRole("button", { name: "Preview" }));
+  const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.locator("li").filter({ hasText: "Item one" }),
+  ).toContainText(/Item one\s*\S+/);
+  await expect(dialog).not.toContainText("First name");
+  await expect(dialog).not.toContainText("{first name}");
+});
+
+test("Confirm typing {First Name} after leaving a bulleted list with Enter twice keeps the chip on the same line as its text", async ({
+  page,
+}) => {
+  const sender = await makeSender();
+  await startEmail(page, sender);
+  await click(messageBox(page));
+  await page.keyboard.press("Control+End");
+  await click(page.getByRole("button", { name: "Bulleted list" }));
+  await page.keyboard.type("Item one");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Dear {First Name}");
+
+  const line = messageBox(page).locator("p").filter({ hasText: "Dear" });
+  await expect(line).toHaveCount(1);
+  await expect(nameTags(line)).toHaveCount(1);
+  // Not left on a line of its own.
+  await expect(
+    messageBox(page)
+      .locator("p")
+      .filter({ hasNotText: /\S/ })
+      .filter({
+        has: nameTags(messageBox(page)),
+      }),
+  ).toHaveCount(0);
+  await expect(messageBox(page)).not.toContainText("{");
+});
+
 test("Confirm choosing an audience shows how many members it covers and how many will be skipped because their email bounces", async ({
   page,
 }, testInfo) => {
