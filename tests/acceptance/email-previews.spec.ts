@@ -1,5 +1,6 @@
 import { getDb } from "../../server/db/index.ts";
 import { expect } from "../support/test";
+import { GITHUB_APP_REPOSITORY } from "./fake-github-server";
 import { click, isPhone, openMenu, shot } from "./shell-helpers";
 import { asSystemAdmin, signInMember, test } from "./system-page-helpers";
 
@@ -127,6 +128,10 @@ test("Confirm every preview uses made-up data, and opening them sends nothing an
 test("Confirm each preview has a View source on GitHub link to the file that builds that email", async ({
   page,
 }, testInfo) => {
+  const repository = GITHUB_APP_REPOSITORY.replace(
+    /[.*+?^${}()|[\]\\]/g,
+    "\\$&",
+  );
   await asSystemAdmin(page, async () => {
     for (const p of await previews()) {
       await page.goto(`/system/email-templates/${p.kind}`);
@@ -135,7 +140,7 @@ test("Confirm each preview has a View source on GitHub link to the file that bui
       const href = await source.getAttribute("href");
       expect(href, p.kind).toMatch(
         new RegExp(
-          `^https://github\\.com/aposdsu/headquarters/blob/[^/]+/${p.source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+          `^https://github\\.com/${repository}/blob/[^/]+/${p.source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
         ),
       );
     }
