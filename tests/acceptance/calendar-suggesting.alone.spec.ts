@@ -11,6 +11,7 @@ import {
   calendarSuggesters,
   calendars,
   chapterSettings,
+  events,
 } from "../../server/db/schema.ts";
 import { createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
@@ -47,6 +48,14 @@ async function suggesting(on: boolean) {
   };
   await put(on ? "true" : "false");
   return () => put(before?.value ?? null);
+}
+
+/** Declines every suggestion other specs left waiting, so switching suggesting off happens at once. */
+async function declineWaiting() {
+  await getDb()
+    .update(events)
+    .set({ suggestionState: "declined" })
+    .where(eq(events.suggestionState, "waiting"));
 }
 
 async function world(t: string) {
@@ -164,6 +173,7 @@ test("Confirm turning on Suggesting events says to choose who can suggest on eac
     await expect(
       page.getByRole("switch", { name: "Members can suggest events" }),
     ).toBeChecked();
+    await declineWaiting();
     await click(
       page.getByRole("switch", { name: "Members can suggest events" }),
     );
