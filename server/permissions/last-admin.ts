@@ -16,7 +16,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { audiences, holderKey } from "../roles.ts";
-import { can, loadAccess } from "./check.ts";
+import { can, loadAccessOfMany } from "./check.ts";
 import type { Permission } from "./list.ts";
 import { allIn } from "../in-turn.ts";
 
@@ -120,9 +120,10 @@ export async function holdersOf(
     }
   }
   // The one place overrides are applied, so this never disagrees with it.
-  for (const id of people) {
-    if (adminIds.has(id)) continue;
-    if (!can(await loadAccess(db, id), permission)) people.delete(id);
+  const others = [...people].filter((id) => !adminIds.has(id));
+  const accessOf = await loadAccessOfMany(db, others);
+  for (const id of others) {
+    if (!can(accessOf(id), permission)) people.delete(id);
   }
   return people;
 }
