@@ -68,6 +68,7 @@ import { getSignedInTwoStep } from "@/server/session.ts";
 import { saveTwoStepSettings } from "@/server/two-step.ts";
 import { POST as postToken } from "@/app/api/messages/token/route";
 import { GET as getPeople } from "@/app/api/messages/people/route";
+import { wordsOf } from "@/app/(app)/(shell)/messages/answers.ts";
 import { createTestDb } from "../support/db.ts";
 
 // The routes find the database and the sign-in the way the app does; both are
@@ -851,6 +852,17 @@ describe("Who a chat can't be started with", () => {
       error: "invalid-input",
       fieldErrors: { "too-many-started": [expect.any(String)] },
     });
+    expect(await w.db.select().from(chats)).toHaveLength(20);
+
+    const line = "You've started a lot of chats. Wait an hour and try again.";
+    expect(wordsOf(await another())).toBe(line);
+    const group = await startChat(w.db, ana.actor, {
+      id: randomUUID(),
+      memberIds: [others[20]!.id, others[19]!.id],
+      name: "Picnic",
+    });
+    expect(group.ok).toBe(false);
+    expect(wordsOf(group)).toBe(line);
     expect(await w.db.select().from(chats)).toHaveLength(20);
 
     pinClock(new Date(at + HOUR + 60_000));
