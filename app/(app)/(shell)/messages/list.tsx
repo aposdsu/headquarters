@@ -74,8 +74,8 @@ export function ChatList({
   const { load, only, many, archived, archivedUnread } = useModel(
     (state) => state.list,
   );
-  /** Muted ones included, which the count on the menu leaves out. */
   const looksUntil = useModel((state) => state.looksUntil);
+  /** Muted ones included, which the count on the menu leaves out. */
   const unread = useModel(({ chats }) =>
     Object.values(chats).some(
       ({ you }) => (you.unread > 0 || you.markedUnread) && !you.archived,

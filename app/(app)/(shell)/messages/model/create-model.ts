@@ -543,10 +543,22 @@ export function createModel({
     setChat({ ...chat, you });
   }
 
+  /** When the day's openings are back: asks again for what was refused. */
+  function openedAgain() {
+    set({ looksUntil: null });
+    if (state.list.load === "failed") loadList({ fresh: true });
+    const chatId = opened?.chatId;
+    if (chatId && state.rooms[chatId]?.load === "failed")
+      openChat(chatId, opened?.around);
+  }
+
   function onRefused(event: EventOf<"refused">) {
     const { requestId, why, until } = event;
     if (requestId === null) return;
-    if (why === "too-fast" && until !== undefined) set({ looksUntil: until });
+    if (why === "too-fast" && until !== undefined) {
+      set({ looksUntil: until });
+      after("looks", [[Math.max(until - now(), 0) + 1_000, openedAgain]]);
+    }
     if (requestId === listing.id) {
       clearTimers("list");
       if (listing.first && state.list.load !== "ready")
