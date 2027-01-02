@@ -262,6 +262,93 @@ export async function googleRequest<T>(
 }
 
 /**
+ * `fetch` for a call to Google that a server running test pages can't make to
+ * the real one: the injected `fetch` when a test gives one, otherwise
+ * `outsideFetch` behind `refuseRealGoogle`.
+ */
+export function guardedFetch(
+  deps: { fetch?: typeof fetch; env?: Env } = {},
+): typeof fetch {
+  if (deps.fetch) return deps.fetch;
+  return (input, init) => {
+    refuseRealGoogle(
+      input instanceof Request ? input.url : String(input),
+      deps.env,
+    );
+    return outsideFetch(input, init);
+  };
+}
+
+export type GoogleFetchRequest = {
+  url: string;
+  method?: string;
+  /** A member's or a one-off access token, sent as a Bearer header. */
+  token?: string;
+  headers?: Record<string, string>;
+  body?: BodyInit;
+  /** Ends the wait instead of the timeout, for calls that share one deadline. */
+  signal?: AbortSignal;
+  /** "manual" stops at a redirect, so a secret isn't sent on. */
+  redirect?: RequestRedirect;
+  /** Leaves the body unread, for a call whose answer is its status. */
+  ignoreBody?: boolean;
+};
+
+export type GoogleFetched = {
+  status: number;
+  ok: boolean;
+  headers: Headers;
+  /** The body as JSON, or undefined when it wasn't. */
+  json: unknown;
+  /** Google's reason for a refusal, when it gave one. */
+  reason: string | undefined;
+};
+
+/**
+ * One call to Google that isn't made as one of HQ's own accounts (a member's
+ * token, a sign-in code, a one-off test): the same address, test guard,
+ * timeout and reading of Google's refusal as `googleRequest`, without its
+ * retries or stopped accounts. What the status means is up to the caller.
+ */
+export async function googleFetch(
+  request: GoogleFetchRequest,
+  deps: GoogleDeps = {},
+): Promise<GoogleFetched> {
+  const timeoutMs = deps.timeoutMs ?? TIMEOUT_MS;
+  const headers = {
+    ...(request.token ? { Authorization: `Bearer ${request.token}` } : {}),
+    ...request.headers,
+  };
+  try {
+    const response = await guardedFetch(deps)(
+      googleUrl(request.url, deps.env),
+      {
+        method: request.method,
+        headers,
+        body: request.body,
+        redirect: request.redirect,
+        signal: request.signal ?? AbortSignal.timeout(timeoutMs),
+      },
+    );
+    let json: unknown;
+    if (request.ignoreBody) await response.body?.cancel();
+    else json = parseJson(await response.text());
+    return {
+      status: response.status,
+      ok: response.ok,
+      headers: response.headers,
+      json,
+      reason: reasonOf(json),
+    };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      throw new GoogleTimeout(timeoutMs);
+    }
+    throw error;
+  }
+}
+
+/**
  * Calls a Google API as one of HQ's accounts, for a call whose answer is in its
  * headers or doesn't matter. Throws when Google refuses.
  */

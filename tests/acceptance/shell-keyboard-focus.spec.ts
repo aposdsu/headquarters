@@ -836,21 +836,7 @@ test("Confirm tabbing across the progress report on a phone keeps the focused co
   expect(progress.failures, progress.failures.join("\n")).toEqual([]);
 });
 
-/**
- * How much of a heading button shows at the table's right edge before anything
- * has scrolled, and how much of it is past that edge.
- */
-const atRightEdge = (heading: Locator) =>
-  heading.evaluate((el) => {
-    const box = el.closest("table")!.parentElement!;
-    box.scrollLeft = 0;
-    const end =
-      box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
-    const at = el.getBoundingClientRect();
-    return { width: at.width, showing: end - at.left, cut: at.right - end };
-  });
-
-test("Confirm tabbing across who owes dues on a phone keeps the focused control wholly in sight, clear of the name column", async ({
+test("Confirm tabbing through who owes dues on a phone keeps each focused link wholly in sight", async ({
   context,
   page,
 }, testInfo) => {
@@ -872,29 +858,37 @@ test("Confirm tabbing across who owes dues on a phone keeps the focused control 
   await signIn(context, treasurer.email);
   await page.goto("/money");
   await searchField(page).fill(mark);
-  // The three members who owe, and no one else.
-  await expect(main.getByRole("table").getByRole("link")).toHaveCount(3);
+  // On a phone it's a list, not a table: no sideways scroll, no name column.
+  const links = main.getByRole("listitem").getByRole("link");
+  await expect(links).toHaveCount(3);
+  await expect(main.getByRole("table")).toHaveCount(0);
 
-  // The browser scrolls to a heading that barely shows, and leaves one that
-  // shows a fair part of itself where it is, cut off. Names and fonts decide
-  // where Next due falls, so the window is made as wide as leaves it that way.
-  const nextDue = main
-    .getByRole("columnheader", { name: "Next due" })
-    .getByRole("button");
-  const before = await atRightEdge(nextDue);
-  await page.setViewportSize({
-    width: PHONE.width + Math.round((32 + before.width) / 2 - before.showing),
-    height: PHONE.height,
-  });
-  await settle(page);
-  const fitted = await atRightEdge(nextDue);
-  expect(fitted.showing, "enough of Next due shows").toBeGreaterThan(32);
-  expect(fitted.cut, "Next due starts cut off").toBeGreaterThan(1);
-  const owes = await acrossTable(page, "Who owes dues");
-
-  await shot(page, testInfo, "name-column-in-dues");
-  expect(owes.headings.length, "headings reached").toBeGreaterThan(2);
-  expect(owes.failures, owes.failures.join("\n")).toEqual([]);
+  await links.first().focus();
+  const failures: string[] = [];
+  const seen = new Set<string>();
+  for (let press = 0; press < 3; press++) {
+    const at = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      const box = el.getBoundingClientRect();
+      return {
+        name: (el.innerText || el.getAttribute("aria-label") || "").trim(),
+        inList: !!el.closest("main li"),
+        cutLeft: Math.max(0, -box.left),
+        cutRight: Math.max(0, box.right - window.innerWidth),
+        cutTop: Math.max(0, -box.top),
+        cutBottom: Math.max(0, box.bottom - window.innerHeight),
+      };
+    });
+    expect(at.inList, "focus stays in the list").toBe(true);
+    seen.add(at.name);
+    if (at.cutLeft + at.cutRight + at.cutTop + at.cutBottom > 1)
+      failures.push(`"${at.name}" is cut off: ${JSON.stringify(at)}`);
+    await page.keyboard.press("Tab");
+    await settle(page);
+  }
+  await shot(page, testInfo, "who-owes-list-focus");
+  expect(seen.size, "each row's link was reached").toBe(3);
+  expect(failures, failures.join("\n")).toEqual([]);
 });
 
 /** `count` closed events in March 2011, a month no other test dates events in. */

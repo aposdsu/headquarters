@@ -50,6 +50,7 @@ export function DeleteFieldDialog({
           }
           onInteractOutside={(e) => saving && e.preventDefault()}
           onEscapeKeyDown={(e) => saving && e.preventDefault()}
+          footerWeight="equal"
           footer={
             <>
               <DialogClose asChild>

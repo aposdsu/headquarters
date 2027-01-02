@@ -5,7 +5,7 @@ import { getDb } from "../../server/db/index.ts";
 import { blogCategories } from "../../server/db/schema.ts";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
-import { button, makePublisher, seedPost } from "./blog-helpers";
+import { button, fromMore, makePublisher, seedPost } from "./blog-helpers";
 import { officer } from "./closing-helpers";
 import {
   dialog,
@@ -167,5 +167,88 @@ test(
     } finally {
       await sweep(t);
     }
+  },
+);
+
+test(
+  "Confirm deleting a blog post has its red Delete post and plain-text Cancel at equal widths on one line on a phone, and at natural widths right-aligned on desktop",
+  { tag: "@both" },
+  async ({ context, page }, testInfo) => {
+    const publisher = await makePublisher();
+    const id = await seedPost(publisher, `Equal ${tag()}`, "published");
+    await signIn(context, publisher.email);
+    await page.goto(`/blog/${id}`);
+    await fromMore(page, "Delete…");
+    const confirm = page.getByRole("alertdialog").or(dialog(page));
+    await expectDeleteRow(
+      page,
+      confirm,
+      confirm.getByRole("button", { name: "Delete post", exact: true }),
+      confirm.getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await shot(page, testInfo, "delete-post-buttons");
+  },
+);
+
+test(
+  "Confirm deleting a blog draft has its red Delete draft and plain-text Cancel at equal widths on one line on a phone, and at natural widths right-aligned on desktop",
+  { tag: "@both" },
+  async ({ context, page }, testInfo) => {
+    const author = await makePublisher();
+    const id = await seedPost(author, `Equal ${tag()}`, "draft");
+    await signIn(context, author.email);
+    await page.goto(`/blog/${id}/edit`);
+    await click(button(page, "Delete draft…"));
+    const confirm = page.getByRole("alertdialog").or(dialog(page));
+    await expectDeleteRow(
+      page,
+      confirm,
+      confirm.getByRole("button", { name: "Delete draft", exact: true }),
+      confirm.getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await shot(page, testInfo, "delete-draft-buttons");
+  },
+);
+
+test(
+  "Confirm deleting a chat message has its red Delete message and plain-text Cancel at equal widths on one line on a phone, and at natural widths right-aligned on desktop",
+  { tag: "@both" },
+  async ({ page }, testInfo) => {
+    await page.goto("/test/components/messages?chat=jl");
+    const words = `Meet at five ${tag()}`;
+    await page
+      .getByRole("textbox", { name: "Message Jordan Lee", exact: true })
+      .fill(words);
+    await click(page.getByRole("button", { name: "Send", exact: true }));
+    const said = page.getByRole("log").getByText(words, { exact: true });
+    await expect(said).toBeVisible();
+    await expect(page.getByText("Sending…")).toHaveCount(0);
+    const menu = page.getByRole("menuitem", { name: "Delete", exact: true });
+    if (isPhone(page)) {
+      const at = (await said.boundingBox())!;
+      const touches = await page.context().newCDPSession(page);
+      await touches.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: at.x + 12, y: at.y + at.height / 2 }],
+      });
+      await expect(menu).toBeVisible();
+      await touches.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await touches.detach();
+    } else {
+      await said.click({ button: "right" });
+    }
+    await click(menu);
+    const confirm = page.getByRole("dialog");
+    await expect(confirm).toContainText("Delete this message?");
+    await expectDeleteRow(
+      page,
+      confirm,
+      confirm.getByRole("button", { name: "Delete message", exact: true }),
+      confirm.getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await shot(page, testInfo, "delete-message-buttons");
   },
 );

@@ -276,7 +276,6 @@ export default async function MoneyPage({ searchParams }: Props) {
         <WhoOwes
           rows={table}
           totals={whoOwes.totals}
-          store={whoOwes.store}
           today={day}
           term={term}
           onlyTerm={whoOwes.onlyTerm}
