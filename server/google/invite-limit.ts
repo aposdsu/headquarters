@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { now } from "../clock.ts";
-import { outsideFetch } from "../mocks/outside.ts";
+import { GoogleTimeout, googleFetch, type GoogleFetched } from "./client.ts";
 
 // How many calendar invitations Google takes from the chapter's calendar
 // account before it refuses, and whether the permissions it was approved with
@@ -18,7 +18,6 @@ export const emailsFor = (guests: number) => guests + 2;
 export const TEST_CALENDAR = "HQ invitation test (safe to delete)";
 
 const API = "https://www.googleapis.com/calendar/v3";
-const TIMEOUT_MS = 10_000;
 /** The waits between tries to delete the calendar. */
 const DELETE_WAITS_MS = [1_000, 2_000, 4_000, 8_000];
 /** What the longest address made from the given one adds before the @. */
@@ -89,9 +88,8 @@ class Refused extends Error {
   }
 }
 
-async function refusalOf(response: Response): Promise<Refusal> {
-  const body = ErrorBody.safeParse(await response.json().catch(() => null)).data
-    ?.error;
+function refusalOf(response: GoogleFetched): Refusal {
+  const body = ErrorBody.safeParse(response.json).data?.error;
   const named = [
     ...`${response.headers.get("www-authenticate") ?? ""} ${JSON.stringify(body?.details ?? [])}`.matchAll(
       SCOPE,
@@ -113,7 +111,7 @@ const unanswered = (error: unknown): Refusal =>
         status: null,
         reason: null,
         message:
-          error instanceof DOMException && error.name === "TimeoutError"
+          error instanceof GoogleTimeout
             ? "Google didn't answer in time."
             : "The call to Google didn't finish.",
         permission: null,
@@ -129,7 +127,6 @@ export async function runInvitationTest(
 ): Promise<InvitationReport> {
   if (!Number.isInteger(guests) || guests < 1 || guests > MOST_GUESTS)
     throw new Error(`Invite from 1 to ${MOST_GUESTS} guests.`);
-  const doFetch = deps.fetch ?? outsideFetch;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const [local, domain] = address.split("@") as [string, string];
   const run = randomUUID().slice(0, 6);
@@ -137,16 +134,17 @@ export async function runInvitationTest(
 
   /** One try: it stops at the first refusal. */
   async function call(method: string, path: string, body?: object) {
-    const response = await doFetch(`${API}/${path}`, {
-      method,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        ...(body && { "Content-Type": "application/json" }),
+    const response = await googleFetch(
+      {
+        url: `${API}/${path}`,
+        method,
+        token: accessToken,
+        headers: body && { "Content-Type": "application/json" },
+        body: body && JSON.stringify(body),
       },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!response.ok) throw new Refused(await refusalOf(response));
+      deps,
+    );
+    if (!response.ok) throw new Refused(refusalOf(response));
     return response;
   }
 
@@ -219,9 +217,7 @@ export async function runInvitationTest(
     const response = await call("POST", "calendars", {
       summary: TEST_CALENDAR,
     });
-    const { id } = z
-      .object({ id: z.string().min(1) })
-      .parse(await response.json());
+    const { id } = z.object({ id: z.string().min(1) }).parse(response.json);
     calendar = `calendars/${encodeURIComponent(id)}`;
   });
   // With no answer, or Google's own trouble, it may have been made all the same.

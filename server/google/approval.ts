@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { outsideFetch } from "../mocks/outside.ts";
 import {
   accountValue,
   GOOGLE_ACCOUNTS,
   sameAddress,
   type GoogleAccount,
 } from "./accounts.ts";
-import { googleConsentUrl, googleUrl } from "./urls.ts";
+import { googleFetch } from "./client.ts";
+import { googleConsentUrl } from "./urls.ts";
 
 // Approving HQ's use of one of its own Google accounts, once, on Google's page.
 // Commands do it on a computer (scripts/google-account.ts and
@@ -14,7 +14,6 @@ import { googleConsentUrl, googleUrl } from "./urls.ts";
 // token or Google's answers in a message.
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
-const TIMEOUT_MS = 10_000;
 
 /**
  * Where Google sends the browser back: the command, on the computer it runs on.
@@ -106,24 +105,27 @@ export async function finishApproval(
     clientSecret,
   }: Wanted & { code: string; clientSecret: string },
   {
-    fetch: doFetch = outsideFetch,
+    fetch: doFetch,
     env = process.env,
   }: { fetch?: typeof fetch; env?: Env } = {},
 ): Promise<Approved | NotApproved> {
   try {
-    const response = await doFetch(googleUrl(TOKEN_URL, env), {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: RETURN_ADDRESS,
-        client_id: clientId,
-        client_secret: clientSecret,
-      }).toString(),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const answer: unknown = await response.json();
+    const response = await googleFetch(
+      {
+        url: TOKEN_URL,
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: RETURN_ADDRESS,
+          client_id: clientId,
+          client_secret: clientSecret,
+        }).toString(),
+      },
+      { fetch: doFetch, env },
+    );
+    const answer = response.json;
     if (!response.ok) {
       const refusal = Refusal.safeParse(answer).data?.error ?? "";
       return {

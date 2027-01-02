@@ -208,10 +208,11 @@ export function sendEventChangedNotices(send = sendEmails): Handler {
             text: told.text,
             href: `/events/${date.id}`,
           });
-          made.push({ id, ...told });
+          if (id) made.push({ id, ...told });
           queued ||= queuedWorkIn(tx);
         });
       }
+      if (made.length === 0) continue;
       const address = rows[0]!.address;
       if (!address || !(await wants(db, memberId, "event-moved", "email"))) {
         continue;

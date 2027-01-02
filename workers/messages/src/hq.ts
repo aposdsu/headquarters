@@ -11,12 +11,21 @@ import { signCall, type Secrets } from "../../../lib/messages/sign.ts";
 /** HQ may be sending to hundreds of devices before it answers. */
 const TIMEOUT_MS = 30_000;
 
-/** HQ's address and the app's name, or null where nothing is to be pushed. */
-export function appOf(sql: SqlStorage): { url: string; name: string } | null {
-  const [app] = sql.exec<{ app_url: string | null; app_name: string | null }>(
-    "SELECT app_url, app_name FROM settings",
-  );
-  return app?.app_url ? { url: app.app_url, name: app.app_name ?? "" } : null;
+/**
+ * HQ's address and the app's name, or null where nothing is to be pushed. The
+ * bypass is only a preview's: the live app never sends one.
+ */
+export function appOf(
+  sql: SqlStorage,
+): { url: string; name: string; bypass: string | null } | null {
+  const [app] = sql.exec<{
+    app_url: string | null;
+    app_name: string | null;
+    app_bypass: string | null;
+  }>("SELECT app_url, app_name, app_bypass FROM settings");
+  return app?.app_url
+    ? { url: app.app_url, name: app.app_name ?? "", bypass: app.app_bypass }
+    : null;
 }
 
 /** One signed call to HQ. Throws unless it's answered as the contract says. */
@@ -49,6 +58,7 @@ export async function askHq<N extends CallName>(
           key,
         )),
         "Content-Type": "application/json",
+        ...(app.bypass && { "x-vercel-protection-bypass": app.bypass }),
       },
     });
     const answer = response.ok ? readAnswer(name, await response.text()) : null;

@@ -25,8 +25,7 @@ import {
   everyPage,
   type MemberGoogleDeps,
 } from "./member-calendar.ts";
-import { googleUrl } from "./urls.ts";
-import { outsideFetch } from "../mocks/outside.ts";
+import { googleFetch, guardedFetch } from "./client.ts";
 
 // Members' own copies of the events they sign up for, in the Google calendar
 // they choose. HQ adds, changes and deletes each copy through the outbox, as
@@ -184,7 +183,7 @@ async function memberAccess(
   const signal = AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS);
   const token = await accessToken(db, connection, {
     env,
-    fetchFn: deps.fetch ?? outsideFetch,
+    fetchFn: guardedFetch(deps),
     signal,
   });
   return { db, deps, token, signal };
@@ -197,13 +196,6 @@ class Taken extends Error {}
 /** Google won't let the member use that calendar so: it isn't theirs, or not shared with them. */
 class NotWritable extends Error {}
 
-const Refusal = z.object({
-  error: z.object({
-    status: z.string().optional(),
-    errors: z.array(z.object({ reason: z.string().optional() })).optional(),
-  }),
-});
-
 // Google's reasons for refusing a write to a calendar the member can only read.
 const NOT_WRITABLE = new Set(["requiredAccessLevel", "forbidden"]);
 
@@ -212,11 +204,7 @@ const NOT_WRITABLE = new Set(["requiredAccessLevel", "forbidden"]);
  * calendar the member can't write to, or anything else, such as a rate or
  * daily limit, which is retried.
  */
-function refusal(json: unknown): Error {
-  const parsed = Refusal.safeParse(json);
-  const reason = parsed.success
-    ? parsed.data.error.errors?.[0]?.reason
-    : undefined;
+function refusal(reason: string | undefined): Error {
   if (reason === "insufficientPermissions") return new AccessEnded();
   if (reason && NOT_WRITABLE.has(reason)) return new NotWritable();
   return new Error(`Google answered 403 (${reason ?? "no reason"}).`);
@@ -227,31 +215,28 @@ async function call(
   url: string,
   init: { method?: string; body?: unknown } = {},
 ): Promise<unknown> {
-  const env = access.deps.env ?? process.env;
-  const response = await (access.deps.fetch ?? outsideFetch)(
-    googleUrl(url, env),
+  const response = await googleFetch(
     {
+      url,
       method: init.method ?? "GET",
-      headers: {
-        Authorization: `Bearer ${access.token}`,
-        ...(init.body === undefined
-          ? {}
-          : { "Content-Type": "application/json" }),
-      },
+      token: access.token,
+      headers:
+        init.body === undefined
+          ? undefined
+          : { "Content-Type": "application/json" },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: access.signal,
     },
+    access.deps,
   );
   // Revoked or expired.
   if (response.status === 401) throw new AccessEnded();
-  if (response.status === 403)
-    throw refusal(await response.json().catch(() => undefined));
+  if (response.status === 403) throw refusal(response.reason);
   if (response.status === 404 || response.status === 410) throw new Gone();
   if (response.status === 409) throw new Taken();
   // Errors carry the status only: Google's body can quote an address.
   if (!response.ok) throw new Error(`Google answered ${response.status}.`);
-  const text = await response.text();
-  return text ? JSON.parse(text) : undefined;
+  return response.json;
 }
 
 /** The member's calendars: all they can see, or only the ones they own, which copies can go to. */
