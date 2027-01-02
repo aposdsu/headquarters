@@ -5286,22 +5286,23 @@ async function bothColumns(browser: Browser, name: string, width = 1700) {
   await open(made.page, "month");
   await expect(filtersColumn(made.page)).toBeVisible();
   if (reading()) await expect(rightColumn(made.page)).toBeVisible();
-  // The server draws the edges before React attaches their handlers; a key or
-  // drag that lands in between does nothing.
-  const hydrated = (edge: Locator) =>
-    expect
-      .poll(
-        () =>
-          edge.evaluate((el) =>
-            Object.keys(el).some((key) => key.startsWith("__reactProps$")),
-          ),
-        { message: "the page has hydrated the column's edge" },
-      )
-      .toBe(true);
   await hydrated(filtersEdge(made.page));
   if (reading()) await hydrated(rightEdge(made.page));
   return made;
 }
+
+/** The server draws the edges before React attaches their handlers; a key or
+ * drag that lands in between does nothing. */
+const hydrated = (edge: Locator) =>
+  expect
+    .poll(
+      () =>
+        edge.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+        ),
+      { message: "the page has hydrated the column's edge" },
+    )
+    .toBe(true);
 
 test("Confirm on a computer a Filters column left of the calendar holds Show, the app's calendars, Clear all and each calendar's color and share buttons, and there is no Filter button", async ({
   browser,
@@ -5597,6 +5598,7 @@ test("Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-
     await wide(page);
     await open(page, "month");
     const edge = filtersEdge(page);
+    await hydrated(edge);
     const at = (await edge.boundingBox())!;
     const x = at.x + at.width / 2;
     const y = at.y + at.height / 2;
@@ -5724,13 +5726,7 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
       expect(savedRight).toBe(296);
 
       const edgeHere = filtersEdge(other);
-      await expect
-        .poll(() =>
-          edgeHere.evaluate((el) =>
-            Object.keys(el).some((key) => key.startsWith("__reactProps$")),
-          ),
-        )
-        .toBe(true);
+      await hydrated(edgeHere);
       await edgeHere.focus();
       await other.keyboard.press("Enter");
       await expect
@@ -5759,7 +5755,8 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
       await sp.keyboard.press("ArrowRight");
       await expect
         .poll(() => widthOf(edgeNarrow), {
-          message: "an ArrowRight press widens the drawn width; it is not stuck",
+          message:
+            "an ArrowRight press widens the drawn width; it is not stuck",
         })
         .toBeGreaterThan(before);
     } finally {
