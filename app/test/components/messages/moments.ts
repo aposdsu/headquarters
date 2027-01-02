@@ -199,7 +199,8 @@ export function stage(
       if (how) {
         const why = how === "refuse" ? "failed" : how;
         const { requestId } = command;
-        setTimeout(() => tell({ type: "refused", requestId, why }));
+        const until = how === "too-fast" ? nextDay() : undefined;
+        setTimeout(() => tell({ type: "refused", requestId, why, until }));
         return "sent";
       }
       return real.send(command);
