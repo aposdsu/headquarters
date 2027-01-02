@@ -132,6 +132,63 @@ test("Confirm a browser that blocks notifications is told so, and nothing is sub
   await shot(page, info, "push-blocked");
 });
 
+// A push service that isn't ready on a browser's first use rejects subscribing.
+const COULD_NOT_SAVE = "Couldn't save. Try again.";
+
+test("Confirm the first tap on Turn on push works when the push service rejects the first attempt with an AbortError", async ({
+  context,
+  page,
+}, info) => {
+  const member = await makeMember();
+  const device = await stubPush(page, "granted", {
+    name: "AbortError",
+    times: 1,
+  });
+  await signIn(context, member.email);
+  await page.goto(PAGE);
+  await click(turnOn(page));
+
+  await expect(
+    page.getByText("Push is on for this device.").first(),
+  ).toBeVisible();
+  await expect(page.getByText(COULD_NOT_SAVE)).toHaveCount(0);
+  await expect.poll(() => saved(member)).toEqual([device]);
+  await shot(page, info, "push-on-after-transient-error");
+});
+
+test("Confirm push is not turned on, and the member is told, when the push service always rejects with an AbortError", async ({
+  context,
+  page,
+}, info) => {
+  const member = await makeMember();
+  await stubPush(page, "granted", { name: "AbortError" });
+  await signIn(context, member.email);
+  await page.goto(PAGE);
+  await click(turnOn(page));
+
+  await expect(page.getByText(COULD_NOT_SAVE).first()).toBeVisible();
+  await expect(status(page)).toHaveCount(0);
+  expect(await saved(member)).toEqual([]);
+  await shot(page, info, "push-failed-after-abort-errors");
+});
+
+test("Confirm an error that isn't transient is not retried", async ({
+  context,
+  page,
+}) => {
+  const member = await makeMember();
+  await stubPush(page, "granted", { name: "NotAllowedError" });
+  await signIn(context, member.email);
+  await page.goto(PAGE);
+  await click(turnOn(page));
+
+  await expect(page.getByText(COULD_NOT_SAVE).first()).toBeVisible();
+  // Room for a retry after a short pause, had there been one.
+  await page.waitForTimeout(3_000);
+  expect(await kept(page, "test-subscribe-calls")).toBe("1");
+  expect(await saved(member)).toEqual([]);
+});
+
 test.describe("on an iPhone", () => {
   test.use({
     userAgent:
