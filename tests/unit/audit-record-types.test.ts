@@ -23,7 +23,9 @@ function writtenRecordTypes(): Map<string, string> {
       // A parameter's type ("group" | "position") isn't written to the log.
       if (value.includes("|")) continue;
       // Either side of a ternary counts; what it tests doesn't.
-      const written = value.includes("?") ? value.slice(value.indexOf("?")) : value;
+      const written = value.includes("?")
+        ? value.slice(value.indexOf("?"))
+        : value;
       if (!value.includes("?") && !value.trim().startsWith('"')) continue;
       for (const literal of written.matchAll(/"([^"]+)"/g)) {
         found.set(literal[1]!, path.relative(serverDir, file));
@@ -42,7 +44,7 @@ it("every record type the server writes to the audit log has a Type in the log's
 });
 
 it("an entry about a service account is filed under the Service account type", () => {
-  expect(
-    typeOf({ action: "x", recordType: "service-account" })?.label,
-  ).toBe("Service account");
+  expect(typeOf({ action: "x", recordType: "service-account" })?.label).toBe(
+    "Service account",
+  );
 });

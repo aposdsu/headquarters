@@ -5,6 +5,7 @@ import {
   addBlogCategory,
   moveBlogCategory,
 } from "../../server/actions/blog.ts";
+import type { Database } from "../../server/db/index.ts";
 import { hooks, useBlogWorld as blogWorld } from "../acceptance/blog-world.ts";
 
 const state = vi.hoisted(() => ({
@@ -27,7 +28,7 @@ hooks(state);
 const world = blogWorld(state);
 
 /** The chapter's list: by place, then name, with each one's place. */
-async function list(db: any) {
+async function list(db: Database) {
   const { rows } = await db.$client.query(
     "select id, name, sort_order from blog_categories order by sort_order, name",
   );
@@ -39,7 +40,11 @@ async function withATie() {
   const w = await world();
   const exec = await w.publisher();
   const alpha = await w.ok(
-    addBlogCategory(w.db, { memberId: exec.id }, { name: "Alpha", sortOrder: 2 }),
+    addBlogCategory(
+      w.db,
+      { memberId: exec.id },
+      { name: "Alpha", sortOrder: 2 },
+    ),
   );
   const names = async () => (await list(w.db)).map((c) => c.name);
   const idOf = async (name: string) =>
@@ -47,7 +52,11 @@ async function withATie() {
   const move = (name: string, direction: "up" | "down") =>
     idOf(name).then((categoryId) =>
       w.ok(
-        moveBlogCategory(w.db, { memberId: exec.id }, { categoryId, direction }),
+        moveBlogCategory(
+          w.db,
+          { memberId: exec.id },
+          { categoryId, direction },
+        ),
       ),
     );
   return { w, alpha, names, move };

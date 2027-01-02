@@ -19,9 +19,11 @@ beforeEach(async () => {
   pinClock(new Date("2027-02-10T20:00:00Z"));
   clearSwitchCache();
   t = await createTestDb();
-  await t.db.insert(featureSwitches).values(
-    ["dues", "budgets"].map((name) => ({ name, state: "everyone" as const })),
-  );
+  await t.db
+    .insert(featureSwitches)
+    .values(
+      ["dues", "budgets"].map((name) => ({ name, state: "everyone" as const })),
+    );
   const [first, second] = await t.db
     .insert(terms)
     .values([
@@ -62,7 +64,11 @@ it("Confirm two terms whose names differ only in punctuation each get their own 
 it("Confirm a term with no lookalike keeps its plain address", async () => {
   await t.db
     .insert(terms)
-    .values({ name: "Fall 2028", startsOn: "2028-08-23", endsOn: "2028-12-17" });
+    .values({
+      name: "Fall 2028",
+      startsOn: "2028-08-23",
+      endsOn: "2028-12-17",
+    });
   const listed = await listMoneyTerms(t.db);
   expect(listed.find((x) => x.name === "Fall 2028")!.slug).toBe("fall-2028");
 });

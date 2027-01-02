@@ -65,7 +65,10 @@ async function chapter(crowd: number) {
   );
   await t.db.insert(admins).values({ memberId: admin! });
 
-  const [role] = await t.db.insert(roles).values({ name: "Permission role" }).returning();
+  const [role] = await t.db
+    .insert(roles)
+    .values({ name: "Permission role" })
+    .returning();
   await t.db
     .insert(rolePermissions)
     .values({ roleId: role!.id, permission: "change-permissions" });
@@ -87,7 +90,10 @@ async function chapter(crowd: number) {
     })),
   );
 
-  const [group] = await t.db.insert(groups).values({ name: "Committee" }).returning();
+  const [group] = await t.db
+    .insert(groups)
+    .values({ name: "Committee" })
+    .returning();
   const [adds, takesAway] = await t.db
     .insert(positions)
     .values([
