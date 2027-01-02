@@ -116,61 +116,110 @@ async function openNewMessage(page: Page) {
   await expect(dialog(page)).toBeVisible();
 }
 
-test("Confirm a group started after 20 chats in an hour says so in the dialog and keeps the people chosen", { tag: "@both" }, async ({
-  page,
-}, testInfo) => {
-  await openNewMessage(page);
-  await click(dialog(page).getByRole("button", { name: /^New group/ }));
-  await click(person(page, "Jordan Lee"));
-  await click(person(page, "Noah"));
-  await click(dialog(page).getByRole("button", { name: "Start group" }));
+test(
+  "Confirm a group started after 20 chats in an hour says so in the dialog and keeps the people chosen",
+  { tag: "@both" },
+  async ({ page }, testInfo) => {
+    await openNewMessage(page);
+    await click(dialog(page).getByRole("button", { name: /^New group/ }));
+    await click(person(page, "Jordan Lee"));
+    await click(person(page, "Noah"));
+    await click(dialog(page).getByRole("button", { name: "Start group" }));
 
-  await expect(dialog(page).getByText(STARTED_TOO_MANY)).toBeVisible();
-  await expect(dialog(page).getByRole("heading", { name: "New group" })).toBeVisible();
-  await expect(person(page, "Jordan Lee")).toBeChecked();
-  await expect(person(page, "Noah")).toBeChecked();
-  await expect(
-    page.getByRole("textbox", { name: /^Message / }),
-  ).toHaveCount(0);
-  await shot(page, testInfo, "chats-hour-limit-group");
-  await checkAccessibility(page);
-});
+    await expect(dialog(page).getByText(STARTED_TOO_MANY)).toBeVisible();
+    await expect(
+      dialog(page).getByRole("heading", { name: "New group" }),
+    ).toBeVisible();
+    await expect(person(page, "Jordan Lee")).toBeChecked();
+    await expect(person(page, "Noah")).toBeChecked();
+    await expect(page.getByRole("textbox", { name: /^Message / })).toHaveCount(
+      0,
+    );
+    await shot(page, testInfo, "chats-hour-limit-group");
+    await checkAccessibility(page);
+  },
+);
 
-test("Confirm a one-person new message after 20 chats in an hour says so and stays open", { tag: "@both" }, async ({
-  page,
-}, testInfo) => {
-  await openNewMessage(page);
-  await click(dialog(page).getByRole("button", { name: /^Jordan Lee/ }));
+test(
+  "Confirm a one-person new message after 20 chats in an hour says so and stays open",
+  { tag: "@both" },
+  async ({ page }, testInfo) => {
+    await openNewMessage(page);
+    await click(dialog(page).getByRole("button", { name: /^Jordan Lee/ }));
 
-  await expect(dialog(page).getByText(STARTED_TOO_MANY)).toBeVisible();
-  await expect(dialog(page).getByRole("heading", { name: "New message" })).toBeVisible();
-  await shot(page, testInfo, "chats-hour-limit-one");
-  await checkAccessibility(page);
-});
+    await expect(dialog(page).getByText(STARTED_TOO_MANY)).toBeVisible();
+    await expect(
+      dialog(page).getByRole("heading", { name: "New message" }),
+    ).toBeVisible();
+    await shot(page, testInfo, "chats-hour-limit-one");
+    await checkAccessibility(page);
+  },
+);
 
-test("Confirm the list and a chat refused for too many opens say when more can be opened, not that they failed to load or that messages are paused", { tag: "@both" }, async ({
-  page,
-}, testInfo) => {
-  // The line names a time of day: in winter the chapter is 8 hours behind the reset.
-  await page.clock.install({ time: new Date("2027-01-15T20:00:00Z") });
-  const more = "You can open more after 4:00 PM. Nothing you typed is lost.";
-  const notAFailure = async () => {
-    await expect(page.getByText(/Couldn't load|paused|limit for messages/i)).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
-  };
+test(
+  "Confirm the list and a chat refused for too many opens say when more can be opened, not that they failed to load or that messages are paused",
+  { tag: "@both" },
+  async ({ page }, testInfo) => {
+    // The line names a time of day: in winter the chapter is 8 hours behind the reset.
+    await page.clock.install({ time: new Date("2027-01-15T20:00:00Z") });
+    const more = "You can open more after 4:00 PM. Nothing you typed is lost.";
+    const notAFailure = async () => {
+      await expect(
+        page.getByText(/Couldn't load|paused|limit for messages/i),
+      ).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(
+        0,
+      );
+    };
 
-  await page.goto(`${PAGE}?moment=looks-day-limit`);
-  await expect(
-    page.getByText(`You've opened a lot of chats today. ${more}`, { exact: true }),
-  ).toBeVisible();
-  await notAFailure();
-  await shot(page, testInfo, "looks-day-limit-list");
-  await checkAccessibility(page);
+    await page.goto(`${PAGE}?moment=looks-day-limit`);
+    await expect(
+      page.getByText(`You've opened a lot of chats today. ${more}`, {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await notAFailure();
+    await shot(page, testInfo, "looks-day-limit-list");
+    await checkAccessibility(page);
 
-  await page.goto(`${PAGE}?moment=looks-day-limit&chat=jl`);
-  await expect(page.getByText("You can't open this chat right now.")).toBeVisible();
-  await expect(page.getByText(more, { exact: true })).toBeVisible();
-  await notAFailure();
-  await shot(page, testInfo, "looks-day-limit-chat");
-  await checkAccessibility(page);
-});
+    await page.goto(`${PAGE}?moment=looks-day-limit&chat=jl`);
+    await expect(
+      page.getByText("You can't open this chat right now."),
+    ).toBeVisible();
+    await expect(page.getByText(more, { exact: true })).toBeVisible();
+    await notAFailure();
+    await shot(page, testInfo, "looks-day-limit-chat");
+    await checkAccessibility(page);
+  },
+);
+
+test(
+  "Confirm the list and a chat refused for too many opens come back by themselves once the day starts again",
+  { tag: "@both" },
+  async ({ page }) => {
+    // Two page loads and two day-long clock jumps can pass the usual limit on a busy machine.
+    test.slow();
+    await page.clock.install({ time: new Date("2027-01-15T20:00:00Z") });
+    const band = page.getByText(/You've opened a lot of chats today\./);
+    const DAY = 24 * 60 * 60 * 1000;
+
+    await page.goto(`${PAGE}?moment=looks-day-limit`);
+    await expect(band).toBeVisible();
+    await page.clock.runFor(DAY + 5000);
+    await expect(band).toHaveCount(0);
+    await expect(page.getByText("Jordan Lee").first()).toBeVisible();
+
+    await page.goto(`${PAGE}?moment=looks-day-limit&chat=jl`);
+    await expect(
+      page.getByText("You can't open this chat right now."),
+    ).toBeVisible();
+    await page.clock.runFor(DAY + 5000);
+    await expect(
+      page.getByText("You can't open this chat right now."),
+    ).toHaveCount(0);
+    await expect(page.getByText(/You can open more after/)).toHaveCount(0);
+    await expect(
+      page.getByRole("log").getByText("Yep, bringing the good camera."),
+    ).toBeVisible();
+  },
+);
