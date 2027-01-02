@@ -256,11 +256,13 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
   // lowers the width already asked for.
   const asked = widths[side];
   const squeezed = width < asked;
-  const set = (next: number, save = true) => {
+  /** `reset` puts the normal width back, whatever the window can draw. */
+  const set = (next: number, save = true, reset = false) => {
+    const widening = next > asked && !reset;
     // Widening more than the window can draw changes nothing on screen.
-    if (next > asked && squeezed && width >= most) return;
+    if (widening && squeezed && width >= most) return;
     const limited =
-      next > asked && !squeezed ? Math.max(asked, Math.min(next, most)) : next;
+      widening && !squeezed ? Math.max(asked, Math.min(next, most)) : next;
     const clamped = Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, limited));
     if (drag.current) drag.current.last = clamped;
     setWidth(side, clamped, save);
@@ -272,7 +274,7 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
     else if (e.key === "ArrowLeft") set(asked - sign * step);
     else if (e.key === "Home") set(COLUMN_MIN);
     else if (e.key === "End") set(COLUMN_MAX);
-    else if (e.key === "Enter") set(COLUMN_NORMAL);
+    else if (e.key === "Enter") set(COLUMN_NORMAL, true, true);
     else return;
     e.preventDefault();
   };
@@ -307,7 +309,7 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onDoubleClick={() => set(COLUMN_NORMAL)}
+      onDoubleClick={() => set(COLUMN_NORMAL, true, true)}
       className={cn(
         "group absolute inset-y-0 z-10 hidden w-2 cursor-col-resize touch-none items-stretch justify-center focus-inside select-none lg:flex",
         side === "filters" ? "-right-1" : "-left-1",
