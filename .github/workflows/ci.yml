@@ -214,7 +214,7 @@ jobs:
       postgres:
         # Google's copy of Docker Hub: anonymous Docker Hub pulls get rate-limited
         # or refused, which fails every job before a test runs.
-        image: mirror.gcr.io/library/postgres:17
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: app
@@ -223,8 +223,9 @@ jobs:
           - 5432:5432
         # Its files are in memory: every save waits for the disk, so a runner
         # whose disk pauses for a few seconds would fail whichever test is saving.
+        # Postgres 18 keeps them under /var/lib/postgresql/18, not .../data.
         options: >-
-          --tmpfs /var/lib/postgresql/data
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U app"
           --health-interval 5s
           --health-timeout 5s

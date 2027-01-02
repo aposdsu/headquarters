@@ -24,7 +24,7 @@ import { loadMemberState } from "@/server/messages/state.ts";
 import { callPath } from "@/lib/messages/contract.ts";
 import { createStandIn, STAND_IN_SECRETS } from "@/lib/messages/stand-in.ts";
 import { createFakeGoogle } from "../acceptance/fake-google.ts";
-import { readMessage } from "../acceptance/mail-reading.ts";
+import { readMessage } from "../support/mail-reading.ts";
 import { createTestDb } from "../support/db.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 

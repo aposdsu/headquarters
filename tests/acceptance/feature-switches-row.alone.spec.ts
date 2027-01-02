@@ -56,37 +56,36 @@ test(
   },
 );
 
-// On a phone this fails without the page scrolling the row back; on a computer
-// the row stays in view either way, so there it holds the same result.
-test(
-  "Confirm after saving a change to a row that was scrolled to, the changed row is still in view",
-  { tag: "@both" },
-  async ({ page, context }, testInfo) => {
-    await startOff();
-    await signInSwitchAdmin(context);
-    await page.goto(LIST);
-    const lastRow = rowOf(page, FEATURES[FEATURES.length - 1]!.label);
-    await lastRow.scrollIntoViewIfNeeded();
-    await bulk(page, [FEATURES[FEATURES.length - 1]!.label], "Off");
-    await askToSave(page);
-    await confirmSave(page);
-    await expect
-      .poll(() => storedState(FEATURES[FEATURES.length - 1]!.name))
-      .toBe("off");
-    await expect(saveButton(page)).toHaveCount(0);
-    // Let the page finish redrawing before looking at where it is scrolled.
-    await page.evaluate(
-      () =>
-        new Promise<void>((done) =>
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => requestAnimationFrame(() => done())),
-          ),
+// Phone only: on a computer the row stays in view without the page scrolling
+// it back, so a desktop run could not fail.
+test("Confirm after saving a change to a row that was scrolled to, the changed row is still in view", async ({
+  page,
+  context,
+}, testInfo) => {
+  await startOff();
+  await signInSwitchAdmin(context);
+  await page.goto(LIST);
+  const lastRow = rowOf(page, FEATURES[FEATURES.length - 1]!.label);
+  await lastRow.scrollIntoViewIfNeeded();
+  await bulk(page, [FEATURES[FEATURES.length - 1]!.label], "Off");
+  await askToSave(page);
+  await confirmSave(page);
+  await expect
+    .poll(() => storedState(FEATURES[FEATURES.length - 1]!.name))
+    .toBe("off");
+  await expect(saveButton(page)).toHaveCount(0);
+  // Let the page finish redrawing before looking at where it is scrolled.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => requestAnimationFrame(() => done())),
         ),
-    );
-    await expect(lastRow).toBeInViewport({ ratio: 1 });
-    await shot(page, testInfo, "saved-row-in-view");
-  },
-);
+      ),
+  );
+  await expect(lastRow).toBeInViewport({ ratio: 1 });
+  await shot(page, testInfo, "saved-row-in-view");
+});
 
 test(
   "Confirm the first change of a switch that is on by default says On for everyone to Off in Logs, never Off to Off",

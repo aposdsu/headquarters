@@ -3277,7 +3277,7 @@ Redesigned 2026-12-25 as one page: every feature in its area, several changed at
 - **One box per area,** 16px apart, in this order: Sign-in and accounts; Members and roles; Terms and requirements; Events and calendars; Money and the store; News, messages and files; Reports; Running the app. The features keep the order of the table below.
   - **The box header:** a checkbox that ticks every feature the area shows (mixed while some are ticked; `aria-label` "Select every feature in Reports"), the area's name in section title type, and on the right "2 of 3 on" in small `fg-muted`, counting features on for anyone.
   - An area with nothing left after the search or tab is left out.
-- **A row:** a checkbox (`aria-label` "Select Blog"), then the name in item title type and what it covers in small `fg-muted`, then who has it. Everyone is the normal state, so it's plain small `fg-muted` text, "Everyone". The two others are labels, so they're found by scanning: accent with the count, "7 people", or a default "Off".
+- **A row:** a checkbox (`aria-label` "Select Blog"), then the name in item title type and what it covers in small `fg-muted`, then who has it. Everyone is the normal state, so it's plain small `fg-muted` text, "Everyone". The two others are labels, so they're found by scanning: accent with the count, "7 people", or a default "Off". On phones the tick's 44px tap area sits to the right of its 16px box, and the row's text starts 8px further right to make room. This is the one exception to Touch targets' "grows around the control without changing how it looks or moving anything near it": the app bar's menu button covers the left 50px of a row scrolled under the bar, so the tap area must reach 24px past it.
   - **Desktop:** who sees it on the right, then a `chevron-right` in `fg-muted`. The whole row but the checkbox chooses the feature, and the chosen row gets the open-row mark (Components › Details panel › The open row).
   - **Tablets and phones:** who sees it 8px under the text, label and count in a line. A tap opens the feature's own page.
   - **A ticked row** has the `accent-muted` background. Its status labels keep a `canvas` fill inside their border, since `success-fg` on `accent-muted` measures only 4.46 in light mode.
@@ -5892,6 +5892,12 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - the list has an attention band, "Messages are paused until 5:00 PM. The app reached today's limit. Nothing you sent is lost.";
 - a chat stays readable, its box replaced by "Messages are paused until 5:00 PM. The app reached today's limit for messages. What you typed is kept.";
 - the time is always in the chapter's time zone, and it comes back by itself.
+
+**Too many lists and chats opened in a day.** The service allows 2,000 a day, opening the list and opening a chat each counting one, and past it refuses until the reset. That is a limit, not a failure, so it never says "Couldn't load":
+- the list, when it has nothing loaded: an attention band, "You've opened a lot of chats today. You can open more after 5:00 PM. Nothing you typed is lost.";
+- opening a chat that isn't loaded: the chat area says "You can't open this chat right now. You can open more after 5:00 PM. Nothing you typed is lost.";
+- "Try again" isn't offered, because it would fail until the reset; it comes back by itself at the time shown, in the chapter's time zone;
+- the list and chats already loaded stay readable, and what was typed in them is kept.
 
 **The privacy notice's section** (a draft for Kingsley to approve before it's used). It goes into `content/privacy-notice.md` after Push notifications, with a new "Last updated" date. It shows only while Messages is on for everyone or for the person reading, and so do the lines under it. Each fact has to be true of what's built on the day it shows: one about a part that isn't there yet waits for that part. Members are told in the app before Messages is switched on, as the notice promises.
 

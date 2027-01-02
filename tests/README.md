@@ -20,7 +20,7 @@
 pnpm e2e:local tests/acceptance/calendar-connection.spec.ts
 ```
 
-It starts a throwaway Postgres in Docker on a free port, migrates and seeds it, builds the app, runs only the specs you name (Playwright options such as `--project=desktop` or `-g "title"` work too) and removes the container, even on Ctrl+C. It never touches the development database in `.env.local`. Docker must be running; if it isn't, the script says so and stops.
+It starts a throwaway Postgres 18 in Docker (production's version, as in CI; the Vitest tests' PGlite has its own) on a free port, migrates and seeds it, builds the app, runs only the specs you name (Playwright options such as `--project=desktop` or `-g "title"` work too) and removes the container, even on Ctrl+C. It never touches the development database in `.env.local`. Docker must be running; if it isn't, the script says so and stops.
 
 Sessions in different worktrees can run it at the same time: the test servers move to eight free ports through `E2E_PORT` (`support/ports.ts`; unset, they are 3100 to 3107, as in CI). One run per worktree at a time, since each run builds into the worktree's `.next`. Specs that need a server's address import it from `support/ports.ts` instead of writing a port.
 

@@ -7,7 +7,14 @@ import {
   requestUpload,
 } from "@/server/actions/files.ts";
 import { now, pinClock, unpinClock } from "@/server/clock.ts";
-import { admins, auditLog, members, storedFiles } from "@/server/db/schema.ts";
+import {
+  admins,
+  auditLog,
+  chapterSettings,
+  members,
+  storedFiles,
+} from "@/server/db/schema.ts";
+import { FILES_USED } from "@/server/messages/space.ts";
 import { getStorageUsed } from "@/server/storage/check.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { removeStoredFileAfterCommit } from "@/server/storage/files.ts";
@@ -171,4 +178,23 @@ it("records an unfinished upload the sweep deletes as HQ's change", async () => 
     actorKind: "hq",
     actorMemberId: null,
   });
+});
+
+it("adds what the messages service says its files took to the storage used", async () => {
+  const w = await world();
+  const me = await w.member();
+  const file = await w.upload(me, "event-file", 700);
+  expect((await confirmUpload(w.db, me, { fileId: file })).ok).toBe(true);
+  expect(await getStorageUsed(w.db)).toBe(700);
+
+  await w.db
+    .insert(chapterSettings)
+    .values({ name: FILES_USED, value: "2500" });
+  expect(await getStorageUsed(w.db)).toBe(3200);
+
+  await w.db
+    .update(chapterSettings)
+    .set({ value: "0" })
+    .where(eq(chapterSettings.name, FILES_USED));
+  expect(await getStorageUsed(w.db)).toBe(700);
 });

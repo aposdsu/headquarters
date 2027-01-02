@@ -28,7 +28,7 @@ jobs:
     services:
       postgres:
         # Google's copy of Docker Hub: anonymous Docker Hub pulls get refused.
-        image: mirror.gcr.io/library/postgres:17
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: app
