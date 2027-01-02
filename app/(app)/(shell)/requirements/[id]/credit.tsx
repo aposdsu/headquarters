@@ -16,9 +16,9 @@ import { Select } from "@/components/ui/select";
 import { TYPE } from "@/components/ui/type";
 import { useTotalsChoice } from "./totals-choice";
 import { SearchField } from "@/components/ui/search-field";
-import { parseDuration } from "@/lib/duration";
 import { saidKeptFirst } from "@/lib/kept-first";
 import type { RequirementColor } from "@/lib/requirement-colors";
+import { COUNT_ERROR, HOURS_ERROR, readCredit } from "@/lib/targets";
 import { cn, within15s, couldnt } from "@/lib/utils";
 import type { Kind } from "@/server/requirements";
 import { addCreditByHand, removeCredit } from "../actions";
@@ -56,18 +56,9 @@ export type ShownCredit = {
   date: string;
 };
 
-const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
-const COUNT_ERROR = "Enter a whole number, like 6.";
-
 /** How much of `amount` counts with `handSoFar` already added, after the cap. */
 function countsOf(amount: number, handSoFar: number, cap: number | null) {
   return cap === null ? amount : Math.min(amount, Math.max(0, cap - handSoFar));
-}
-
-function readAmount(kind: Kind, typed: string): number | null {
-  const t = typed.trim();
-  if (kind === "hours") return parseDuration(t) || null;
-  return /^\d+$/.test(t) && Number(t) > 0 ? Number(t) : null;
 }
 
 /**
@@ -111,7 +102,7 @@ export function AddCredit({
   }
 
   const member = members.find((m) => m.id === memberId);
-  const value = readAmount(r.kind, amount);
+  const value = readCredit(r.kind, amount);
   const already = memberId ? (handSoFar[memberId] ?? 0) : 0;
   const counts = value === null ? null : countsOf(value, already, r.cap);
 

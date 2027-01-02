@@ -1,3 +1,4 @@
+import { KeptPage } from "@/components/kept-page";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
@@ -16,7 +17,11 @@ export default async function NewTermPage() {
   await requireFeature("chapter-setup");
   const access = await getRequestAccess();
   if (!access || !can(access, "change-chapter-settings")) {
-    return <NoPermission />;
+    return (
+      <KeptPage lost="not-allowed">
+        <NoPermission />
+      </KeptPage>
+    );
   }
   const db = getDb();
   const [terms, { timeZone }] = await Promise.all([
@@ -25,15 +30,17 @@ export default async function NewTermPage() {
   ]);
   const from = (await switchedOn(db)) && (await termToCopy(db));
   return (
-    <TermForm
-      term={null}
-      others={terms}
-      today={chapterToday(timeZone)}
-      canRename
-      canChangeDates={can(access, "change-term-dates")}
-      usage={[]}
-      reviews={await isOn(db, "start-a-term", access)}
-      carries={from && from !== "deleted" ? "new" : null}
-    />
+    <KeptPage>
+      <TermForm
+        term={null}
+        others={terms}
+        today={chapterToday(timeZone)}
+        canRename
+        canChangeDates={can(access, "change-term-dates")}
+        usage={[]}
+        reviews={await isOn(db, "start-a-term", access)}
+        carries={from && from !== "deleted" ? "new" : null}
+      />
+    </KeptPage>
   );
 }

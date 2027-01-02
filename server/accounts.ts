@@ -1,4 +1,5 @@
 import { hashPassword } from "better-auth/crypto";
+import { isEmailAddress } from "../lib/email-address.ts";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./auth.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";
@@ -23,7 +24,7 @@ export async function createAccount(
       `A password must be ${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters.`,
     );
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email)) {
+  if (!isEmailAddress(input.email)) {
     throw new Error("That isn't an email address.");
   }
   const id = crypto.randomUUID();
