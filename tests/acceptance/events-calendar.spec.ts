@@ -6018,13 +6018,32 @@ test("Confirm quick repeated Hide filters and Show filters clicks followed at on
     await p.reload();
     return button(p).isVisible();
   };
+  // Keeps the first save in flight until the page goes away, so the clicks
+  // after it find a save in flight and are queued behind it.
+  const holdFirstSave = async (p: Page) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    await p.route("**/api/events/sidebars", async (route) => {
+      if (first) {
+        first = false;
+        await held;
+        await route.abort().catch(() => undefined);
+        return;
+      }
+      await route.continue();
+    });
+    return () => p.once("framenavigated", () => release());
+  };
   try {
+    const releaseOnReload = await holdFirstSave(page);
     await hide(page).click();
     await show(page).click();
+    await hide(page).click();
+    releaseOnReload();
     await expect
-      .poll(shownOnReload(page, hide), {
-        message:
-          "the last click, Show filters, is what shows after the reload, not the first save",
+      .poll(shownOnReload(page, show), {
+        message: "the last click, Hide filters, is what shows after the reload",
         timeout: 15_000,
       })
       .toBe(true);
@@ -6034,40 +6053,35 @@ test("Confirm quick repeated Hide filters and Show filters clicks followed at on
       await wide(other.page);
       await open(other.page, "month");
       await expect
-        .poll(shownOnReload(other.page, hide), {
-          message: "the shown choice is what the other browser shows",
-          timeout: 15_000,
-        })
-        .toBe(true);
-      await expect(filtersColumn(other.page)).toBeVisible();
-
-      await hydrated(hide(page));
-      await hide(page).click();
-      await expect
-        .poll(shownOnReload(page, show), {
-          message: "the hidden choice is saved before the next clicks",
-          timeout: 15_000,
-        })
-        .toBe(true);
-
-      await hydrated(show(page));
-      await show(page).click();
-      await hide(page).click();
-      await expect
-        .poll(shownOnReload(page, show), {
-          message:
-            "the last click, Hide filters, is what shows after the reload, not the first save",
-          timeout: 15_000,
-        })
-        .toBe(true);
-
-      await expect
         .poll(shownOnReload(other.page, show), {
           message: "the hidden choice is what the other browser shows",
           timeout: 15_000,
         })
         .toBe(true);
       await expect(filtersColumn(other.page)).toHaveCount(0);
+
+      await hydrated(show(page));
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      const releaseAgain = await holdFirstSave(page);
+      await show(page).click();
+      await hide(page).click();
+      await show(page).click();
+      releaseAgain();
+      await expect
+        .poll(shownOnReload(page, hide), {
+          message:
+            "the last click, Show filters, is what shows after the reload",
+          timeout: 15_000,
+        })
+        .toBe(true);
+
+      await expect
+        .poll(shownOnReload(other.page, hide), {
+          message: "the shown choice is what the other browser shows",
+          timeout: 15_000,
+        })
+        .toBe(true);
+      await expect(filtersColumn(other.page)).toBeVisible();
     } finally {
       await closeContext(other.context);
     }
