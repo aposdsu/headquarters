@@ -48,8 +48,8 @@ export async function prepare() {
 }
 
 /**
- * Chrome's push service answers its first request with an AbortError while it
- * is still connecting, and the next one works. Anything else (a refused
+ * Chrome's push service can answer its first request with an AbortError while
+ * it is still connecting, and the next one works. Anything else (a refused
  * permission, a bad key) is final.
  */
 async function subscribeWhenReady(
