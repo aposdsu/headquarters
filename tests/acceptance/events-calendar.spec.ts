@@ -5652,9 +5652,7 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
         message: "both columns are drawn narrower than the 296px asked",
       })
       .toBeLessThan(296);
-    await expect
-      .poll(() => widthOf(rightEdge(page)))
-      .toBeLessThan(296);
+    await expect.poll(() => widthOf(rightEdge(page))).toBeLessThan(296);
 
     const edge = filtersEdge(page);
     const max = Number(await edge.getAttribute("aria-valuemax"));
