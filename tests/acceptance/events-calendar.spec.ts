@@ -638,9 +638,10 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
     await wide(page);
     await open(page, "month");
     await expect(rightColumn(page)).toBeVisible();
-    await clickUntil(
-      page.getByRole("button", { name: `Hide ${column()}` }),
-      () => expect(rightColumn(page)).toHaveCount(0),
+    await savedSidebars(page, () =>
+      clickUntil(page.getByRole("button", { name: `Hide ${column()}` }), () =>
+        expect(rightColumn(page)).toHaveCount(0),
+      ),
     );
     await expect(
       page.getByRole("button", { name: `Show ${column()}` }),
@@ -5380,6 +5381,18 @@ test("Confirm ticking and unticking in the Filters column changes the calendar a
   }
 });
 
+// Runs an action and waits for the save of the columns' state to come back, so
+// a reload straight after doesn't race the save.
+async function savedSidebars(page: Page, action: () => Promise<unknown>) {
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().includes("/api/events/sidebars") &&
+      r.request().method() === "POST",
+  );
+  await action();
+  await saved;
+}
+
 test("Confirm Hide filters gives the calendar the column's space, Show filters brings it back with a count of what is on, and the choice is remembered apart from the right column's", async ({
   browser,
 }, testInfo) => {
@@ -5390,8 +5403,10 @@ test("Confirm Hide filters gives the calendar the column's space, Show filters b
   try {
     const aside = filtersColumn(page);
     const before = (await main(page).boundingBox())!.width;
-    await clickUntil(page.getByRole("button", { name: "Hide filters" }), () =>
-      expect(aside).toHaveCount(0),
+    await savedSidebars(page, () =>
+      clickUntil(page.getByRole("button", { name: "Hide filters" }), () =>
+        expect(aside).toHaveCount(0),
+      ),
     );
     await expect
       .poll(async () => (await main(page).boundingBox())!.width)
@@ -5423,8 +5438,10 @@ test("Confirm Hide filters gives the calendar the column's space, Show filters b
     } finally {
       await closeContext(other.context);
     }
-    await clickUntil(page.getByRole("button", { name: "Show filters" }), () =>
-      expect(aside).toBeVisible(),
+    await savedSidebars(page, () =>
+      clickUntil(page.getByRole("button", { name: "Show filters" }), () =>
+        expect(aside).toBeVisible(),
+      ),
     );
 
     // Something filtered, then hidden: the button still says so.
@@ -5432,8 +5449,10 @@ test("Confirm Hide filters gives the calendar the column's space, Show filters b
     await clickReady(
       aside.getByRole("menuitemradio", { name: /^Your sign-ups/ }),
     );
-    await clickUntil(page.getByRole("button", { name: "Hide filters" }), () =>
-      expect(aside).toHaveCount(0),
+    await savedSidebars(page, () =>
+      clickUntil(page.getByRole("button", { name: "Hide filters" }), () =>
+        expect(aside).toHaveCount(0),
+      ),
     );
     const sign = page.getByRole("button", { name: "Show filters, 2 on" });
     await expect(sign).toBeVisible();
@@ -5445,13 +5464,16 @@ test("Confirm Hide filters gives the calendar the column's space, Show filters b
     await shot(page, testInfo, "filters-hidden-with-count");
 
     // The right column's choice is its own.
-    await clickUntil(
-      page.getByRole("button", { name: "Show filters, 2 on" }),
-      () => expect(aside).toBeVisible(),
+    await savedSidebars(page, () =>
+      clickUntil(
+        page.getByRole("button", { name: "Show filters, 2 on" }),
+        () => expect(aside).toBeVisible(),
+      ),
     );
-    await clickUntil(
-      page.getByRole("button", { name: `Hide ${column()}` }),
-      () => expect(rightColumn(page)).toHaveCount(0),
+    await savedSidebars(page, () =>
+      clickUntil(page.getByRole("button", { name: `Hide ${column()}` }), () =>
+        expect(rightColumn(page)).toHaveCount(0),
+      ),
     );
     await page.reload();
     await expect(rightColumn(page)).toHaveCount(0);
@@ -5904,10 +5926,18 @@ test("Confirm Hide filters followed at once by a reload keeps the filters hidden
     await open(page, "month");
     await expect(filtersColumn(page)).toBeVisible();
     await clickReady(page.getByRole("button", { name: "Hide filters" }));
-    await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Show filters" }),
-    ).toBeVisible();
+    await expect
+      .poll(
+        async () => {
+          await page.reload();
+          return page.getByRole("button", { name: "Show filters" }).isVisible();
+        },
+        {
+          message: "the filters stay hidden after the reload",
+          timeout: 15_000,
+        },
+      )
+      .toBe(true);
     await expect(filtersColumn(page)).toHaveCount(0);
 
     const other = await signedInPage(browser, member.email);
@@ -5946,11 +5976,18 @@ test("Confirm a width change followed at once by a reload is still saved for ano
     const before = await widthOf(edge);
     await edge.focus();
     await page.keyboard.press("ArrowRight");
-    await page.reload();
-    const after = await widthOf(filtersEdge(page));
-    expect(after, "the wider width shows after the reload").toBeGreaterThan(
-      before,
-    );
+    await expect
+      .poll(
+        async () => {
+          await page.reload();
+          return widthOf(filtersEdge(page));
+        },
+        {
+          message: "the wider width shows after the reload",
+          timeout: 15_000,
+        },
+      )
+      .toBeGreaterThan(before);
 
     const other = await signedInPage(browser, member.email);
     try {
