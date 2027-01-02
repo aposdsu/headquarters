@@ -5767,6 +5767,75 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
   }
 });
 
+test("Confirm in a narrow window with the Filters column drawn at its most, Enter and double-click on its edge save the normal 296px width", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page, member } = await bothColumns(browser, "Normal");
+  try {
+    const calendarAt1700 = (await main(page).boundingBox())!.width;
+    const taken = 1700 - (2 * (296 + 24) + calendarAt1700);
+    await wide(page, 1120 + Math.round(taken));
+    const edge = filtersEdge(page);
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "the filters are drawn narrower than the 296px asked",
+      })
+      .toBeLessThan(296);
+
+    const savedWidth = async () => {
+      const other = await signedInPage(browser, member.email);
+      try {
+        await wide(other.page);
+        await open(other.page, "month");
+        return await widthOf(filtersEdge(other.page));
+      } finally {
+        await closeContext(other.context);
+      }
+    };
+
+    const askLess = async () => {
+      await edge.focus();
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowLeft");
+      // Widen until the drawn width stops growing: it is drawn at its most.
+      for (let press = 0; press < 8; press++) {
+        const before = await widthOf(edge);
+        await page.keyboard.press("ArrowRight");
+        const grew = await expect
+          .poll(() => widthOf(edge), { timeout: 1500 })
+          .toBeGreaterThan(before)
+          .then(
+            () => true,
+            () => false,
+          );
+        if (!grew) break;
+      }
+      await expect
+        .poll(savedWidth, { message: "the asked width is saved below 296" })
+        .toBeLessThan(296);
+    };
+
+    await hydrated(edge);
+    await askLess();
+    await edge.focus();
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(savedWidth, { message: "Enter saves the normal 296px width" })
+      .toBe(296);
+
+    await askLess();
+    await edge.dblclick();
+    await expect
+      .poll(savedWidth, { message: "double-click saves the normal 296px width" })
+      .toBe(296);
+  } finally {
+    await closeContext(context);
+  }
+});
+
 test("Confirm in a window where the Filters column can't be drawn at its widest, End and the arrow keys change the width on screen at once, from the width drawn", async ({
   browser,
 }) => {
