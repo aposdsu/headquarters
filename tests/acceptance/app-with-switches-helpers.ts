@@ -25,7 +25,9 @@ export async function withSwitchesOff(
 ) {
   const port = await freePort();
   const url = `http://localhost:${port}`;
-  const next = createRequire(`${process.cwd()}/package.json`).resolve("next/dist/bin/next");
+  const next = createRequire(`${process.cwd()}/package.json`).resolve(
+    "next/dist/bin/next",
+  );
   const server = spawn(process.execPath, [next, "start", "--port", `${port}`], {
     env: {
       ...process.env,

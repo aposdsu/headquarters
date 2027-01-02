@@ -411,7 +411,9 @@ const straight = (text: string) => text.replace(/[’‘]/g, "'");
 async function openMenuItems(page: Page) {
   const menu = page.locator('[role="menu"][data-state="open"]');
   await expect(menu).toBeVisible();
-  return (await menu.getByRole("menuitem").allInnerTexts()).map((n) => n.trim());
+  return (await menu.getByRole("menuitem").allInnerTexts()).map((n) =>
+    n.trim(),
+  );
 }
 
 async function expectFlash(page: Page, first: string, second: string) {
@@ -421,9 +423,9 @@ async function expectFlash(page: Page, first: string, second: string) {
     .poll(async () => straight((await main.innerText()) ?? ""))
     .toContain(second);
   await expect(
-    main.getByRole("link", { name: "Open feature switches" }).or(
-      main.getByRole("button", { name: "Open feature switches" }),
-    ),
+    main
+      .getByRole("link", { name: "Open feature switches" })
+      .or(main.getByRole("button", { name: "Open feature switches" })),
   ).toBeVisible();
   for (const name of ["Add an admin", "Invite the first admin"]) {
     await expect(page.getByRole("button", { name })).toHaveCount(0);
@@ -442,7 +444,9 @@ test("Confirm with only Invitations off, Admins says admins need Invitations, of
       asSystemAdmin(page, async () => {
         await page.goto(`${url}/system/admins`);
         await expect(
-          page.getByRole("main").getByRole("heading", { level: 1, name: "Admins" }),
+          page
+            .getByRole("main")
+            .getByRole("heading", { level: 1, name: "Admins" }),
         ).toBeVisible();
         await expectFlash(
           page,
@@ -474,7 +478,9 @@ test("Confirm with only Roles and grants off, Admins says admins need Roles and 
       asSystemAdmin(page, async () => {
         await page.goto(`${url}/system/admins`);
         await expect(
-          page.getByRole("main").getByRole("heading", { level: 1, name: "Admins" }),
+          page
+            .getByRole("main")
+            .getByRole("heading", { level: 1, name: "Admins" }),
         ).toBeVisible();
         await expectFlash(
           page,
