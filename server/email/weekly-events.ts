@@ -1,3 +1,4 @@
+import { memberName } from "../members/name.ts";
 import { TZDate } from "@date-fns/tz";
 import { addDays, getDay, set, startOfDay } from "date-fns";
 import { and, asc, gte, inArray, isNotNull, isNull, lt } from "drizzle-orm";
@@ -122,6 +123,7 @@ export function weeklyEventsHandlers({
       .select({
         id: members.id,
         firstName: members.firstName,
+        preferredFirstName: members.preferredFirstName,
         lastName: members.lastName,
         address: members.email,
       })
@@ -198,7 +200,7 @@ export function weeklyEventsHandlers({
       emails.push(
         weeklyEventsEmail({
           to: {
-            name: `${person.firstName} ${person.lastName}`,
+            name: memberName(person),
             address: person.address!,
           },
           lines: lines.map((l) => ({

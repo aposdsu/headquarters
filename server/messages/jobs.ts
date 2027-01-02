@@ -15,7 +15,6 @@ import {
   type Handler,
   type Step,
 } from "../jobs/outbox.ts";
-import { appUrl } from "../jobs/qstash.ts";
 import { resendChats } from "./chats.ts";
 import {
   accessPayload,
@@ -25,6 +24,7 @@ import {
   resendPayload,
   TRY_MS,
 } from "./queue.ts";
+import { signInOrigin } from "./origin.ts";
 import { callMessages, messagesService } from "./service.ts";
 import { GB, messagesSpace } from "./space.ts";
 import { loadChatState, loadMemberState, raiseChatVersion } from "./state.ts";
@@ -224,7 +224,11 @@ export async function sendSettings(
       body: {
         version,
         ...(posthog && { posthog }),
-        appUrl: new URL(appUrl("/")).origin,
+        appUrl: signInOrigin(),
+        ...(process.env.VERCEL_ENV === "preview" &&
+          process.env.VERCEL_AUTOMATION_BYPASS_SECRET && {
+            appBypass: process.env.VERCEL_AUTOMATION_BYPASS_SECRET,
+          }),
         appName: appName(await getChapterSettings(db)),
         spaceBytes: Math.round(spaceGb * GB),
       },

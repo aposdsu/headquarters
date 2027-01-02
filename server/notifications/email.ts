@@ -1,3 +1,4 @@
+import { memberName } from "../members/name.ts";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { appName, getChapterSettings } from "../chapter-settings.ts";
@@ -38,6 +39,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
         parts: notifications.parts,
         href: notifications.href,
         firstName: members.firstName,
+        preferredFirstName: members.preferredFirstName,
         lastName: members.lastName,
         address: members.email,
       })
@@ -83,7 +85,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
             memberId: row.memberId,
             kind: row.kind,
             to: {
-              name: `${row.firstName} ${row.lastName}`,
+              name: memberName(row),
               address: row.address,
             },
             subject: words.subject,
