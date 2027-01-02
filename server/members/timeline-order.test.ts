@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTimeline } from "../../server/members/timeline-order.ts";
+import { buildTimeline } from "./timeline-order.ts";
 
 const terms = [
   {
