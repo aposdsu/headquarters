@@ -183,7 +183,8 @@ it("records an unfinished upload the sweep deletes as HQ's change", async () => 
 it("adds what the messages service says its files took to the storage used", async () => {
   const w = await world();
   const me = await w.member();
-  await w.upload(me, "event-file", 700);
+  const file = await w.upload(me, "event-file", 700);
+  expect((await confirmUpload(w.db, me, { fileId: file })).ok).toBe(true);
   expect(await getStorageUsed(w.db)).toBe(700);
 
   await w.db
