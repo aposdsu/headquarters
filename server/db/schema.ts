@@ -446,6 +446,10 @@ export const terms = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     name: text("name").notNull().unique(),
+    // The term's address in links, given when it is made and never changed,
+    // so renaming or deleting another term can't move it. Null only on rows
+    // made outside the app.
+    slug: text("slug").unique(),
     startsOn: date("starts_on", { mode: "string" }).notNull(),
     // The term's last day, inclusive. Admins can change it.
     endsOn: date("ends_on", { mode: "string" }).notNull(),

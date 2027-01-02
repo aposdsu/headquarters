@@ -45,6 +45,21 @@ export async function loadToDo(
     can(access, permission) && (await isOn(db, feature, access));
   const none = (n: number) => (n ? null : `None for ${term.name}`);
   const rows: (ToDo | null)[] = [];
+  // The term's own row, read once and only when a row below needs it.
+  let loaded: Promise<{ on: string | null; slug: string }> | undefined;
+  const own = () =>
+    (loaded ??= db
+      .select({ on: terms.requirementsStartOn, slug: terms.slug })
+      .from(terms)
+      .where(eq(terms.id, term.id))
+      .then(async ([row]) => ({
+        on: row?.on ?? null,
+        // Only a term made outside the app has none stored.
+        slug:
+          row?.slug ??
+          (await listMoneyTerms(db)).find((t) => t.id === term.id)?.slug ??
+          term.id,
+      })));
 
   if (await may("groups-and-positions", "manage-groups-and-positions")) {
     const { all, filled } = await positionsFilled(db, term);
@@ -89,18 +104,13 @@ export async function loadToDo(
     }
   }
   if (await may("chapter-setup", "change-term-dates")) {
-    const [chosen] = await db
-      .select({ on: terms.requirementsStartOn })
-      .from(terms)
-      .where(eq(terms.id, term.id));
+    const chosen = await own();
     rows.push({
       title: "Choose when requirements start",
       href: startDayHref(term.id),
-      left: chosen?.on ? null : `Not chosen for ${term.name}`,
+      left: chosen.on ? null : `Not chosen for ${term.name}`,
     });
   }
-  const slug = async () =>
-    (await listMoneyTerms(db)).find((t) => t.id === term.id)?.slug ?? term.id;
   if (await may("dues", "manage-dues-and-fees")) {
     const [set] = await db
       .select({ termId: duesTerms.termId })
@@ -108,14 +118,14 @@ export async function loadToDo(
       .where(eq(duesTerms.termId, term.id));
     rows.push({
       title: "Set dues",
-      href: `/money/dues/${await slug()}`,
+      href: `/money/dues/${(await own()).slug}`,
       left: set ? null : `Not set for ${term.name}`,
     });
   }
   if (await may("ledger", "manage-the-ledger")) {
     rows.push({
       title: "Set budgets",
-      href: `/money?term=${await slug()}&tab=budgets`,
+      href: `/money?term=${(await own()).slug}&tab=budgets`,
       left: none(await db.$count(budgets, eq(budgets.termId, term.id))),
     });
   }
