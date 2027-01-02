@@ -29,10 +29,10 @@ export async function stubPush(
   answer: "granted" | "denied" = "granted",
   /**
    * Makes the push service reject subscribing with a DOMException of this
-   * name: `times` calls (default: every call). The calls made are counted in
+   * name: `times` calls. The calls made are counted in
    * localStorage under "test-subscribe-calls".
    */
-  failure?: { name: string; times?: number },
+  failure?: { name: string; times: number },
 ) {
   const device = newDevice();
   await page.addInitScript(
@@ -73,7 +73,7 @@ export async function stubPush(
       PushManager.prototype.subscribe = async (options) => {
         const calls = Number(store.getItem("test-subscribe-calls") ?? "0") + 1;
         store.setItem("test-subscribe-calls", String(calls));
-        if (failure && calls <= (failure.times ?? Infinity))
+        if (failure && calls <= (failure.times))
           throw new DOMException(
             "Registration failed - push service error",
             failure.name,
