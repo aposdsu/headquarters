@@ -6047,7 +6047,8 @@ test("Confirm quick repeated Hide filters and Show filters clicks followed at on
       await show(page).click();
       await expect
         .poll(shownOnReload(page, hide), {
-          message: "the last click, Show filters, is what shows after the reload",
+          message:
+            "the last click, Show filters, is what shows after the reload",
           timeout: 15_000,
         })
         .toBe(true);
