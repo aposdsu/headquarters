@@ -8,7 +8,11 @@ import {
   queueOfficerResetEmail,
 } from "../../email/password-reset.ts";
 import { accounts, admins, members } from "../../db/schema.ts";
-import { memberName, shownFirstName } from "../../members/name.ts";
+import {
+  memberName,
+  memberNameColumns,
+  shownFirstName,
+} from "../../members/name.ts";
 import { can } from "../../permissions/check.ts";
 import { resetOffer } from "../../forced-reset.ts";
 import { endGoogleSignIn } from "../../google/sign-in.ts";

@@ -9,7 +9,7 @@ import {
   terms,
 } from "../../db/schema.ts";
 import { followAccountTypes } from "../../dues-tasks.ts";
-import { memberName } from "../../members/name.ts";
+import { memberName, memberNameColumns } from "../../members/name.ts";
 import { queueResend } from "../../messages/queue.ts";
 import { unendedTermIds } from "../../members/removal.ts";
 import { can, loadAccess } from "../../permissions/check.ts";

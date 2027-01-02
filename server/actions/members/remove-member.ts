@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { accounts, members } from "../../db/schema.ts";
-import { memberName } from "../../members/name.ts";
+import { memberName, memberNameColumns } from "../../members/name.ts";
 import { removalImpact } from "../../members/removal-impact.ts";
 import { removeFromChapter } from "../../members/removal.ts";
 import { can, loadAccess } from "../../permissions/check.ts";
