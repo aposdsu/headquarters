@@ -41,7 +41,7 @@ export async function callAction<T extends Answer>(
 }
 
 /** The first sentence an action refused with, or null when it answered another way. */
-export function refusalOf(
+export function refusedWords(
   answer: (Answer & Record<string, unknown>) | null,
 ): string | null {
   if (!answer || answer.ok || answer.error !== "invalid-input") return null;

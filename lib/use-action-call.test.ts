@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: toastError } }));
 
-import { callAction, refusalOf } from "./use-action-call.ts";
+import { callAction, refusedWords } from "./use-action-call.ts";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -65,10 +65,10 @@ describe("callAction", () => {
   });
 });
 
-describe("refusalOf", () => {
+describe("refusedWords", () => {
   it("is the first sentence the action refused with", () => {
     expect(
-      refusalOf({
+      refusedWords({
         ok: false,
         error: "invalid-input",
         fieldErrors: { name: ["Enter a name."], other: ["No."] },
@@ -77,8 +77,8 @@ describe("refusalOf", () => {
   });
 
   it("is null for a success, a failure with no answer, or another refusal", () => {
-    expect(refusalOf({ ok: true, data: 1 })).toBeNull();
-    expect(refusalOf(null)).toBeNull();
-    expect(refusalOf({ ok: false, error: "closed" })).toBeNull();
+    expect(refusedWords({ ok: true, data: 1 })).toBeNull();
+    expect(refusedWords(null)).toBeNull();
+    expect(refusedWords({ ok: false, error: "closed" })).toBeNull();
   });
 });

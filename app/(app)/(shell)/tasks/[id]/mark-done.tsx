@@ -7,11 +7,11 @@ import { ActionBar } from "@/components/ui/details-panel";
 import { within15s, couldnt } from "@/lib/utils";
 import { actionBar, actionBarButton } from "../../groups/parts";
 import { tick, untick } from "../actions";
+import { CLOSED } from "../words";
 
 // A task's primary action for the member it's for: green "Mark as done", or
 // once done, "Mark as not done".
 
-const CLOSED = "This task has closed, so it can't be changed.";
 
 export function MarkDone({ id, done }: { id: string; done: boolean }) {
   const [busy, setBusy] = useState(false);
