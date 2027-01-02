@@ -5913,6 +5913,108 @@ test("Confirm in a window where the Filters column can't be drawn at its widest,
   }
 });
 
+for (const windowWidth of [1432, 1472]) {
+  test(`Confirm in a ${windowWidth}px window, End draws the filters as wide as they fit, every arrow press after it narrows the drawing at once, and the width saved is the width drawn`, async ({
+    browser,
+  }) => {
+    test.skip(onPhone(), "Computers only");
+    const { context, page, member } = await asNewMember(
+      browser,
+      `Squeezed${windowWidth}`,
+    );
+    try {
+      await wide(page, windowWidth);
+      await open(page, "month");
+      await expect(filtersColumn(page)).toBeVisible();
+      const edge = filtersEdge(page);
+      await hydrated(edge);
+      const drawnWidth = async () =>
+        Math.round((await filtersColumn(page).boundingBox())!.width);
+
+      const sent: number[] = [];
+      page.on("request", (request) => {
+        if (
+          request.url().includes("/api/events/sidebars") &&
+          request.method() === "POST"
+        ) {
+          const body = request.postData() ?? "";
+          for (const found of body.matchAll(/"[a-zA-Z]*[wW]idth"\s*:\s*(\d+)/g))
+            sent.push(Number(found[1]));
+        }
+      });
+
+      await edge.focus();
+      await page.keyboard.press("End");
+      await expect
+        .poll(async () => (await widthOf(edge)) === (await drawnWidth()), {
+          message: "End: the width the handle reports is the width drawn",
+        })
+        .toBe(true);
+      let drawn = await drawnWidth();
+      for (let press = 1; press <= 3; press += 1) {
+        await page.keyboard.press("ArrowLeft");
+        await expect
+          .poll(drawnWidth, {
+            timeout: 2_000,
+            message: `ArrowLeft press ${press} narrows the drawing by 16px at once`,
+          })
+          .toBe(drawn - 16);
+        drawn -= 16;
+        expect(await widthOf(edge), "the reported width is the drawn one").toBe(
+          drawn,
+        );
+      }
+
+      await expect
+        .poll(() => sent.at(-1), {
+          message: "the width sent to be saved is the width drawn",
+        })
+        .toBe(drawn);
+      await page.reload();
+      await expect(filtersColumn(page)).toBeVisible();
+      expect(
+        await drawnWidth(),
+        "after a reload the width drawn is the width last drawn",
+      ).toBe(drawn);
+      expect(member.email).toBeTruthy();
+    } finally {
+      await closeContext(context);
+    }
+  });
+}
+
+test("Confirm switching the view and reloading at once draws the view just picked, even when the save is slow", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page } = await asNewMember(browser, "QuickView");
+  try {
+    await page.route("**/*", async (route) => {
+      if ("next-action" in route.request().headers()) {
+        await new Promise((done) => setTimeout(done, 5_000));
+      }
+      await route.continue().catch(() => undefined);
+    });
+    await wide(page);
+    await open(page, "month");
+    expect(await currentView(page)).toBe("Month");
+
+    await clickReady(
+      page
+        .getByRole("radiogroup", { name: "View" })
+        .getByRole("radio", { name: "List", exact: true }),
+    );
+    await page.reload();
+    await page.unroute("**/*");
+    expect(
+      await currentView(page),
+      "the page draws the view picked just before the reload",
+    ).toBe("List");
+  } finally {
+    await closeContext(context);
+  }
+});
+
 test("Confirm Hide filters followed at once by a reload keeps the filters hidden, and the save that was in flight lands for another browser signed in as the member", async ({
   browser,
 }) => {
