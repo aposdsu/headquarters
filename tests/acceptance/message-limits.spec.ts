@@ -225,16 +225,23 @@ test(
     for (const to of ["top", "bottom"] as const) {
       await last.evaluate((el, to) => {
         let at: HTMLElement | null = el.parentElement;
-        while (at && !(at.scrollHeight > at.clientHeight + 1 &&
-          /auto|scroll/.test(getComputedStyle(at).overflowY))) {
+        while (
+          at &&
+          !(
+            at.scrollHeight > at.clientHeight + 1 &&
+            /auto|scroll/.test(getComputedStyle(at).overflowY)
+          )
+        ) {
           at = at.parentElement;
         }
         if (at) at.scrollTop = to === "top" ? 0 : at.scrollHeight;
       }, to);
       await page.waitForTimeout(100);
       const now = await lineBox();
-      expect(Math.abs(now.y - first.y), `the line with the list at ${to}`)
-        .toBeLessThan(1);
+      expect(
+        Math.abs(now.y - first.y),
+        `the line with the list at ${to}`,
+      ).toBeLessThan(1);
       await expect(line).toBeInViewport({ ratio: 1 });
     }
   },
