@@ -19,7 +19,7 @@ describe("callAction", () => {
 
   it("says the action couldn't finish when 15 seconds pass", async () => {
     vi.useFakeTimers();
-    const call = callAction(new Promise(() => {}), {
+    const call = callAction(new Promise<{ ok: boolean }>(() => {}), {
       failed: "Couldn't save the report.",
       background: true,
     });
@@ -31,9 +31,12 @@ describe("callAction", () => {
   });
 
   it("says try again when the server answered with an error", async () => {
-    const call = callAction(Promise.reject(new Error("boom")), {
-      failed: "Couldn't save the report.",
-    });
+    const call = callAction(
+      Promise.reject<{ ok: boolean }>(new Error("boom")),
+      {
+        failed: "Couldn't save the report.",
+      },
+    );
     expect(await call).toBeNull();
     expect(toastError).toHaveBeenCalledWith(
       "Couldn't save the report. Try again.",
@@ -41,7 +44,9 @@ describe("callAction", () => {
   });
 
   it("stays quiet about a failure when it has nothing to say", async () => {
-    expect(await callAction(Promise.reject(new Error("boom")), {})).toBeNull();
+    expect(
+      await callAction(Promise.reject<{ ok: boolean }>(new Error("boom")), {}),
+    ).toBeNull();
     expect(toastError).not.toHaveBeenCalled();
   });
 
