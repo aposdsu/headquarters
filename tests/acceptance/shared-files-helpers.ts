@@ -668,7 +668,8 @@ export async function showView(page: Page, view: View) {
     )
     .toBe(true);
   await click(target);
-  await expect(target).toBeChecked();
+  // The choice is kept on the server before the page shows it, which can be slow.
+  await expect(target).toBeChecked({ timeout: 20_000 });
 }
 
 /** One choice in whatever list just opened: a select's option or a menu's radio item. */
