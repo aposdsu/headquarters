@@ -25,6 +25,7 @@ const RECORD = [
   "server/actions/ledger.ts › downloadLedger",
   "server/announcements.ts › liveBanners",
   "server/announcements.ts › toViews",
+  "server/approvals.ts › listFormAnswers",
   "server/audit-log.ts › recordNameSql",
   "server/closing.ts › getClosingList",
   "server/closing.ts › listEventsToClose",
