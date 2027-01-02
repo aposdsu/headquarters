@@ -114,6 +114,17 @@ describe("a Google list that ends on page 3", () => {
     ]);
   });
 
+  it("finds that a calendar is public on the last page of its sharing list", async () => {
+    const lastIsPublic = (n: number) =>
+      n === 2
+        ? { items: [{ role: "reader", scope: { type: "default" } }] }
+        : acl(n);
+    expect(
+      await isPublicInGoogle(t.db, depsFor(google(3, lastIsPublic)), CALENDAR),
+    ).toBe(true);
+    expect(asked).toBe(3);
+  });
+
   it("brings back every page of a subscribed calendar's events, with the last page's name and sync token", async () => {
     const read = await readTheirEvents(
       t.db,
