@@ -63,7 +63,6 @@ import {
   acceptHeldSpot,
   cancelSignUp,
   leaveWaitingList,
-  saveView,
   setColor,
   setHidden,
   showGoogleCalendar,
@@ -379,7 +378,13 @@ export function EventsCalendar(props: Props) {
   const pick = (next: ViewName) =>
     startPicking(() => {
       setShownView(next);
-      void saveView({ screen: phone ? "phone" : "large", view: next });
+      // At once and kept alive, so a reload right after still finds it saved.
+      void fetch("/api/events/view", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ screen: phone ? "phone" : "large", view: next }),
+        keepalive: true,
+      }).catch(() => undefined);
       router.push(href(next, shownDate, shownShow));
     });
   const choose = (next: Show) =>

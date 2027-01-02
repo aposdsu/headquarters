@@ -311,10 +311,12 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     const step = e.shiftKey ? BIG_STEP : STEP;
-    if (e.key === "ArrowRight") set(asked + sign * step);
-    else if (e.key === "ArrowLeft") set(asked - sign * step);
+    // Narrowing starts from what is drawn, so it moves the column at once.
+    const by = (delta: number) => (delta < 0 ? width : asked) + delta;
+    if (e.key === "ArrowRight") set(by(sign * step));
+    else if (e.key === "ArrowLeft") set(by(-sign * step));
     else if (e.key === "Home") set(COLUMN_MIN);
-    else if (e.key === "End") set(COLUMN_MAX);
+    else if (e.key === "End") set(squeezed ? most : COLUMN_MAX);
     else if (e.key === "Enter") set(COLUMN_NORMAL, true, true);
     else return;
     e.preventDefault();
