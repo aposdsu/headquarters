@@ -20,6 +20,7 @@ DO $$
 BEGIN
   IF EXISTS (
     SELECT 1 FROM "grants" g
+    JOIN "terms" t ON t."id" = g."term_id" AND current_date BETWEEN t."starts_on" AND t."ends_on"
     JOIN "role_permissions" rp ON rp."role_id" = g."role_id" AND rp."permission" = 'suggest-events'
     WHERE g."member_id" IS NOT NULL AND g."needs_approval" = false
   ) THEN
