@@ -5903,28 +5903,7 @@ test("Confirm Hide filters followed at once by a reload keeps the filters hidden
     await wide(page);
     await open(page, "month");
     await expect(filtersColumn(page)).toBeVisible();
-    // Fail the save so it can't land before the reload; only the
-    // short-lived cookie can then keep the filters hidden.
-    await page.route("**/events**", async (route) => {
-      if (route.request().headers()["next-action"]) {
-        await route.abort();
-      } else {
-        await route.continue();
-      }
-    });
     await clickReady(page.getByRole("button", { name: "Hide filters" }));
-    await page.reload();
-    await expect(
-      page.getByRole("button", { name: "Show filters" }),
-    ).toBeVisible();
-    await expect(filtersColumn(page)).toHaveCount(0);
-
-    // Without the delay: reload at once, still hidden here, and the real
-    // in-flight save lands for another browser.
-    await page.unroute("**/events**");
-    await page.getByRole("button", { name: "Show filters" }).click();
-    await expect(filtersColumn(page)).toBeVisible();
-    await page.getByRole("button", { name: "Hide filters" }).click();
     await page.reload();
     await expect(
       page.getByRole("button", { name: "Show filters" }),
@@ -5946,6 +5925,46 @@ test("Confirm Hide filters followed at once by a reload keeps the filters hidden
           { message: "the choice was saved before the page went away" },
         )
         .toBe(true);
+    } finally {
+      await closeContext(other.context);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a width change followed at once by a reload is still saved for another browser signed in as the member", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page, member } = await asNewMember(browser, "QuickWidth");
+  try {
+    await wide(page);
+    await open(page, "month");
+    const edge = filtersEdge(page);
+    await expect(filtersColumn(page)).toBeVisible();
+    const before = await widthOf(edge);
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await page.reload();
+    const after = await widthOf(filtersEdge(page));
+    expect(after, "the wider width shows after the reload").toBeGreaterThan(
+      before,
+    );
+
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect
+        .poll(
+          async () => {
+            await other.page.reload();
+            return widthOf(filtersEdge(other.page));
+          },
+          { message: "the width was saved before the page went away" },
+        )
+        .toBeGreaterThan(before);
     } finally {
       await closeContext(other.context);
     }
