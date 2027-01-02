@@ -97,6 +97,16 @@ export async function neonUsage(
   return { ...value, periodStart: new Date(value.periodStart) };
 }
 
+/** Neon's last kept usage whatever its age, or null when none was ever kept. */
+export async function lastNeonUsage(db: Database): Promise<Usage | null> {
+  const kept = (await lastReadings(db, ["neon-usage"])).get("neon-usage");
+  if (!kept) return null;
+  const value = kept.value as Omit<Usage, "periodStart"> & {
+    periodStart: string;
+  };
+  return { ...value, periodStart: new Date(value.periodStart) };
+}
+
 function withinTime<T>(work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([

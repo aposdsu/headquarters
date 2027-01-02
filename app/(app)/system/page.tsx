@@ -88,7 +88,9 @@ export default async function SystemPage() {
                 </LimitsBox>
               }
             >
-              <ReadLimits readings={readings} />
+              <Suspense fallback={<LastLimits readings={readings} />}>
+                <ReadLimits readings={readings} />
+              </Suspense>
             </Suspense>
             <Suspense
               fallback={
@@ -137,11 +139,23 @@ async function ReadLimits({ readings }: { readings: Readings }) {
   );
 }
 
+/** The last numbers, shown while the new ones are still being asked for. */
+async function LastLimits({ readings }: { readings: Readings }) {
+  const reading = await readings.last;
+  return (
+    <LimitsBox>
+      {reading ? <Limits reading={reading} /> : <Loading bare />}
+    </LimitsBox>
+  );
+}
+
 /** "Checked at 9:41 AM." and what it says of the last backup. */
 async function Checked({ readings }: { readings: Readings }) {
+  // Waits for every reading, so "Checking now." stands here until they're in.
   const [timeZone, backups] = await Promise.all([
     readings.timeZone,
     readings.backups,
+    readings.all,
   ]);
   const at = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
   // The day the first backup runs, in the chapter's time zone.

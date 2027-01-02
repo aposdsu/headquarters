@@ -16,7 +16,7 @@ import {
   readUsage,
   type Usage,
 } from "./database-hours.ts";
-import { neonUsage } from "./services/readings.ts";
+import { lastNeonUsage, neonUsage } from "./services/readings.ts";
 import { newestBackupAt, nextBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
 import { failedJobs } from "./jobs/failed-jobs.ts";
@@ -260,10 +260,12 @@ export function startSystemPage(deps: Deps) {
     refusedAt: await errorsRefusedAt(db),
   })).then((r) => r ?? { read: false as const });
 
-  const all = Promise.all([
+  // The page's whole reading, with the database's as given: the fresh one, or
+  // the last kept one to show while the fresh one is still being asked for.
+  const combine = (databaseReading: typeof database) => Promise.all([
     zoneRead,
     timeZone,
-    database,
+    databaseReading,
     emails,
     jobs,
     storage,
@@ -363,6 +365,17 @@ export function startSystemPage(deps: Deps) {
     };
   });
 
+  const all = combine(database);
+  // What the page showed last time, for while `all` waits on Neon. Null when
+  // Neon was never read, or when the caller brings its own fetch.
+  const last = deps.fetch
+    ? Promise.resolve(null)
+    : attempt(() => lastNeonUsage(db)).then((usage) =>
+        usage
+          ? combine(readDatabase(() => Promise.resolve(usage), readAt, timeZone))
+          : null,
+      );
+
   return {
     readAt,
     timeZone,
@@ -377,6 +390,7 @@ export function startSystemPage(deps: Deps) {
     push,
     errors,
     all,
+    last,
   };
 }
 
