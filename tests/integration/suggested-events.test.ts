@@ -160,6 +160,7 @@ async function world() {
     listSuggestions(db, await loadAccess(db, who.memberId));
   return {
     db,
+    typeId: type!.id,
     suggester,
     officer,
     setter,
@@ -292,6 +293,20 @@ it("refuses to cancel a suggestion or put people on its list", async () => {
  * Whoever creates a requirement edits its calendar, and the one member set
  * both up, so they're taken off the first.
  */
+/** Lets Jordan's account type suggest on a requirement's calendar too. */
+async function suggestOn(
+  w: Awaited<ReturnType<typeof world>>,
+  requirementId: string,
+) {
+  const [calendar] = await w.db
+    .select({ id: s.calendars.id })
+    .from(s.calendars)
+    .where(eq(s.calendars.requirementId, requirementId));
+  await w.db
+    .insert(s.calendarSuggesters)
+    .values({ calendarId: calendar!.id, accountTypeId: w.typeId });
+}
+
 async function editsOnlySocial(w: Awaited<ReturnType<typeof world>>) {
   const [service] = await w.db
     .select({ id: s.calendars.id })
@@ -307,6 +322,7 @@ it("leaves a date on a calendar the officer can't edit waiting for its own edito
   const { id: social } = ok(
     await createRequirement(w.db, w.setter, { name: "Social", kind: "hours" }),
   );
+  await suggestOn(w, social);
   const id = await w.suggestWeekly();
   await editsOnlySocial(w);
   ok(
@@ -363,6 +379,7 @@ it("leads each officer from a passed date to the next one they can approve, and 
   const { id: social } = ok(
     await createRequirement(w.db, w.setter, { name: "Social", kind: "hours" }),
   );
+  await suggestOn(w, social);
   const id = await w.suggestWeekly();
   await editsOnlySocial(w);
   const [first, second, third] = await w.dates(id);
@@ -402,6 +419,7 @@ it("knows when a repeating suggestion has dates only other officers can decide",
   const { id: social } = ok(
     await createRequirement(w.db, w.setter, { name: "Social", kind: "hours" }),
   );
+  await suggestOn(w, social);
   const id = await w.suggestWeekly();
   await editsOnlySocial(w);
   ok(
