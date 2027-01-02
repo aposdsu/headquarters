@@ -375,7 +375,10 @@ export function EventsCalendar(props: Props) {
   const [shownView, setShownView] = useOptimistic(view);
   const [shownShow, setShownShow] = useOptimistic(show);
   const [shownDate, setShownDate] = useOptimistic(date);
-  const pick = (next: ViewName) =>
+  const pick = (next: ViewName) => {
+    // The address changes at once too: the page for it can be held up, and a
+    // reload in the meantime would otherwise draw the view before this one.
+    window.history.pushState(null, "", href(next, shownDate, shownShow));
     startPicking(() => {
       setShownView(next);
       // At once and kept alive, so a reload right after still finds it saved.
@@ -387,6 +390,7 @@ export function EventsCalendar(props: Props) {
       }).catch(() => undefined);
       router.push(href(next, shownDate, shownShow));
     });
+  };
   const choose = (next: Show) =>
     startPicking(() => {
       setShownShow(next);
