@@ -165,6 +165,19 @@ export function Nothing({
   );
 }
 
+/** What a list or chat says when the day's openings are used up, or null. */
+export function OpenedTooMany({ over }: { over: "list" | "chat" }) {
+  const { timeZone } = useMessages();
+  const until = useModel((state) => state.looksUntil);
+  if (until === null) return null;
+  const more = `You can open more after ${clockTime(until, timeZone)}. Nothing you typed is lost.`;
+  return over === "list" ? (
+    <Band icon={Clock}>{`You've opened a lot of chats today. ${more}`}</Band>
+  ) : (
+    <Nothing title="You can't open this chat right now.">{more}</Nothing>
+  );
+}
+
 export function CouldNotLoad({
   what,
   onRetry,
