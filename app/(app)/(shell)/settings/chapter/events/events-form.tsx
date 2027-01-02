@@ -362,7 +362,7 @@ function OpenEventsForm({
                 {
                   value: "organiser-and-chairs",
                   label: "The event's organiser and chairs",
-                  hint: "Others who can close events still can, from the Closing queue.",
+                  hint: "Others who can close events still can, from Requirements › Events to close.",
                 },
                 {
                   value: "everyone-who-can-close",
