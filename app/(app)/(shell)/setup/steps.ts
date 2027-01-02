@@ -200,9 +200,9 @@ export function readyRows(
   if (can.roles) {
     rows.push(
       ...whatsMissing(gap).map(({ text }) => ({
-        href: `/permissions?tab=grants&term=${id}`,
+        href: `/roles?term=${id}`,
         title: text,
-        detail: "Give them roles in Permissions, under Grants",
+        detail: "Assign roles to them in Role assignments",
       })),
     );
   }

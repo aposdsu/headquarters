@@ -729,7 +729,7 @@ async function markFinished() {
 const assignLink = (page: Page, termId: string) =>
   main(page).locator(`a[href="/groups/assign?term=${termId}"]`);
 const grantsLink = (page: Page, termId: string) =>
-  main(page).locator(`a[href="/permissions?tab=grants&term=${termId}"]`);
+  main(page).locator(`a[href="/roles?term=${termId}"]`);
 
 /** Each piece of text is on the page, after the one before it. */
 async function inOrder(page: Page, pieces: string[]) {
@@ -759,7 +759,7 @@ test("Confirm a finished checklist says when the officers have no roles for this
     "Nobody holds Treasurer in Fall 2026 yet.",
     noRoles(TREASURER, "Fall 2026"),
     "Name someone in Assign positions.",
-    "Give them roles in Permissions, under Grants.",
+    "Assign roles to them in Role assignments.",
   ]);
   await expect(main(page).getByText(noRoles(BOARD, "Fall 2026"))).toHaveCount(
     0,
@@ -780,11 +780,9 @@ test("Confirm a finished checklist says when the officers have no roles for this
   expect(await top(warning)).toBeGreaterThan(await top(finished));
   await shot(page, testInfo, "setup-finished-no-roles");
   const toGrants = grantsLink(page, THIS_TERM);
-  await expect(toGrants).toHaveText("Permissions, under Grants");
+  await expect(toGrants).toHaveText("Role assignments");
   await press(toGrants);
-  await expect(page).toHaveURL(
-    new RegExp(`/permissions\\?tab=grants&term=${THIS_TERM}$`),
-  );
+  await expect(page).toHaveURL(new RegExp(`/roles\\?term=${THIS_TERM}$`));
 });
 
 test("Confirm a finished checklist names who nobody holds and what the officers lack for a coming term, with links to fill and give them", async ({
@@ -843,10 +841,10 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
     `Nobody is on the executive board or holds Treasurer in ${name} yet.`,
     neither,
     "Name someone in Assign positions.",
-    "Give them roles in Permissions, under Grants.",
+    "Assign roles to them in Role assignments.",
   ]);
   await expect(assignLink(page, term)).toHaveText("Assign positions");
-  await expect(grantsLink(page, term)).toHaveText("Permissions, under Grants");
+  await expect(grantsLink(page, term)).toHaveText("Role assignments");
   await shot(page, testInfo, "setup-finished-term-empty");
 
   await hold(chapter!.position.id);
@@ -889,7 +887,7 @@ test("Confirm a finished checklist names who nobody holds and what the officers 
     `Nobody on the executive board can delete an account, set requirements, create tasks or do 4 other things in ${name}.`,
     `The Treasurer can't manage dues and fees in ${name}.`,
     "Name someone in Assign positions.",
-    "Give them roles in Permissions, under Grants.",
+    "Assign roles to them in Role assignments.",
   ]);
   await shot(page, testInfo, "setup-finished-term-some-missing");
 

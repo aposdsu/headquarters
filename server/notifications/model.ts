@@ -70,6 +70,7 @@ export const NOTIFICATION_ICONS = [
   "megaphone",
   "newspaper",
   "rotate-ccw",
+  "shield",
   "shopping-bag",
   "trash-2",
   "wallet",

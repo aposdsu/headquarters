@@ -417,10 +417,15 @@ const ROWS = [
 export type SettingKind = (typeof ROWS)[number]["id"];
 /** What happened, such as "spot-opened": a notification's `kind`. */
 export type NotificationKind =
-  (typeof ROWS)[number]["happenings"][number] | (typeof IN_HQ_ONLY)[number];
+  | (typeof ROWS)[number]["happenings"][number]
+  | (typeof IN_HQ_ONLY)[number]
+  | (typeof ALWAYS_ON)[number];
 
 /** What's only ever told in HQ, never pushed or emailed, so it has no row. */
 const IN_HQ_ONLY = ["report-looked-at", "sending-changed"] as const;
+/** What every admin is told, pushed and emailed whatever they chose, so it has no row. */
+export const ALWAYS_ON = ["admin-made"] as const;
+
 export const isInHqOnly = (kind: string) =>
   (IN_HQ_ONLY as readonly string[]).includes(kind);
 

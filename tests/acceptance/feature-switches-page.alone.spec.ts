@@ -945,7 +945,7 @@ const COVERS: Record<string, string> = {
     "Inviting by email, importing a spreadsheet, and accepting an invitation",
   roster: "The Members page, profiles, and the chapter's profile fields",
   "roles-and-grants":
-    "Permissions: roles, and giving them to people for a term",
+    "Permissions (roles), and Role assignments: assigning them to people for a term",
   requirements: "Manage requirements: what members owe each term",
 };
 

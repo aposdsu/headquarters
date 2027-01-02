@@ -84,12 +84,12 @@ export default async function SetupPage() {
           )}
           {gap.missing.length > 0 && (
             <>
-              Give them roles in{" "}
+              Assign roles to them in{" "}
               <Link
-                href={`/permissions?tab=grants&term=${gap.id}`}
+                href={`/roles?term=${gap.id}`}
                 className="text-link underline"
               >
-                Permissions, under Grants
+                Role assignments
               </Link>
               .
             </>

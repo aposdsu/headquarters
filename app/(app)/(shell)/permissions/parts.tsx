@@ -15,12 +15,12 @@ const KIND: Record<HolderKind, string> = {
 
 export const kindName = (kind: HolderKind) => KIND[kind];
 
-/** "Group: Executive Board · Spring 2027", or "Given to Alex Kim · Spring 2027". */
+/** "Group: Executive Board · Spring 2027", or "Assigned to Alex Kim · Spring 2027". */
 export function grantLine(holder: Holder, termName: string, leads?: boolean) {
   const who = leads
     ? `Leads ${holder.name}`
     : holder.kind === "member"
-      ? `Given to ${holder.name}`
+      ? `Assigned to ${holder.name}`
       : `${KIND[holder.kind]}: ${holder.name}`;
   return `${who} · ${termName}`;
 }

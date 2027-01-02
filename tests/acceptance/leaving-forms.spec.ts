@@ -368,17 +368,6 @@ const FORMS: [string, Form][] = [
   ],
   ["a new role", typing("/permissions/roles/new", "Name")],
   [
-    "a grant",
-    async (page, context) => {
-      await signIn(context, SEEDED.admin);
-      await page.goto("/permissions/grants/new");
-      const role = page.getByRole("combobox", { name: "Role", exact: true });
-      await role.selectOption({ label: "Event organiser" });
-      return () =>
-        expect(role.locator("option:checked")).toHaveText("Event organiser");
-    },
-  ],
-  [
     "Edit profile",
     async (page, context) => {
       const me = await makeMember({ lastName: `Own${tag()}`, signIn: true });

@@ -5,6 +5,8 @@ import type { Database } from "../db/index.ts";
 import { admins, invitations, members } from "../db/schema.ts";
 import { emailOwner, newLink, queueInvitationEmail } from "../invitations.ts";
 import { memberName, memberNameColumns } from "../members/name.ts";
+import { tellAdminMade } from "../notifications/admin-made.ts";
+import { selfGrantRefusal } from "../permissions/self-grant.ts";
 import {
   defineAction,
   defineSystemAction,
@@ -49,7 +51,9 @@ async function give(
     })
     .onConflictDoNothing()
     .returning({ memberId: admins.memberId });
-  return { id: memberId, name, changed: made.length > 0 };
+  const changed = made.length > 0;
+  if (changed) await tellAdminMade(tx, memberId, by);
+  return { id: memberId, name, changed };
 }
 
 async function take(tx: Database, memberId: string): Promise<Changed> {
@@ -75,21 +79,27 @@ const REMOVED = "Removed the admin role";
 export const addAdmin = defineAction({
   name: "admins.add",
   input,
-  permission: "change-permissions",
+  permission: "assign-roles",
   feature: "roles-and-grants",
   permissionGiversCheck: true,
-  run: ({ tx, actor, input }) =>
-    give(tx, input.memberId, { memberId: actor.memberId }),
+  assignsRoles: true,
+  run: async ({ tx, actor, input }) => {
+    if (input.memberId === actor.memberId) {
+      throw new InvalidInput("", selfGrantRefusal.admin);
+    }
+    return give(tx, input.memberId, { memberId: actor.memberId });
+  },
   audit: audit(GAVE),
 });
 
 export const removeAdmin = defineAction({
   name: "admins.remove",
   input,
-  permission: "change-permissions",
+  permission: "assign-roles",
   feature: "roles-and-grants",
   lastAdminCheck: true,
   permissionGiversCheck: true,
+  assignsRoles: true,
   run: ({ tx, input }) => take(tx, input.memberId),
   audit: audit(REMOVED),
 });

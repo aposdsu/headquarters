@@ -6,6 +6,7 @@ import type { World } from "../world.ts";
 const id = "90000000-0000-4000-8000-000000000001";
 const task = "90000000-0000-4000-8000-000000000002";
 const next = "90000000-0000-4000-8000-000000000003";
+const coverGrant = "90000000-0000-4000-8000-000000000009";
 const keptLink = (w: World) =>
   w.db.insert(w.tables.linkPreviews).values({
     url: "https://example.test/",
@@ -238,6 +239,28 @@ export default {
     refused: ["plain", "all-but:email-a-group"],
     saysYes: (answer) =>
       (answer as { data?: { count: number } }).data?.count === 1,
+  },
+  "/roles/actions.readGiveRoleOptions": {
+    who: "Assign roles",
+    allowed: ["only:assign-roles", "admin"],
+    refused: ["plain", "all-but:assign-roles"],
+    saysYes: (answer) => answer !== null,
+  },
+  "/roles/actions.readGrantCover": {
+    who: "Assign roles",
+    given: async (w) => {
+      const [role] = await w.db.select().from(w.tables.roles).limit(1);
+      await w.db.insert(w.tables.grants).values({
+        id: coverGrant,
+        roleId: role.id,
+        termId: w.term,
+        memberId: w.people.plain,
+      });
+    },
+    input: () => coverGrant,
+    allowed: ["only:assign-roles", "admin"],
+    refused: ["plain", "all-but:assign-roles"],
+    saysYes: (answer) => answer === 1,
   },
   // Old addresses: they only send people on, and the page there checks.
   "GET /groups/[id]": { who: "no sign-in", allowed: ["signed-out", "plain"] },
