@@ -28,6 +28,7 @@ import { listProfileFields } from "@/server/profile-fields";
 import { listTerms } from "@/server/terms";
 import { timeZoneSummary } from "@/lib/time-zones";
 import { getWaitlistSettings } from "@/server/waitlist";
+import { plural } from "@/lib/counted-words";
 
 // Which Settings groups the signed-in member can open, with each one's
 // summary line. Groups added later go here, each with its
@@ -81,7 +82,6 @@ export type SettingsGroup = {
   tone?: "danger" | "attention";
 };
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
   const access = await getRequestAccess();

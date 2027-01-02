@@ -38,6 +38,7 @@ import {
   type StarredItem,
 } from "./file-star";
 import { KindIcon } from "./kind-icon";
+import { plural } from "@/lib/counted-words";
 
 // The three ways the list shows its folders and files: rows on phones and
 // tablets, a table on desktop, and tiles (Large icons) at every width. Folders
@@ -83,13 +84,12 @@ const foldersOf = (items: ListItem[]) =>
 const filesOf = (items: ListItem[]) =>
   items.filter((item) => item.type === "file");
 
-const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** "1 folder, 6 files · Updated Mar 14", or "Empty". */
 function contents(folder: SharedFolderRow) {
   const held = [
-    folder.folderCount ? count(folder.folderCount, "folder") : "",
-    folder.fileCount ? count(folder.fileCount, "file") : "",
+    folder.folderCount ? plural(folder.folderCount, "folder") : "",
+    folder.fileCount ? plural(folder.fileCount, "file") : "",
   ].filter(Boolean);
   if (!held.length) return "Empty";
   return (

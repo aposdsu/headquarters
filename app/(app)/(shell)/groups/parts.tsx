@@ -8,8 +8,7 @@ import { cn } from "@/lib/utils";
 // that expands to names in a confirmation's "what changes" box, and the
 // detail page's two columns.
 
-export const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
+export { plural } from "@/lib/counted-words";
 
 export function Box({
   title,

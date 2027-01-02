@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { within15s } from "@/lib/utils";
 import { tryServiceNow } from "./try-now-action";
+import { plural } from "@/lib/counted-words";
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** Asks a service that refused HQ whether it still does. */
 export function TryNow({

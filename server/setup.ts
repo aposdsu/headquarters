@@ -33,6 +33,7 @@ import {
 } from "../lib/term-changes.ts";
 import { timeZoneSummary } from "../lib/time-zones.ts";
 import { allIn } from "./in-turn.ts";
+import { plural } from "../lib/counted-words.ts";
 
 // The setup checklist (/setup): what a new chapter still has to set up, and
 // the permissions finishing it gives. A step is done when HQ can see what it
@@ -87,7 +88,6 @@ export type SetupProgress = {
 
 export type Named = { id: string; name: string };
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 async function row(db: Database, name: string): Promise<string | undefined> {
   const [found] = await db

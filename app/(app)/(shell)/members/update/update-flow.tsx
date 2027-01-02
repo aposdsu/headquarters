@@ -29,6 +29,7 @@ import { useSteps } from "../use-steps";
 import { readFile } from "../import/read-csv";
 import { check, downloadList, runUpdate } from "./actions";
 import { byRow, Changes, Skipped } from "./changes";
+import { plural } from "@/lib/counted-words";
 
 // Update members from HQ's list, in three steps. The file is read in this
 // browser and kept only in this page's memory: HQ receives its cells, never
@@ -62,8 +63,6 @@ type Done = {
   email: EmailState;
 };
 
-const count = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
 
 /** The file changes more sign-in emails than can be changed today. */
 function TooManyToday({
@@ -77,7 +76,7 @@ function TooManyToday({
   nothingUpdated: boolean;
   onChooseAnother: () => void;
 }) {
-  const what = `This file changes ${count(changes, "sign-in email")}, and ${
+  const what = `This file changes ${plural(changes, "sign-in email")}, and ${
     left > 0
       ? `you can change ${left} more today.`
       : "today's limit for those is reached."
@@ -147,7 +146,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
     }
     setFile({
       name: chosen.name,
-      detail: `CSV · ${count(read.sheet.records.length, "person", "people")}`,
+      detail: `CSV · ${plural(read.sheet.records.length, "person", "people")}`,
     });
     const columns = read.sheet.columns.map((c) => c.name);
     if (!columns.some((c) => ID_HEADINGS.includes(c.trim().toLowerCase()))) {
@@ -184,7 +183,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   const heldCount = details.filter((d) => d.held).length;
   const invitations = details.filter((d) => d.effect && !d.held).length;
   const linked = members.filter((m) => m.details.some((d) => d.signsInWith));
-  const update = `Update ${count(members.length, "member")}`;
+  const update = `Update ${plural(members.length, "member")}`;
   const signIns = checked?.signInEmails;
   const tooMany = signIns && signIns.changes > signIns.left ? signIns : null;
   function chooseAnother() {
@@ -193,9 +192,9 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
   }
   const setsOff = [
     invitations > 0 &&
-      `${count(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out`,
+      `${plural(invitations, "invitation")} ${invitations === 1 ? "goes" : "go"} out`,
     linked.length > 0 &&
-      `${count(linked.length, "member gets", "members get")} a link to confirm a new sign-in email`,
+      `${plural(linked.length, "member gets", "members get")} a link to confirm a new sign-in email`,
   ].filter(Boolean);
 
   const { withCheck, question } = useAddressCheck();
@@ -333,12 +332,12 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
               {skippedRows > 0 && (
                 <span className="font-semibold text-danger-fg">
                   {" "}
-                  · {count(skippedRows, "row")} skipped
+                  · {plural(skippedRows, "row")} skipped
                 </span>
               )}
             </p>
             <p className={cn("text-fg-muted", TYPE.small)}>
-              {count(checked.unchanged, "row matches", "rows match")} what the
+              {plural(checked.unchanged, "row matches", "rows match")} what the
               app has.
             </p>
             <UnderlineTabs
@@ -393,7 +392,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
             >
               <DialogContent
                 title={`${update}?`}
-                description={`The app changes ${count(details.length, "detail")}.${setsOff.length ? ` ${setsOff.join(", and ")}.` : ""}`}
+                description={`The app changes ${plural(details.length, "detail")}.${setsOff.length ? ` ${setsOff.join(", and ")}.` : ""}`}
                 footer={
                   <>
                     <DialogClose asChild>
@@ -415,7 +414,7 @@ export function UpdateFlow({ canDownload }: { canDownload: boolean }) {
           <div className="mt-4 flex max-w-[640px] flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
             <Users aria-hidden className="size-6 text-fg-muted" />
             <p className={TYPE.sectionTitle}>
-              {count(done.updated, "member")} updated
+              {plural(done.updated, "member")} updated
             </p>
             {(done.held > 0 || done.links > 0) && (
               <p className="text-fg-muted">
