@@ -622,16 +622,19 @@ test("Confirm opening System reads its services again by itself and shows the la
       await setNeon({ mode: "hang", hours: 80 });
       const before = await neonReads();
       await expect(async () => {
-        await page.goto("/system");
+        // The load event waits for the whole stream, so look while it streams.
+        await page.goto("/system", { waitUntil: "commit" });
         await expect(page.getByText("Checking now.")).toBeVisible({
           timeout: 3_000,
         });
+        // The last numbers are there at the same time, not after the read.
+        await expect(databaseHours(page)).toHaveAttribute(
+          "aria-valuetext",
+          /71\.3 of 100 used/,
+          { timeout: 1_000 },
+        );
       }).toPass({ timeout: 60_000, intervals: [2_000] });
       expect(await neonReads()).toBeGreaterThan(before);
-      await expect(databaseHours(page)).toHaveAttribute(
-        "aria-valuetext",
-        /71\.3 of 100 used/,
-      );
 
       await setNeon({ mode: "ok" });
       await page.goto("/system");

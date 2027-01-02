@@ -490,6 +490,60 @@ test("Confirm editing a service's account saves it and records the change in the
   });
 });
 
+test("Confirm a service with no account recorded says Not recorded on its page and in the list, and Add account records it", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  const account = `ops-${Date.now()}@example.test`;
+  const db = getDb().$client;
+  const { rows: was } = await db.query(
+    "select account, others from service_accounts where service = 'neon'",
+  );
+  try {
+    await db.query("delete from service_accounts where service = 'neon'");
+    await asSystemAdmin(page, async () => {
+      await page.goto("/system/services");
+      await refresh(page);
+      if (isPhone(page))
+        await expect(lineOf(page, /Neon/)).toContainText(
+          "Account not recorded",
+        );
+      else
+        await expect(lineOf(page, /Neon/)).toContainText("Not recorded");
+
+      await page.goto("/system/services/neon");
+      await expect(page.getByText("Not recorded").first()).toBeVisible();
+      await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+      await shot(page, testInfo, "account-not-recorded");
+      await page.getByRole("button", { name: "Add account" }).click();
+      const form = page.getByRole("dialog", { name: /Account for Neon/ });
+      await expect(form).toBeVisible();
+      await form.getByLabel("Account").fill(account);
+      await form.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Account saved.")).toBeVisible();
+      await expect(form).toBeHidden();
+      await expect(page.getByText(account)).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add account" })).toHaveCount(
+        0,
+      );
+      await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
+
+      await page.goto("/system/services");
+      await refresh(page);
+      await expect(lineOf(page, /Neon/)).not.toContainText("not recorded");
+    });
+  } finally {
+    await db.query("delete from service_accounts where service = 'neon'");
+    if (was[0])
+      await db.query(
+        "insert into service_accounts (service, account, others) values ('neon', $1, $2)",
+        [was[0].account, was[0].others],
+      );
+    await putBack();
+  }
+});
+
 // A service's own page follows the same rules as Services: it reads that service
 // when it's opened and when someone comes back after more than a minute, shows
 // the last numbers with "Checking now." until the new ones arrive, and reads
