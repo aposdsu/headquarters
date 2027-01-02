@@ -101,3 +101,67 @@ test("Confirm each limit's line passes accessibility checks in light and dark", 
     }
   }
 });
+
+// ---- Starting chats and looking at chats ----
+
+const STARTED_TOO_MANY =
+  "You've started a lot of chats. Wait an hour and try again.";
+const dialog = (page: Page) => page.getByRole("dialog").last();
+const person = (page: Page, name: string) =>
+  dialog(page).getByRole("checkbox", { name: new RegExp(`^${name}\\b`) });
+
+async function openNewMessage(page: Page) {
+  await page.goto(`${PAGE}?moment=chats-hour-limit`);
+  await click(page.getByRole("button", { name: "New message", exact: true }));
+  await expect(dialog(page)).toBeVisible();
+}
+
+test("Confirm a group started after 20 chats in an hour says so in the dialog and keeps the people chosen", { tag: "@both" }, async ({
+  page,
+}, testInfo) => {
+  await openNewMessage(page);
+  await click(dialog(page).getByRole("button", { name: /^New group/ }));
+  await click(person(page, "Jordan Lee"));
+  await click(person(page, "Noah"));
+  await click(dialog(page).getByRole("button", { name: "Start group" }));
+
+  await expect(dialog(page).getByText(STARTED_TOO_MANY)).toBeVisible();
+  await expect(dialog(page).getByRole("heading", { name: "New group" })).toBeVisible();
+  await expect(person(page, "Jordan Lee")).toBeChecked();
+  await expect(person(page, "Noah")).toBeChecked();
+  await expect(
+    page.getByRole("textbox", { name: /^Message / }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "chats-hour-limit-group");
+  await checkAccessibility(page);
+});
+
+test("Confirm a one-person new message after 20 chats in an hour says so and stays open", { tag: "@both" }, async ({
+  page,
+}, testInfo) => {
+  await openNewMessage(page);
+  await click(dialog(page).getByRole("button", { name: /^Jordan Lee/ }));
+
+  await expect(dialog(page).getByText(STARTED_TOO_MANY)).toBeVisible();
+  await expect(dialog(page).getByRole("heading", { name: "New message" })).toBeVisible();
+  await shot(page, testInfo, "chats-hour-limit-one");
+  await checkAccessibility(page);
+});
+
+test("Confirm the list and a chat refused as too fast say they couldn't load, with Try again, and not that messages are paused", { tag: "@both" }, async ({
+  page,
+}, testInfo) => {
+  await page.goto(`${PAGE}?moment=looks-day-limit`);
+  await expect(page.getByText("Couldn't load your messages.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByText(/paused|limit for messages/i)).toHaveCount(0);
+  await shot(page, testInfo, "looks-day-limit-list");
+  await checkAccessibility(page);
+
+  await page.goto(`${PAGE}?moment=looks-day-limit&chat=jl`);
+  await expect(page.getByText("Couldn't load this chat.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(page.getByText(/paused|limit for messages/i)).toHaveCount(0);
+  await shot(page, testInfo, "looks-day-limit-chat");
+  await checkAccessibility(page);
+});
