@@ -106,12 +106,32 @@ async function world() {
     }
     return { memberId: m!.id };
   };
-  const suggester = await person("Jordan", "suggest-events");
+  const suggester = await person("Jordan");
   const officer = await person("Priya", "edit-all-calendars");
   const setter = await person("Robin", "set-requirements");
   const { id: requirementId } = ok(
     await createRequirement(db, setter, { name: "Service", kind: "hours" }),
   );
+  // Jordan can suggest on the requirement's calendar, through an account type.
+  const [calendar] = await db
+    .select({ id: s.calendars.id })
+    .from(s.calendars)
+    .where(eq(s.calendars.requirementId, requirementId));
+  const [type] = await db
+    .insert(s.accountTypes)
+    .values({ name: "Active" })
+    .returning();
+  await db.insert(s.memberAccountTypes).values({
+    memberId: suggester.memberId,
+    termId: term!.id,
+    accountTypeId: type!.id,
+  });
+  await db
+    .insert(s.calendarSuggesters)
+    .values({ calendarId: calendar!.id, accountTypeId: type!.id });
+  await db
+    .insert(s.chapterSettings)
+    .values({ name: "suggestingEvents", value: "true" });
   const input = {
     title: "Movie night",
     starts: "2027-03-02T19:00",
