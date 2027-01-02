@@ -73,7 +73,7 @@ export async function stubPush(
       PushManager.prototype.subscribe = async (options) => {
         const calls = Number(store.getItem("test-subscribe-calls") ?? "0") + 1;
         store.setItem("test-subscribe-calls", String(calls));
-        if (failure && calls <= (failure.times))
+        if (failure && calls <= failure.times)
           throw new DOMException(
             "Registration failed - push service error",
             failure.name,
