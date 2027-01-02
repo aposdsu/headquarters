@@ -374,3 +374,66 @@ test("Confirm without JavaScript both import pages say importing needs JavaScrip
   await shot(page, testInfo, "import needs javascript");
   await context.close();
 });
+
+async function previewOfNewEmail(
+  page: Page,
+  member: { id: string },
+  tab?: RegExp,
+) {
+  await page.goto(UPDATE);
+  await expectStep(page, 1, "Choose a file");
+  await page.locator('input[type="file"]').setInputFiles(
+    csvFile(
+      csv([
+        ["App ID", "Email"],
+        [member.id, `new-${tag()}@example.test`],
+      ]),
+    ),
+  );
+  await next(page, "Check changes");
+  await expectStep(page, 2, "Check changes");
+  if (tab) await click(page.getByRole("tab", { name: tab }));
+}
+
+test("Confirm the preview of a new sign-in email says Mary Ann signs in with her address when her first name has two words", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember({
+    firstName: "Mary Ann",
+    lastName: `Twowords${tag()}`,
+    signIn: true,
+  });
+  const officer = await officerWith(
+    "manage-the-roster",
+    "edit-member-details",
+    "force-a-password-reset",
+  );
+  await signIn(context, officer.email);
+  await previewOfNewEmail(page, member);
+  await expect(main(page).getByText(/Mary Ann signs in with /)).toBeVisible();
+  await expect(
+    main(page).getByText(/the email changes once Mary Ann opens it/),
+  ).toBeVisible();
+  await shot(page, testInfo, "update members two-word first name");
+});
+
+test("Confirm a refusal to change a sign-in email names Mary Ann when her first name has two words", async ({
+  context,
+  page,
+}, testInfo) => {
+  const member = await makeMember({
+    firstName: "Mary Ann",
+    lastName: `Refused${tag()}`,
+    signIn: true,
+  });
+  const officer = await officerWith("manage-the-roster", "edit-member-details");
+  await signIn(context, officer.email);
+  await previewOfNewEmail(page, member, /^Skipped/);
+  await expect(
+    main(page).getByText(
+      "Changing Mary Ann's sign-in email needs the permission to force a password reset.",
+    ),
+  ).toBeVisible();
+  await shot(page, testInfo, "update members two-word refusal");
+});

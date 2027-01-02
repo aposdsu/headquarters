@@ -645,3 +645,70 @@ test("Confirm a task saved with its answer lost, then changed and saved again, s
   await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]+\/edit/);
   await expect(page.getByLabel("Title")).toHaveValue(a.title);
 });
+
+const selected = (page: Page, tab: RegExp) =>
+  MAIN(page).getByRole("tab", { name: tab, selected: true });
+
+/** A task for a new member that the member has already ticked off. */
+async function doneTask(page: Page, context: Parameters<typeof signIn>[0]) {
+  const a = await newAudience();
+  await signIn(context, SEEDED.exec);
+  await createTask(page, a.title, a.type.name);
+  const taskId = (
+    await getDb().$client.query<{ id: string }>(
+      "select id from tasks where title = $1",
+      [a.title],
+    )
+  ).rows[0]!.id;
+  await getDb().$client.query(
+    "insert into task_completions (task_id, member_id) values ($1, $2)",
+    [taskId, a.member.id],
+  );
+  return { ...a, taskId };
+}
+
+test("Confirm choosing Done on Tasks puts ?tab=done in the address and a refresh opens Done, and ?tab=closed opens Closed", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const a = await doneTask(page, context);
+  const memberContext = await browser.newContext(testInfo.project.use);
+  try {
+    const mp = await memberContext.newPage();
+    await signIn(memberContext, a.member.email);
+    await mp.goto("/tasks");
+    await expect(selected(mp, /^To do/)).toBeVisible();
+    await MAIN(mp).getByRole("tab", { name: /^Done/ }).click();
+    await expect(mp).toHaveURL(/\/tasks\?(.*&)?tab=done(&|$)/);
+    await mp.reload();
+    await expect(selected(mp, /^Done/)).toBeVisible();
+    await expect(MAIN(mp).getByText(a.title)).toBeVisible();
+    await shot(mp, testInfo, "tasks-done-after-refresh");
+
+    await mp.goto("/tasks?tab=closed");
+    await expect(selected(mp, /^Closed/)).toBeVisible();
+    await mp.goto("/tasks?tab=nonsense");
+    await expect(selected(mp, /^To do/)).toBeVisible();
+  } finally {
+    await memberContext.close();
+  }
+});
+
+test("Confirm a shared link to a task in the panel opens the tab holding that task", async ({
+  browser,
+  context,
+  page,
+}, testInfo) => {
+  const a = await doneTask(page, context);
+  const memberContext = await browser.newContext(testInfo.project.use);
+  try {
+    const mp = await memberContext.newPage();
+    await signIn(memberContext, a.member.email);
+    await mp.goto(`/tasks?task=${a.taskId}`);
+    await expect(selected(mp, /^Done/)).toBeVisible();
+    await shot(mp, testInfo, "tasks-shared-link-tab");
+  } finally {
+    await memberContext.close();
+  }
+});

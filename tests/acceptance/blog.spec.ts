@@ -3361,3 +3361,28 @@ test("Confirm approving a post that was published before says only its author wa
   await expect(shown(/members were notified/i)).toHaveCount(0);
   await shot(page, testInfo, "approved-a-second-time");
 });
+
+test("Confirm sending back a post by a member whose first name has two words says Note to Mary Ann, not just Mary", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), SAME_AT_ANY_WIDTH);
+  const writer = await makeWriter("Mary Ann");
+  const publisher = await makePublisher();
+  const title = `Two words ${tag()}`;
+  await seedPost(writer, title, "submitted");
+
+  await signIn(context, publisher.email);
+  await page.goto("/blog");
+  await click(tab(page, /Waiting for approval/));
+  await click(titleLink(page, title));
+  await click(button(page, "Send back…"));
+  const dialog = page.getByRole("dialog", { name: `Send back ${title}` });
+  await expect(
+    dialog.getByText("Note to Mary Ann", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText("Say what to change. Mary Ann sees it above the post."),
+  ).toBeVisible();
+  await shot(page, testInfo, "send-back-two-word-first-name");
+});
