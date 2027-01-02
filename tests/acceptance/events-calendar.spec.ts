@@ -5654,7 +5654,7 @@ test("Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-
   }
 });
 
-test("Confirm in a window too narrow for both columns at their asked widths, a wider step saves no more than the window can draw, and the other column's saved width is left alone", async ({
+test("Confirm in a window too narrow for both columns at their asked widths, a wider step draws the filters wider while the right column gives way, a narrower step narrows at once, and both saved widths are the widths drawn", async ({
   browser,
 }) => {
   test.skip(onPhone(), "Computers only");
@@ -5701,49 +5701,54 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
     let saved = 0;
     let savedRight = 0;
 
-    await edge.focus();
-    let grew = 0;
-    for (let press = 0; press < 6; press++) {
-      const before = await widthOf(edge);
-      await page.keyboard.press("ArrowRight");
-      const after = await expect
-        .poll(() => widthOf(edge), { timeout: 1500 })
-        .toBeGreaterThan(before)
-        .then(
-          () => true,
-          () => false,
-        );
-      if (!after) break;
-      grew++;
-    }
-    expect(grew, "an ArrowRight press widens the drawn width").toBeGreaterThan(
-      0,
-    );
-    expect(grew, "the width stops growing").toBeLessThan(6);
-
-    await savedWidth();
-    expect(
-      saved,
-      "something wider than the drawn width is saved",
-    ).toBeGreaterThan(0);
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await inWideWindow(async ({ page: other }) => {
+    const keptAsDrawn = async (message: string) => {
       await expect
         .poll(
           async () => {
-            await other.reload();
-            return widthOf(filtersEdge(other));
+            await savedWidth();
+            return [saved, savedRight];
           },
-          { message: "presses past what can be drawn save nothing more" },
+          { message },
         )
-        .toBe(saved);
-      expect(
-        await widthOf(rightEdge(other)),
-        "the right column's saved width was never touched",
-      ).toBe(296);
-      expect(savedRight).toBe(296);
+        .toEqual([await widthOf(edge), await widthOf(rightEdge(page))]);
+    };
 
+    await edge.focus();
+    const drawn = await widthOf(edge);
+    const drawnRight = await widthOf(rightEdge(page));
+    expect(
+      Number(await edge.getAttribute("aria-valuemax")),
+      "there is room to widen",
+    ).toBeGreaterThan(drawn);
+    for (let press = 0; press < 3; press++) {
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "a wider step draws the filters column wider",
+      })
+      .toBeGreaterThan(drawn);
+    await expect
+      .poll(() => widthOf(rightEdge(page)), {
+        message: "the right column gives way to the wider filters column",
+      })
+      .toBeLessThan(drawnRight);
+    await keptAsDrawn("both saved widths equal the widths drawn");
+
+    // A narrower step then narrows the drawing at once.
+    const after = await widthOf(edge);
+    await edge.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "an ArrowLeft press narrows the drawn width at once",
+      })
+      .toBeLessThan(after);
+    await keptAsDrawn(
+      "after narrowing, both saved widths equal the drawn ones",
+    );
+
+    await inWideWindow(async ({ page: other }) => {
       const edgeHere = filtersEdge(other);
       await hydrated(edgeHere);
       await edgeHere.focus();
@@ -5753,34 +5758,7 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
           message: "Enter puts the normal 296px back",
         })
         .toBe(296);
-      expect(await widthOf(rightEdge(other))).toBe(296);
     });
-
-    // A fresh member, so the 1160 widening above can't have raised the drawn
-    // width to its maximum already.
-    const squeezed = await bothColumns(browser, "Squeezed");
-    try {
-      const sp = squeezed.page;
-      await wide(sp, 1120 + Math.round(taken));
-      await expect(filtersColumn(sp)).toBeVisible();
-      const edgeNarrow = filtersEdge(sp);
-      await expect
-        .poll(() => widthOf(edgeNarrow), {
-          message: "the filters are drawn narrower than the 296px asked",
-        })
-        .toBeLessThan(296);
-      const before = await widthOf(edgeNarrow);
-      await edgeNarrow.focus();
-      await sp.keyboard.press("ArrowRight");
-      await expect
-        .poll(() => widthOf(edgeNarrow), {
-          message:
-            "an ArrowRight press widens the drawn width; it is not stuck",
-        })
-        .toBeGreaterThan(before);
-    } finally {
-      await closeContext(squeezed.context);
-    }
   } finally {
     await closeContext(context);
   }
@@ -5817,21 +5795,29 @@ test("Confirm in a narrow window with the Filters column drawn at its most, Ente
 
     const askLess = async () => {
       await edge.focus();
-      await page.keyboard.press("ArrowLeft");
       await expect
         .poll(
           async () =>
             (await widthOf(edge)) ===
             Number(await edge.getAttribute("aria-valuemax")),
-          {
-            message:
-              "the asked width is below 296 yet the drawn width is the most the row can hold",
-          },
+          { message: "the drawn width is the most the row can hold" },
         )
         .toBe(true);
+      const before = await widthOf(edge);
+      expect(before, "the most the row can hold is under 296").toBeLessThan(
+        296,
+      );
+      await page.keyboard.press("ArrowLeft");
       await expect
-        .poll(savedWidth, { message: "the asked width is saved below 296" })
-        .toBeLessThan(296);
+        .poll(() => widthOf(edge), {
+          message: "one arrow narrows the drawing by 16px at once",
+        })
+        .toBe(before - 16);
+      await expect
+        .poll(savedWidth, {
+          message: "the width saved is the width drawn, below 296",
+        })
+        .toBe(before - 16);
     };
 
     await hydrated(edge);
@@ -5908,6 +5894,159 @@ test("Confirm in a window where the Filters column can't be drawn at its widest,
       await widthOf(edge),
       "a wider window doesn't draw wider than was last shown",
     ).toBe(max - 16);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+for (const windowWidth of [1432, 1472]) {
+  test(`Confirm in a ${windowWidth}px window, End draws the filters as wide as they fit, every arrow press after it narrows the drawing at once, and the width saved is the width drawn`, async ({
+    browser,
+  }) => {
+    test.skip(onPhone(), "Computers only");
+    const { context, page, member } = await asNewMember(
+      browser,
+      `Squeezed${windowWidth}`,
+    );
+    try {
+      await wide(page, windowWidth);
+      await open(page, "month");
+      await expect(filtersColumn(page)).toBeVisible();
+      const edge = filtersEdge(page);
+      await hydrated(edge);
+      const drawnWidth = async () =>
+        Math.round((await filtersColumn(page).boundingBox())!.width);
+
+      const sent: number[] = [];
+      page.on("request", (request) => {
+        if (
+          request.url().includes("/api/events/sidebars") &&
+          request.method() === "POST"
+        ) {
+          const body = request.postData() ?? "";
+          for (const found of body.matchAll(/"filtersWidth"\s*:\s*(\d+)/g))
+            sent.push(Number(found[1]));
+        }
+      });
+
+      await edge.focus();
+      const beforeEnd = await drawnWidth();
+      const most = Number(await edge.getAttribute("aria-valuemax"));
+      await page.keyboard.press("End");
+      if (beforeEnd < most) {
+        await expect
+          .poll(drawnWidth, {
+            message: "End draws the column wider than before",
+          })
+          .toBeGreaterThan(beforeEnd);
+      }
+      await expect
+        .poll(async () => (await widthOf(edge)) === (await drawnWidth()), {
+          message: "End: the width the handle reports is the width drawn",
+        })
+        .toBe(true);
+      let drawn = await drawnWidth();
+      await expect
+        .poll(() => sent.at(-1), {
+          message: "after End, the width saved is the width drawn",
+        })
+        .toBe(drawn);
+      for (let press = 1; press <= 3; press += 1) {
+        await page.keyboard.press("ArrowLeft");
+        const expected = Math.max(240, drawn - 16);
+        if (drawn > 240) {
+          await expect
+            .poll(drawnWidth, {
+              timeout: 2_000,
+              message: `ArrowLeft press ${press} narrows the drawing by 16px, down to 240px at least, at once`,
+            })
+            .toBe(expected);
+        } else {
+          expect(await drawnWidth(), "already at the 240px minimum").toBe(240);
+        }
+        drawn = expected;
+        expect(await widthOf(edge), "the reported width is the drawn one").toBe(
+          drawn,
+        );
+      }
+
+      await expect
+        .poll(() => sent.at(-1), {
+          message: "the width sent to be saved is the width drawn",
+        })
+        .toBe(drawn);
+      await page.reload();
+      await expect(filtersColumn(page)).toBeVisible();
+      expect(
+        await drawnWidth(),
+        "after a reload the width drawn is the width last drawn",
+      ).toBe(drawn);
+      expect(member.email).toBeTruthy();
+    } finally {
+      await closeContext(context);
+    }
+  });
+}
+
+test("Confirm switching the view and reloading at once draws the view just picked, even when the save is slow", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page } = await asNewMember(browser, "QuickView");
+  try {
+    // The server answers at once and the answer is held back on its way to the
+    // page: a slow response, so the page is reloaded while the save is still
+    // in flight from its point of view.
+    const answered: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    let reachedServer = () => {};
+    const saved = new Promise<void>((done) => {
+      reachedServer = done;
+    });
+    await page.route("**/*", async (route) => {
+      if (new URL(route.request().url()).pathname === "/api/events/view") {
+        const response = await route.fetch().catch(() => undefined);
+        if (!response) return;
+        answered.push(`${response.status()} ${await response.text()}`);
+        reachedServer();
+        await held;
+        await route.fulfill({ response }).catch(() => undefined);
+        return;
+      }
+      await route.continue().catch(() => undefined);
+    });
+    await wide(page);
+    await open(page, "month");
+    expect(await currentView(page)).toBe("Month");
+
+    await clickReady(
+      page
+        .getByRole("radiogroup", { name: "View" })
+        .getByRole("radio", { name: "List", exact: true }),
+    );
+    await Promise.race([
+      saved,
+      new Promise((_, fail) =>
+        setTimeout(
+          () => fail(new Error("the view was never sent to the server")),
+          3_000,
+        ),
+      ),
+    ]);
+    const reloaded = page.reload();
+    release();
+    await reloaded;
+    await page.unroute("**/*");
+    expect(answered, "the server saved the view").toEqual([
+      expect.stringMatching(/^200 /),
+    ]);
+    expect(
+      await currentView(page),
+      "the page draws the view picked just before the reload",
+    ).toBe("List");
   } finally {
     await closeContext(context);
   }
