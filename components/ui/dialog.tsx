@@ -18,11 +18,11 @@ import { flushSync } from "react-dom";
 import { buttonClass } from "@/components/ui/button";
 import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
-import { useVisualViewportRoom } from "@/lib/use-visual-viewport-room";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { ButtonGroup, plainCancel, type ButtonWeight } from "./button-group";
 import { DialogError, KEEPS_ERROR } from "./dialog-error";
+import { KeepInView } from "./keep-in-view";
 import { useReturnFocus } from "./return-focus";
 
 // shadcn/ui's Dialog: a sheet from
@@ -87,7 +87,6 @@ export function DialogContent({
   const [asking, setAsking] = useState(false);
   const id = useId();
   const inside = use(Inside);
-  useVisualViewportRoom(!inside);
   const content = useRef<HTMLDivElement>(null);
   /** The control last used, to go back to after "Keep editing". */
   const lastUsed = useRef<HTMLElement>(null);
@@ -185,6 +184,7 @@ export function DialogContent({
         {...props}
       >
         {noteOpener}
+        {!inside && <KeepInView />}
         <div
           aria-hidden
           className="mx-auto mt-2 h-1 w-8 shrink-0 rounded-full bg-border-default md:hidden"

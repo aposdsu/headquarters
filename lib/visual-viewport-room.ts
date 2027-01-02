@@ -46,8 +46,9 @@ const watching = new WeakMap<object, number>();
 /**
  * Publishes the visible area until the returned function is called. Several
  * watchers share the variables; the last to leave removes them.
- * `resetScroll` is for a box that covers the whole page: the page is kept from
- * scrolling behind it, as the phone does to bring a field into sight.
+ * `resetScroll` is for a box that covers the whole page: the page is held
+ * where it was, not scrolled behind the box as the phone does to bring a field
+ * into sight.
  */
 export function watchVisualViewport(
   win: ViewportWindow,
@@ -59,8 +60,12 @@ export function watchVisualViewport(
   const root = doc.documentElement;
   watching.set(root, (watching.get(root) ?? 0) + 1);
 
+  const x = win.scrollX;
+  const y = win.scrollY;
   const fit = () => {
-    if (resetScroll && (win.scrollX || win.scrollY)) win.scrollTo(0, 0);
+    if (resetScroll && (win.scrollX !== x || win.scrollY !== y)) {
+      win.scrollTo(x, y);
+    }
     if (view.scale > ZOOMED) return;
     root.style.setProperty(HEIGHT, `${view.height}px`);
     root.style.setProperty(TOP, `${view.offsetTop}px`);
