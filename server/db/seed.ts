@@ -314,14 +314,12 @@ export async function seed(
       { name: "venmoAccount", value: "@chapter-store" },
       { name: CHAIR_ROW, value: seedRoles.chair.id },
     ]);
-    await tx
-      .insert(terms)
-      .values(
-        Object.values(seededTerms).map((t) => ({
-          ...t,
-          slug: termSlug(t.name),
-        })),
-      );
+    await tx.insert(terms).values(
+      Object.values(seededTerms).map((t) => ({
+        ...t,
+        slug: termSlug(t.name),
+      })),
+    );
     await tx.insert(accountTypes).values(Object.values(seedAccountTypes));
     const { pnm, active, alumni } = seedAccountTypes;
     await tx.insert(memberAccountTypes).values(
