@@ -47,7 +47,12 @@ type Columns = {
   room: Record<Side, boolean>;
   /** The row that holds the columns and the calendar, measured by the calendar. */
   setRoom: (room: number) => void;
-  setWidth: (side: Side, width: number, keep: boolean) => void;
+  setWidth: (
+    side: Side,
+    width: number,
+    keep: boolean,
+    settle?: boolean,
+  ) => void;
   /** How many filters are on, for the button that brings the column back. */
   filtersOn: number;
   setFiltersOn: (count: number) => void;
@@ -159,8 +164,43 @@ export function SummaryProvider({
     setHidden(next);
     setSummaryOpen(false);
   };
-  const setWidth = (side: Side, width: number, keep: boolean) => {
-    const next = { ...widths, [side]: Math.round(width) };
+  /**
+   * The width asked for is lowered to the width the window then draws, so what
+   * is kept is what is drawn; with both columns shown, widening one squeezes
+   * the other, and the two would otherwise be drawn narrower than asked.
+   */
+  const settled = (side: Side, width: number) => {
+    let asked = width;
+    for (let i = 0; i < 12; i += 1) {
+      const drawn = fitColumns({
+        room,
+        filters: hidden.filters
+          ? null
+          : side === "filters"
+            ? asked
+            : widths.filters,
+        summary: hidden.summary
+          ? null
+          : side === "summary"
+            ? asked
+            : widths.summary,
+      })[side];
+      if (drawn === null || drawn >= asked) break;
+      asked = Math.max(COLUMN_MIN, drawn);
+      if (asked === COLUMN_MIN) break;
+    }
+    return asked;
+  };
+  const setWidth = (
+    side: Side,
+    width: number,
+    keep: boolean,
+    settle = false,
+  ) => {
+    const next = {
+      ...widths,
+      [side]: Math.round(settle ? settled(side, width) : width),
+    };
     setWidths(next);
     if (!keep) return;
     // Held arrow keys save once they stop, not on every press.
@@ -306,7 +346,7 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
       widening && !squeezed ? Math.max(asked, Math.min(next, most)) : next;
     const clamped = Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, limited));
     if (drag.current) drag.current.last = clamped;
-    setWidth(side, clamped, save);
+    setWidth(side, clamped, save, !reset);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
