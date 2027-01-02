@@ -36,7 +36,7 @@ export function actionWrites(
   // A folder beside an action file holds the parts that file re-exports.
   const files = readdirSync(join(root, folder), { recursive: true })
     .map(String)
-    .filter((f) => f.endsWith(".ts"))
+    .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
     .map((f) => join(root, folder, f));
   const program = ts.createProgram(files, { ...options, noEmit: true });
   const checker = program.getTypeChecker();

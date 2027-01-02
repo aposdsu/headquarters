@@ -5,12 +5,12 @@ import {
   hasName,
   mappedRows,
   readCsv,
-} from "../../app/(app)/(shell)/members/import/read-csv.ts";
+} from "./read-csv.ts";
 import {
   exportDate,
   isApoonlineExport,
   readExportRow,
-} from "../../server/members/apoonline-export.ts";
+} from "@/server/members/apoonline-export.ts";
 
 function sheetOf(text: string) {
   const read = readCsv(text);
