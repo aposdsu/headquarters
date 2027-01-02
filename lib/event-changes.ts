@@ -27,8 +27,7 @@ export const changedKey = (part: EventPart) => `changed.${part}`;
 /** Beside it, who changed it: their name, "Someone else" or "You". */
 export const changedByKey = (part: EventPart) => `by.${part}`;
 
-export const RELOAD_TO_SEE =
-  "This has changed since you opened it. Reload the page to see it.";
+export { RELOAD_TO_SEE } from "./failed-words.ts";
 /** What the form says first, before each part to choose for. */
 export const CHANGED_MEANWHILE =
   "This changed while you had it open, so nothing was saved.";
