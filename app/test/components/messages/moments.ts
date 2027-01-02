@@ -39,7 +39,9 @@ export type Moment =
   | "search-slow"
   | "change-too-fast"
   | "change-day-limit"
-  | "links-day-limit";
+  | "links-day-limit"
+  | "chats-hour-limit"
+  | "looks-day-limit";
 
 export type Staged = Connection & {
   /** Lets go of everything that was waiting for an answer. */
@@ -109,7 +111,7 @@ export function stage(
   });
 
   /** Whether this command is answered as usual, refused, or not yet. */
-  function treat({ type }: Command): "refuse" | "not-found" | "hold" | null {
+  function treat({ type }: Command): "refuse" | "not-found" | "hold" | "too-fast" | null {
     switch (moment) {
       case "loading":
         return type === "list" ? "hold" : null;
@@ -119,6 +121,8 @@ export function stage(
         return type === "open" ? "hold" : null;
       case "chat-failed":
         return type === "open" ? "refuse" : null;
+      case "looks-day-limit":
+        return type === "list" || type === "open" ? "too-fast" : null;
       case "cannot-open":
         return type === "open" ? "not-found" : null;
       case "no-answer":
