@@ -5465,9 +5465,8 @@ test("Confirm Hide filters gives the calendar the column's space, Show filters b
 
     // The right column's choice is its own.
     await savedSidebars(page, () =>
-      clickUntil(
-        page.getByRole("button", { name: "Show filters, 2 on" }),
-        () => expect(aside).toBeVisible(),
+      clickUntil(page.getByRole("button", { name: "Show filters, 2 on" }), () =>
+        expect(aside).toBeVisible(),
       ),
     );
     await savedSidebars(page, () =>
