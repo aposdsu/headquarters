@@ -249,6 +249,11 @@ export default {
     }),
     allowed: ["plain"],
   },
+  "POST /api/events/view": {
+    who: "everyone",
+    input: () => ({ body: { screen: "large", view: "month" } }),
+    allowed: ["plain"],
+  },
   "preferences.savePreference": {
     who: "everyone",
     input: () => ({
