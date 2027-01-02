@@ -12,6 +12,10 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
   }
   const value: unknown = await request.json().catch(() => null);
-  const result = await saveCalendarView(getDb(), await getRequestActor(), value);
+  const result = await saveCalendarView(
+    getDb(),
+    await getRequestActor(),
+    value,
+  );
   return Response.json(result, { headers: { "Cache-Control": "no-store" } });
 }
