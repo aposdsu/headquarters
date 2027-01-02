@@ -74,6 +74,7 @@ The order inside the milestone, so that each step stands on the one before:
    - The position picker lists only people already in HQ, current members before alumni, with no inviting from it, and a position can be moved to another group without making it again, from the current term onward, with past terms keeping the old group (Kingsley's decisions, 2026-12-09).
    - Who leads each group, a position on the executive board, whose holder is part of the group; and Groups and positions as one page, with each position's holders in every term, names kept by term, and disabling (Kingsley's decision, 2026-12-29).
    - Last-admin protection.
+   - "Assign roles", the permission that decides who gives or takes away any role, the admin role included; nobody gives a role to themselves, and every admin is told when someone is made one (client decision, 2026-12-31).
    - Position dates: next term's holders added early, position accounts, and permissions that end on the term's last day. Transitions themselves come with tasks in milestone 3.
    - The screen that shows where each permission comes from.
 5. **Members:**

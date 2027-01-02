@@ -5,13 +5,15 @@ import { Box } from "../../../../../groups/parts";
 export default function Loading() {
   return (
     <div className="flex flex-col gap-4" aria-busy>
-      {["Positions", "Roles given", "Requirements", "Statuses"].map((title) => (
-        <Box key={title} title={title}>
-          <li>
-            <SkeletonRows />
-          </li>
-        </Box>
-      ))}
+      {["Positions", "Role assignments", "Requirements", "Statuses"].map(
+        (title) => (
+          <Box key={title} title={title}>
+            <li>
+              <SkeletonRows />
+            </li>
+          </Box>
+        ),
+      )}
     </div>
   );
 }

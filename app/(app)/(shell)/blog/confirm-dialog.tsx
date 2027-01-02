@@ -28,6 +28,7 @@ export function ConfirmDialog({
       <DialogContent
         title={title}
         description={children}
+        footerWeight={danger ? "equal" : undefined}
         footer={
           <>
             <DialogClose asChild>

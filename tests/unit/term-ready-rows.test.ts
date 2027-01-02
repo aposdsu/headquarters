@@ -35,7 +35,7 @@ const lacks = (
   permissions: string[],
   more: Partial<Gap["missing"][number]> = {},
 ) => ({ who, all: false, admins: false, permissions, ...more });
-const GRANTS = "/permissions?tab=grants&term=spring";
+const GRANTS = "/roles?term=spring";
 const ASSIGN = "/groups/assign?term=spring";
 const money = lacks("treasurer", ["Manage dues and fees", "Manage the ledger"]);
 
@@ -61,12 +61,12 @@ it("gives each thing a row without the term, which the box's header says", () =>
       href: GRANTS,
       title:
         "Apart from admins, nobody on the executive board can manage shared files",
-      detail: "Give them roles in Permissions, under Grants",
+      detail: "Assign roles to them in Role assignments",
     },
     {
       href: GRANTS,
       title: "The Treasurer can't manage dues and fees or manage the ledger",
-      detail: "Give them roles in Permissions, under Grants",
+      detail: "Assign roles to them in Role assignments",
     },
   ]);
 });

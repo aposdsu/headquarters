@@ -19,6 +19,41 @@ const nextConfig: NextConfig = {
     agentFeedback: false,
   },
   cacheComponents: true,
+  // Grants and admins moved from Permissions to Role assignments.
+  async redirects() {
+    const tab = (value: string) => [
+      { type: "query" as const, key: "tab", value },
+    ];
+    return [
+      {
+        source: "/permissions/grants",
+        destination: "/roles",
+        permanent: false,
+      },
+      {
+        source: "/permissions/grants/new",
+        destination: "/roles",
+        permanent: false,
+      },
+      {
+        source: "/permissions/admins",
+        destination: "/roles?tab=admins",
+        permanent: false,
+      },
+      {
+        source: "/permissions",
+        has: tab("grants"),
+        destination: "/roles",
+        permanent: false,
+      },
+      {
+        source: "/permissions",
+        has: tab("admins"),
+        destination: "/roles?tab=admins",
+        permanent: false,
+      },
+    ];
+  },
   // PDF.js draws shared PDFs' first pages for their thumbnails. It loads its
   // own files by path, so it stays outside the bundle.
   serverExternalPackages: ["pdfjs-dist", "@napi-rs/canvas"],

@@ -68,7 +68,7 @@ test("Confirm the Permissions page offers no System page access or Change featur
   await page.goto("/permissions");
   await expect(page.getByText(/System page access/i)).toHaveCount(0);
   await expect(page.getByText(/Change feature switches/i)).toHaveCount(0);
-  await page.goto("/permissions?tab=admins");
+  await page.goto("/roles?tab=admins");
   await expect(page.getByText(/System page access/i)).toHaveCount(0);
   await expect(page.getByText(/Who else can/i)).toHaveCount(0);
 });

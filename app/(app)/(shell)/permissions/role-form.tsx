@@ -186,7 +186,7 @@ function OpenRoleForm({
     <form onSubmit={submit} noValidate className="pb-17.25 lg:pb-0">
       {leaving.question}
       <NeedsJavaScript>
-        Saving a role needs JavaScript. Turn it on in your browser to save it.
+        This page needs JavaScript. Turn it on in your browser.
       </NeedsJavaScript>
       <div className="flex flex-col gap-6">
         <Field
@@ -358,7 +358,7 @@ export function DeleteRole({ role }: { role: RoleFormRole }) {
   const people = plural(role.covers, "person", "people");
   const description =
     n === 0
-      ? "It isn't granted to anyone, so nobody loses anything."
+      ? "Not granted to anyone."
       : n === 1
         ? `Its 1 grant goes with it, and the ${people} it covers ${role.covers === 1 ? "loses" : "lose"} these permissions on their next action.`
         : `Its ${n} grants go with it, and the ${people} they cover ${role.covers === 1 ? "loses" : "lose"} these permissions on their next action.`;

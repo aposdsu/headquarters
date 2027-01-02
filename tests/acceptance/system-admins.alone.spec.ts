@@ -117,7 +117,7 @@ test("Confirm Admins in a new copy says No admins yet, has no Add an admin in it
         ).toBeVisible();
         await expect(
           main.getByText(
-            "The first admin sets up the chapter: its terms, members and permissions. Invite them by email; they join as a member and are an admin from the start.",
+            "Invite the first admin by email to set up the chapter.",
           ),
         ).toBeVisible();
         await expect(

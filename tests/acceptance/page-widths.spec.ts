@@ -111,6 +111,7 @@ const pages = (made: Awaited<ReturnType<typeof arrange>>): Visit[] => [
   { name: "An event", path: `/events/${made.eventId}`, width: "lists" },
   { name: "Leaderboards", path: "/leaderboards", width: "lists" },
   { name: "Permissions", path: "/permissions", width: "lists" },
+  { name: "Role assignments", path: "/roles", width: "lists" },
   { name: "Announcements", path: "/announcements", width: "feed" },
   {
     name: "Manage announcements",
@@ -262,7 +263,7 @@ test("Confirm changing tabs changes the width of neither the top bar nor the con
       width: "feed",
       besideAsOpened: true,
     },
-    { path: "/permissions", tabs: [/^Grants/, /^Admins/], width: "lists" },
+    { path: "/roles", tabs: [/^Assignments/, /^Admins/], width: "lists" },
     {
       path: "/announcements/manage",
       tabs: [/^Scheduled/, /^Posted/],

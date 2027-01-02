@@ -9,7 +9,7 @@ import { SEEDED, click, isPhone, needsDatabase, shot } from "./shell-helpers";
 import { answerDiscard, expectNoDialog } from "./discard-helpers";
 import { main, makeMember, tag } from "./roster-helpers";
 
-// The Admins tab under Permissions. Who can change what, the last-admin
+// The Admins tab of Role assignments. Who can change what, the last-admin
 // refusals in every action, and terms leaving the role alone are tested in
 // admin-role.test.ts (Vitest).
 //
@@ -18,8 +18,8 @@ import { main, makeMember, tag } from "./roster-helpers";
 // while another expects there to be only one. Each test makes its own members (a random tag in the last
 // name) and removes the admin rows it made.
 //
-// Assumed from the design: the tab is /permissions?tab=admins and is named
-// "Admins" followed by its count. Add an admin is a dialog (a sheet on phones)
+// Assumed from the design: the Admins tab is on Role assignments, /roles?tab=admins,
+// and is named "Admins" followed by its count. Add an admin is a dialog (a sheet on phones)
 // with a picker (a combobox whose results are options named by the member's
 // name). A row's "..." button is named "More for {name}".
 
@@ -47,8 +47,11 @@ const dialog = (page: Page) =>
 const nameOf = (m: { lastName: string }) => `Pat ${m.lastName}`;
 
 async function openAdmins(page: Page) {
-  await page.goto("/permissions?tab=admins");
-  await click(page.getByRole("tab", { name: /^Admins/ }));
+  await page.goto("/roles?tab=admins");
+  await expect(page.getByRole("tab", { name: /^Admins/ })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
 }
 
 test("Confirm an admin finds the Admins tab with its explanation, the seeded admin as a row and the Add an admin button", async ({
@@ -60,7 +63,7 @@ test("Confirm an admin finds the Admins tab with its explanation, the seeded adm
   const m = main(page);
   await expect(
     m.getByText(
-      "Admins can change everyone's permissions. The role has no term, and hand-overs never change it.",
+      "Admins can change everyone's permissions. The role doesn't end with the term.",
     ),
   ).toBeVisible();
   await expect(m.getByText("Riley Nguyen", { exact: true })).toBeVisible();
@@ -146,9 +149,7 @@ test("Confirm an admin gives the admin role to an alum with an HQ account by nam
       confirm.getByRole("heading", { name: `Remove ${name} as an admin?` }),
     ).toBeVisible();
     await expect(
-      confirm.getByText(
-        "They lose every admin permission now. Anything else they've been granted stays. This is recorded in the audit log.",
-      ),
+      confirm.getByText("They lose admin permissions now. Other grants stay."),
     ).toBeVisible();
     await shot(page, testInfo, "remove-admin-confirmation");
     await click(confirm.getByRole("button", { name: "Remove admin" }));
@@ -164,7 +165,7 @@ test("Confirm an admin gives the admin role to an alum with an HQ account by nam
   }
 });
 
-test("Confirm the Admin role's page has no form and links to the Admins tab", async ({
+test("Confirm the Admin role's page has no form and links to Role assignments", async ({
   context,
   page,
 }) => {
@@ -173,9 +174,9 @@ test("Confirm the Admin role's page has no form and links to the Admins tab", as
   await click(main(page).getByRole("link", { name: /^Admin/ }));
   await expect(
     page.getByText(
-      "Admins have every permission. The role is given by name on the Admins tab and has no term.",
+      "Admins have every permission. The role is assigned from a member's page or Role assignments, and has no term.",
     ),
   ).toBeVisible();
-  await click(page.getByRole("link", { name: "Go to Admins" }));
-  await expect(page).toHaveURL(/tab=admins/);
+  await click(page.getByRole("link", { name: "Go to Role assignments" }));
+  await expect(page).toHaveURL(/\/roles\?tab=admins/);
 });

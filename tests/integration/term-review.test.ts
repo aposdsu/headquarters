@@ -119,7 +119,7 @@ beforeEach(async () => {
       .insert(grants)
       .values({ roleId: role.id, termId: spring.id, ...to });
   };
-  await give("Runs permissions", ["change-permissions"], {
+  await give("Runs permissions", ["change-permissions", "assign-roles"], {
     positionId: president.id,
   });
   await give(
@@ -304,7 +304,9 @@ it("lists what's left only for someone who can do it", async () => {
   expect(await toDo(ids.olive)).toEqual([
     ["Assign positions", "0 of 2 filled"],
   ]);
-  expect(await toDo(ids.maya)).toEqual([["Give roles", "None for Fall 2027"]]);
+  expect(await toDo(ids.maya)).toEqual([
+    ["Assign roles", "None for Fall 2027"],
+  ]);
   await t.db.insert(positionHolders).values(
     [ids.president, ids.historian].map((positionId) => ({
       positionId,

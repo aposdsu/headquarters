@@ -1,4 +1,3 @@
-import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -13,6 +12,7 @@ import { getRequestAccess } from "@/server/request";
 import { coveredCount, getRole, roleGrants } from "@/server/roles";
 import { Page } from "../../../../_shell/page-frame";
 import { Box } from "../../../groups/parts";
+import { AssignThisRole } from "../../../roles/tabs";
 import { NoPermission } from "../../../settings/frame";
 import { grantLine, HolderAvatar } from "../../parts";
 import { DeleteRole, RoleForm } from "../../role-form";
@@ -39,16 +39,18 @@ export default async function RolePage({
         <div className="flex flex-col items-start gap-3">
           <StatusLabel>Built in</StatusLabel>
           <p>
-            Admins have every permission. The role is given by name on the
-            Admins tab and has no term.
+            Admins have every permission. The role is assigned from a
+            member&apos;s page or Role assignments, and has no term.
           </p>
-          <Link
-            href="/permissions?tab=admins"
-            prefetch={false}
-            className="text-link"
-          >
-            Go to Admins
-          </Link>
+          {can(access, "assign-roles") && (
+            <Link
+              href="/roles?tab=admins"
+              prefetch={false}
+              className="text-link"
+            >
+              Go to Role assignments
+            </Link>
+          )}
         </div>
       </Page>
     );
@@ -66,7 +68,7 @@ export default async function RolePage({
     <Page title={role.name} width="form">
       <RoleForm role={formRole} hidden={[...hidden]} />
       <div className="mt-8 flex flex-col items-start gap-6 pb-24 lg:pb-0 [&>section]:w-full">
-        <Box title="Granted to" count={grants.length}>
+        <Box title="Assigned to" count={grants.length}>
           {grants.map((g) => (
             <li
               key={g.id}
@@ -83,15 +85,11 @@ export default async function RolePage({
               </span>
             </li>
           ))}
-          <li className="border-t border-border-muted first:border-0">
-            <Link
-              href={`/permissions/grants/new?role=${role.id}`}
-              className="flex min-h-11 items-center gap-2 px-4 text-link focus-inside hover:bg-control-hover"
-            >
-              <span className="flex-1">Grant this role</span>
-              <ChevronRight aria-hidden className="size-4" />
-            </Link>
-          </li>
+          {can(access, "assign-roles") && (
+            <li className="border-t border-border-muted first:border-0">
+              <AssignThisRole roleId={role.id} />
+            </li>
+          )}
         </Box>
         <DeleteRole role={formRole} />
       </div>

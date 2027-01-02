@@ -7,6 +7,7 @@ import type { z } from "zod";
 import { pinClock, unpinClock } from "@/server/clock.ts";
 import type { Database } from "@/server/db/index.ts";
 import { loadAccess } from "@/server/permissions/check.ts";
+import { profileViewer } from "@/server/profile-fields.ts";
 import type { Permission } from "@/server/permissions/list.ts";
 import { resetStorage, setStorage } from "@/server/storage/client.ts";
 import { everythingAsked, type Asked } from "../../scripts/who-may.ts";
@@ -110,6 +111,13 @@ vi.mock("@/server/request.ts", () => ({
   getRequestActor: async () => actor(),
   getRequestAccess: async () =>
     asking.memberId ? loadAccess(asking.db as Database, asking.memberId) : null,
+  getRequestViewer: async () =>
+    asking.memberId
+      ? profileViewer(
+          asking.db as Database,
+          await loadAccess(asking.db as Database, asking.memberId),
+        )
+      : null,
 }));
 vi.mock("@/server/system-admin.ts", async (original) => ({
   ...(await original<object>()),

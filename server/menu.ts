@@ -33,6 +33,7 @@ export type MenuIcon =
   | "user-plus"
   | "network"
   | "key-round"
+  | "badge-check"
   | "scroll-text"
   | "external-link"
   | "gauge"
@@ -105,7 +106,7 @@ export const NO_MENU_SETTINGS: MenuSettings = {
 
 /**
  * Pages that can move but never hide: Home (always first, never moves),
- * and Membership and Groups and positions, which are how people get their
+ * and Membership, Groups and positions and Role assignments, which are how people get their
  * permissions.
  */
 export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
@@ -113,6 +114,7 @@ export const ALWAYS_SHOWN: ReadonlySet<string> = new Set([
   "/members/manage",
   "/members/invitations",
   "/groups",
+  "/roles",
 ]);
 
 type OrWith = { anyOf: readonly Permission[]; feature: Feature };

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { z } from "zod";
 import { blogImpact } from "@/server/blog/read";
 import { getDb } from "@/server/db";
@@ -29,6 +30,10 @@ import type { DeleteOffer } from "./delete-account";
 import { DeletedProfile, MemberProfile } from "./profile";
 import { viewMemberProgress } from "@/server/actions/progress";
 import { MemberTimeline } from "./timeline";
+import { MemberRoles } from "../roles/member-roles";
+import { listAdmins } from "@/server/roles";
+import { rolesGivenTo } from "@/server/roles-held";
+import { termForToday } from "@/server/terms";
 
 /** A member's profile page, for `/members/{id}` and the member's own `/profile`. */
 export async function showProfile(memberId: string | null) {
@@ -89,7 +94,9 @@ export async function showProfile(memberId: string | null) {
   // Their permissions: your own, or anyone's if you can change them.
   const permissionsHref =
     access &&
-    (access.memberId === profile.id || can(access, "change-permissions")) &&
+    (access.memberId === profile.id ||
+      can(access, "change-permissions") ||
+      can(access, "assign-roles")) &&
     (await isOn(getDb(), "roles-and-grants", access))
       ? `/members/${profile.id}/permissions`
       : undefined;
@@ -111,6 +118,33 @@ export async function showProfile(memberId: string | null) {
       lastAdmin: who.size === 1 && who.has(profile.id),
     };
   }
+  // Roles assigned directly, for someone who can assign them, on someone else's profile.
+  let rolesBox: ReactNode;
+  let roleMenu: { admin: boolean; lastAdmin: boolean } | undefined;
+  if (
+    other &&
+    !profile.removed &&
+    access &&
+    can(access, "assign-roles") &&
+    (await isOn(db, "roles-and-grants", access))
+  ) {
+    const term = await termForToday(db);
+    const [who, held] = await Promise.all([
+      whoCanChangePermissions(db),
+      term ? rolesGivenTo(db, term.id, { kind: "member", id: profile.id }) : [],
+    ]);
+    const admin = (await listAdmins(db)).some((a) => a.memberId === profile.id);
+    const lastAdmin = who.size === 1 && who.has(profile.id);
+    roleMenu = { admin, lastAdmin };
+    rolesBox = (
+      <MemberRoles
+        member={{ id: profile.id, name: profile.name }}
+        roles={held}
+        admin={admin}
+        lastAdmin={lastAdmin}
+      />
+    );
+  }
   const timelineOn = await isOn(getDb(), "member-timeline", access);
   // Shown to the member and the officers allowed to read it; the read says who.
   const progress = await viewMemberProgress(db, access, {
@@ -119,6 +153,8 @@ export async function showProfile(memberId: string | null) {
   return (
     <MemberProfile
       permissionsHref={permissionsHref}
+      roles={rolesBox}
+      roleMenu={roleMenu}
       canMessage={
         other && !profile.removed && (await isOn(db, "messages", access))
       }

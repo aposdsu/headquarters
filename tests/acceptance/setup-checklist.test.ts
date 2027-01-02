@@ -128,6 +128,7 @@ const KEYS = [
 
 const EXEC_PERMISSIONS = [
   "approve-form-answers",
+  "assign-roles",
   "change-a-members-status",
   "create-tasks",
   "delete-an-account",
@@ -170,6 +171,7 @@ type Gap = {
 /** What finishing gives the board, as the Permissions page writes them. */
 const BOARD_LABELS = [
   "Approve form answers",
+  "Assign roles",
   "Change a member's status",
   "Create tasks",
   "Delete an account",
