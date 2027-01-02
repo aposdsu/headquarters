@@ -50,7 +50,7 @@ test("Confirm an officer chooses who gets the Close task, it's saved, and the ta
     });
     await expect(first).toBeChecked();
     await expect(group).toContainText(
-      "Others who can close events still can, from the Closing queue.",
+      "Others who can close events still can, from Requirements › Events to close.",
     );
     await expect(group).toContainText(
       "Done for everyone once one person closes the event.",

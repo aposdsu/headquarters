@@ -377,14 +377,6 @@
       "heading": "Officer",
       "items": [
         {
-          "label": "Closing queue",
-          "href": "/closing-queue",
-          "icon": "inbox",
-          "anyOf": ["close-events", "edit-all-calendars"],
-          "orEditor": true,
-          "feature": "events"
-        },
-        {
           "label": "Free time",
           "href": "/free-time",
           "icon": "calendar-clock",
@@ -591,11 +583,6 @@
         "heading": "Officer",
         "items": [
           {
-            "label": "Closing queue",
-            "href": "/closing-queue",
-            "icon": "inbox"
-          },
-          {
             "label": "Free time",
             "href": "/free-time",
             "icon": "calendar-clock"
@@ -737,11 +724,6 @@
       {
         "heading": "Officer",
         "items": [
-          {
-            "label": "Closing queue",
-            "href": "/closing-queue",
-            "icon": "inbox"
-          },
           {
             "label": "Free time",
             "href": "/free-time",
@@ -942,11 +924,6 @@
         "heading": "Officer",
         "items": [
           {
-            "label": "Closing queue",
-            "href": "/closing-queue",
-            "icon": "inbox"
-          },
-          {
             "label": "Manage requirements",
             "href": "/requirements",
             "icon": "clipboard-list"
@@ -1099,11 +1076,6 @@
       {
         "heading": "Officer",
         "items": [
-          {
-            "label": "Closing queue",
-            "href": "/closing-queue",
-            "icon": "inbox"
-          },
           {
             "label": "Free time",
             "href": "/free-time",
@@ -1293,15 +1265,6 @@
       {
         "heading": "Officer",
         "pages": [
-          {
-            "label": "Closing queue",
-            "href": "/closing-queue",
-            "icon": "inbox",
-            "shown": true,
-            "first": false,
-            "alwaysShown": false,
-            "phoneTab": false
-          },
           {
             "label": "Free time",
             "href": "/free-time",
@@ -1500,15 +1463,6 @@
         "heading": "Officer",
         "pages": [
           {
-            "label": "Closing queue",
-            "href": "/closing-queue",
-            "icon": "inbox",
-            "shown": true,
-            "first": false,
-            "alwaysShown": false,
-            "phoneTab": false
-          },
-          {
             "label": "Free time",
             "href": "/free-time",
             "icon": "calendar-clock",
@@ -1696,15 +1650,6 @@
       {
         "heading": "Officer",
         "pages": [
-          {
-            "label": "Closing queue",
-            "href": "/closing-queue",
-            "icon": "inbox",
-            "shown": true,
-            "first": false,
-            "alwaysShown": false,
-            "phoneTab": false
-          },
           {
             "label": "Free time",
             "href": "/free-time",
