@@ -16,8 +16,10 @@ import { makeMember, tag } from "./roster-helpers";
 import {
   asSystemAdmin,
   makeSystemAdmin,
+  neonReads,
   removeSystemAdminRow,
   setBackups,
+  setNeon,
   signInAsSystemAdmin,
   test,
   withDefaultNameAndLogo,
@@ -585,4 +587,101 @@ test("Confirm finishing sign-in from a Los Angeles browser never sets the time z
       ),
     ),
   );
+});
+
+// Reading again (Services › Rules): the System page reads its services when it's
+// opened and when someone comes back after more than a minute, shows the last
+// numbers with "Checking now." until the new ones arrive, and reads nothing on
+// a timer. A service read in the last 30 seconds isn't read again, so these run alone.
+
+const databaseHours = (page: Page) =>
+  page.getByRole("meter", { name: /Database hours/ });
+
+async function neonBack() {
+  await setNeon({ hours: 10, transferBytes: 0, periodDaysAgo: 10, mode: "ok" });
+}
+
+test("Confirm opening System reads its services again by itself and shows the last numbers with Checking now. until the new ones arrive", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(180_000);
+  try {
+    await setNeon({ hours: 71.3, periodDaysAgo: 10 });
+    await setBackups([6]);
+    await asSystemAdmin(page, async () => {
+      await expect(databaseHours(page)).toHaveAttribute(
+        "aria-valuetext",
+        /71\.3 of 100 used/,
+      );
+      await expect(page.getByText("Checking now.")).toHaveCount(0);
+
+      // Neon now says something else and is slow: once 30 seconds have passed,
+      // opening the page asks again and shows the last numbers meanwhile.
+      await setNeon({ mode: "hang", hours: 80 });
+      const before = await neonReads();
+      await expect(async () => {
+        await page.goto("/system");
+        await expect(page.getByText("Checking now.")).toBeVisible({
+          timeout: 3_000,
+        });
+      }).toPass({ timeout: 60_000, intervals: [2_000] });
+      expect(await neonReads()).toBeGreaterThan(before);
+      await expect(databaseHours(page)).toHaveAttribute(
+        "aria-valuetext",
+        /71\.3 of 100 used/,
+      );
+
+      await setNeon({ mode: "ok" });
+      await page.goto("/system");
+      await expect(page.getByText("Checking now.")).toHaveCount(0, {
+        timeout: 30_000,
+      });
+      await expect(databaseHours(page)).toHaveAttribute(
+        "aria-valuetext",
+        /80 of 100 used/,
+      );
+    });
+  } finally {
+    await neonBack();
+  }
+});
+
+test("Confirm coming back to System after more than a minute away reads its services again", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(180_000);
+  try {
+    await setBackups([6]);
+    await page.clock.install();
+    await asSystemAdmin(page, async () => {
+      await expect(page.getByText("Checking now.")).toHaveCount(0, {
+        timeout: 30_000,
+      });
+      const before = await neonReads();
+      await expect(async () => {
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "hidden",
+            configurable: true,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await page.clock.fastForward(61_000);
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "visible",
+            configurable: true,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        expect(await neonReads()).toBeGreaterThan(before);
+      }).toPass({ timeout: 90_000, intervals: [3_000] });
+    });
+  } finally {
+    await neonBack();
+  }
 });

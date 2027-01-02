@@ -489,3 +489,86 @@ test("Confirm editing a service's account saves it and records the change in the
     }
   });
 });
+
+// A service's own page follows the same rules as Services: it reads that service
+// when it's opened and when someone comes back after more than a minute, shows
+// the last numbers with "Checking now." until the new ones arrive, and reads
+// nothing on a timer.
+
+test("Confirm opening a service's page reads that service again by itself and shows the last numbers with Checking now. until the new ones arrive", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(180_000);
+  try {
+    await setNeon({ hours: 71.3 });
+    await asSystemAdmin(page, async () => {
+      await page.goto("/system/services/neon");
+      await refresh(page);
+      await expect(page.getByText("71.3 of 100 hours")).toBeVisible();
+
+      await setNeon({ mode: "hang", hours: 80 });
+      const before = await neonReads();
+      await expect(async () => {
+        await page.goto("/system");
+        await page.goto("/system/services/neon");
+        await expect(page.getByText("Checking now.")).toBeVisible({
+          timeout: 3_000,
+        });
+      }).toPass({ timeout: 60_000, intervals: [2_000] });
+      expect(await neonReads()).toBeGreaterThan(before);
+      await expect(page.getByText("71.3 of 100 hours")).toBeVisible();
+
+      await setNeon({ mode: "ok" });
+      await page.goto("/system/services/neon");
+      await expect(page.getByText("Checking now.")).toHaveCount(0, {
+        timeout: 30_000,
+      });
+      await expect(page.getByText("80 of 100 hours")).toBeVisible();
+    });
+  } finally {
+    await putBack();
+  }
+});
+
+test("Confirm coming back to a service's page after more than a minute away reads that service again, and it is never read on a timer", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(180_000);
+  try {
+    await page.clock.install();
+    await asSystemAdmin(page, async () => {
+      await page.goto("/system/services/neon");
+      await refresh(page);
+      const before = await neonReads();
+
+      await page.clock.runFor(10 * 60_000);
+      await page.waitForLoadState("load");
+      expect(await neonReads(), "left open, nothing is read").toBe(before);
+
+      await expect(async () => {
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "hidden",
+            configurable: true,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await page.clock.fastForward(61_000);
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "visible",
+            configurable: true,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        expect(await neonReads()).toBeGreaterThan(before);
+      }).toPass({ timeout: 90_000, intervals: [3_000] });
+    });
+  } finally {
+    await putBack();
+  }
+});

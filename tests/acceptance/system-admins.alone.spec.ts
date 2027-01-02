@@ -5,7 +5,13 @@ import { expect } from "../support/test";
 import { acceptInvitation, newLinkFor } from "./onboarding-helpers";
 import { makeMember } from "./roster-helpers";
 import { click, shot } from "./shell-helpers";
-import { asSystemAdmin, test, withoutAdmins } from "./system-page-helpers";
+import { withSwitchesOff } from "./app-with-switches-helpers";
+import {
+  asSystemAdmin,
+  test,
+  withAdmin,
+  withoutAdmins,
+} from "./system-page-helpers";
 
 /**
  * Runs `body` with nobody pickable as an admin: no member has an account, as
@@ -392,5 +398,96 @@ test("Confirm the Permission managers box is absent while nobody who can change 
         page.getByRole("heading", { level: 2, name: "Permission managers" }),
       ).toHaveCount(0);
     }),
+  );
+});
+
+// Admins while only one of the two features adding an admin needs is off. The
+// test servers turn every switch on or every switch off, so each test runs the
+// page on a server of its own with just that switch off
+// (app-with-switches-helpers.ts).
+
+const straight = (text: string) => text.replace(/[’‘]/g, "'");
+
+async function openMenuItems(page: Page) {
+  const menu = page.locator('[role="menu"][data-state="open"]');
+  await expect(menu).toBeVisible();
+  return (await menu.getByRole("menuitem").allInnerTexts()).map((n) => n.trim());
+}
+
+async function expectFlash(page: Page, first: string, second: string) {
+  const main = page.getByRole("main");
+  await expect(main.getByText(first, { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => straight((await main.innerText()) ?? ""))
+    .toContain(second);
+  await expect(
+    main.getByRole("link", { name: "Open feature switches" }).or(
+      main.getByRole("button", { name: "Open feature switches" }),
+    ),
+  ).toBeVisible();
+  for (const name of ["Add an admin", "Invite the first admin"]) {
+    await expect(page.getByRole("button", { name })).toHaveCount(0);
+    await expect(page.getByRole("link", { name })).toHaveCount(0);
+  }
+}
+
+test("Confirm with only Invitations off, Admins says admins need Invitations, offers no way to add one, and still lists the admins with Remove admin role…", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(240_000);
+  await withSwitchesOff(["invitations"], (url) =>
+    withAdmin({}, (admin) =>
+      asSystemAdmin(page, async () => {
+        await page.goto(`${url}/system/admins`);
+        await expect(
+          page.getByRole("main").getByRole("heading", { level: 1, name: "Admins" }),
+        ).toBeVisible();
+        await expectFlash(
+          page,
+          "Admins need Invitations turned on.",
+          "Until it's on for everyone, an invitation can't be sent or accepted, so no admin can be added.",
+        );
+        await expect(page.getByText(admin.name).first()).toBeVisible();
+        await click(
+          page.getByRole("button", { name: `More for ${admin.name}` }),
+        );
+        expect(await openMenuItems(page)).toEqual([
+          "Force password reset…",
+          "Remove admin role…",
+        ]);
+        await shot(page, testInfo, "admins-invitations-off");
+      }),
+    ),
+  );
+});
+
+test("Confirm with only Roles and grants off, Admins says admins need Roles and grants, offers no way to add one, and the menus leave out Remove admin role…", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(240_000);
+  await withSwitchesOff(["roles-and-grants"], (url) =>
+    withAdmin({}, (admin) =>
+      asSystemAdmin(page, async () => {
+        await page.goto(`${url}/system/admins`);
+        await expect(
+          page.getByRole("main").getByRole("heading", { level: 1, name: "Admins" }),
+        ).toBeVisible();
+        await expectFlash(
+          page,
+          "Admins need Roles and grants turned on.",
+          "Until it's on for everyone, the admin role can't be assigned or removed.",
+        );
+        await expect(page.getByText(admin.name).first()).toBeVisible();
+        await click(
+          page.getByRole("button", { name: `More for ${admin.name}` }),
+        );
+        expect(await openMenuItems(page)).toEqual(["Force password reset…"]);
+        await shot(page, testInfo, "admins-roles-and-grants-off");
+      }),
+    ),
   );
 });
