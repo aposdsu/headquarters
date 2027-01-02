@@ -9,6 +9,7 @@ import {
 import {
   createContext,
   useContext,
+  useEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -26,7 +27,6 @@ import {
 } from "@/lib/events-columns";
 import { SUMMARY_COOKIE, setCookie } from "@/lib/events-cookies";
 import { toast } from "sonner";
-import { saveSidebars } from "./sidebar-actions";
 import { cn, failedText } from "@/lib/utils";
 
 // Desktop's two columns beside the calendar: the filters on the left and the
@@ -59,12 +59,29 @@ type Columns = {
 
 const ColumnsContext = createContext<Columns | null>(null);
 
-type Saved = Parameters<typeof saveSidebars>[0];
+type Saved = {
+  filtersHidden: boolean;
+  filtersWidth: number;
+  summaryWidth: number;
+};
+
+/**
+ * Saves the sidebars' state. `keepalive` lets the request finish after the
+ * page is gone, as it is when the member reloads right after a click.
+ */
+const sendChoices = (value: Saved) =>
+  fetch("/api/events/sidebars", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(value),
+    keepalive: true,
+  });
 
 /** Saves the sidebars' state, and says so when it couldn't be. */
 const saveChoices = async (value: Saved) => {
   try {
-    const result = await saveSidebars(value);
+    const response = await sendChoices(value);
+    const result = (await response.json()) as { ok: boolean };
     if (!result.ok) throw new Error("refused");
   } catch (error) {
     toast.error(failedText(error, "Couldn't save the sidebars."));
@@ -95,6 +112,8 @@ export function SummaryProvider({
   });
   const [widths, setWidths] = useState(initialWidths);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** A width change waiting out the delay before it is saved. */
+  const waiting = useRef<Saved | null>(null);
   const [room, setRoom] = useState<number | null>(null);
   const [filtersOn, setFiltersOn] = useState(0);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -121,6 +140,7 @@ export function SummaryProvider({
     else {
       // The hidden choice goes with any width still waiting to be saved.
       clearTimeout(saving.current);
+      waiting.current = null;
       void saveChoices(saved(next.filters, widths));
     }
     setHidden(next);
@@ -132,11 +152,24 @@ export function SummaryProvider({
     if (!keep) return;
     // Held arrow keys save once they stop, not on every press.
     clearTimeout(saving.current);
-    saving.current = setTimeout(
-      () => void saveChoices(saved(hidden.filters, next)),
-      400,
-    );
+    waiting.current = saved(hidden.filters, next);
+    saving.current = setTimeout(() => {
+      const value = waiting.current;
+      waiting.current = null;
+      if (value) void saveChoices(value);
+    }, 400);
   };
+  // A width still waiting is saved as the page goes away.
+  useEffect(() => {
+    const flush = () => {
+      clearTimeout(saving.current);
+      const value = waiting.current;
+      waiting.current = null;
+      if (value) void sendChoices(value).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
   return (
     <ColumnsContext
       value={{
@@ -244,11 +277,20 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
   if (width === null) return null;
   // The filters' edge is on their right, so moving it right widens them.
   const sign = side === "filters" ? 1 : -1;
-  // What's kept is the width asked for, within the limits; a window too
-  // narrow only draws it narrower (fitColumns), never changes it.
+  // What's kept is the width asked for: a window too narrow only draws it
+  // narrower (fitColumns). Widening stops once the window can't draw it any
+  // wider, so the next narrowing moves what is on screen at once, and never
+  // lowers the width already asked for.
   const asked = widths[side];
-  const set = (next: number, save = true) => {
-    const clamped = Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, next));
+  const squeezed = width < asked;
+  /** `reset` puts the normal width back, whatever the window can draw. */
+  const set = (next: number, save = true, reset = false) => {
+    const widening = next > asked && !reset;
+    // Widening more than the window can draw changes nothing on screen.
+    if (widening && squeezed && width >= most) return;
+    const limited =
+      widening && !squeezed ? Math.max(asked, Math.min(next, most)) : next;
+    const clamped = Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, limited));
     if (drag.current) drag.current.last = clamped;
     setWidth(side, clamped, save);
   };
@@ -259,7 +301,7 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
     else if (e.key === "ArrowLeft") set(asked - sign * step);
     else if (e.key === "Home") set(COLUMN_MIN);
     else if (e.key === "End") set(COLUMN_MAX);
-    else if (e.key === "Enter") set(COLUMN_NORMAL);
+    else if (e.key === "Enter") set(COLUMN_NORMAL, true, true);
     else return;
     e.preventDefault();
   };
@@ -294,7 +336,7 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
-      onDoubleClick={() => set(COLUMN_NORMAL)}
+      onDoubleClick={() => set(COLUMN_NORMAL, true, true)}
       className={cn(
         "group absolute inset-y-0 z-10 hidden w-2 cursor-col-resize touch-none items-stretch justify-center focus-inside select-none lg:flex",
         side === "filters" ? "-right-1" : "-left-1",

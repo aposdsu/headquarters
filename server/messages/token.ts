@@ -4,7 +4,7 @@ import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import { whoMayUse } from "./access.ts";
 import { signInOrigin } from "./origin.ts";
-import { sendMember } from "./jobs.ts";
+import { sendMember, sendSettings } from "./jobs.ts";
 import { TRY_MS } from "./queue.ts";
 import { MessagesPaused, messagesService } from "./service.ts";
 import { loadMemberState } from "./state.ts";
@@ -40,6 +40,12 @@ export async function messagesToken(
     },
   );
   if (!state?.mayUse) return null;
+  // Every preview shares one service, so it's told where to call back each time
+  // someone connects to this one. The live site says it when its settings change.
+  // A failure here only means no push; the member still gets in.
+  if (process.env.VERCEL_ENV === "preview") {
+    await sendSettings(db, { timeoutMs: TRY_MS }).catch(() => undefined);
+  }
   return {
     address: service.address,
     token: await signToken(
