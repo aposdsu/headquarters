@@ -1,3 +1,4 @@
+import { UUID_SOURCE } from "@/lib/uuid";
 import type { Feature } from "./features/list.ts";
 import type { Permission } from "./permissions/list.ts";
 import menuEntries from "./menu-entries/index.generated.ts";
@@ -398,7 +399,7 @@ const WAY_BACK: readonly {
   },
   // A report being built or a saved one goes back to Custom reports.
   {
-    from: /^\/reports\/(new|[0-9a-f-]{36})$/,
+    from: new RegExp(`^/reports/(new|${UUID_SOURCE})$`),
     to: { label: "Reports", href: "/reports/custom" },
     own: true,
   },

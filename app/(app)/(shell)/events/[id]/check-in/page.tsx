@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { and, eq, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -28,7 +29,7 @@ export default async function CheckInPage({
 }: PageProps<"/events/[id]/check-in">) {
   await requireFeature("check-in");
   const [{ id }, access] = await Promise.all([params, getRequestAccess()]);
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !access) notFound();
+  if (!isUuid(id) || !access) notFound();
   const db = getDb();
   const first = await checkInScreen(db, access, { eventId: id });
   if (!first.ok && first.error === "forbidden") {

@@ -407,6 +407,13 @@ describe("an email offering a held spot", () => {
       { memberId: ana, kind: "sign-up", channel: "push", enabled: false },
     ]);
     pinClock(at("2027-02-10T09:00"));
+    await t.db.insert(eventWaitlist).values({
+      eventId: event!.id,
+      memberId: ana,
+      askFirst: true,
+      offeredAt: at("2027-02-10T09:00"),
+      holdUntil: at("2027-02-10T11:00"),
+    });
     const { id } = await sendNotification(t.db, {
       key: "spot-opened:1",
       memberId: ana,
@@ -429,6 +436,30 @@ describe("an email offering a held spot", () => {
     const { emails } = await deliverAt(at("2027-02-10T10:59"));
     expect(emails.map((e) => e.subject)).toEqual(["A spot opened for you"]);
     expect(await inHq()).toHaveLength(1);
+  });
+
+  it("isn't sent, on a retry inside the hold, once the member passed on the spot", async () => {
+    const { eventId } = await offered();
+    await t.db.delete(eventWaitlist).where(eq(eventWaitlist.eventId, eventId));
+    expect(await deliverAt(at("2027-02-10T10:00"))).toEqual(NOTHING);
+  });
+
+  it("isn't sent, on a retry inside the hold, once the organiser cancelled the event", async () => {
+    const { eventId } = await offered();
+    await t.db
+      .update(events)
+      .set({ cancelledAt: at("2027-02-10T09:30") })
+      .where(eq(events.id, eventId));
+    expect(await deliverAt(at("2027-02-10T10:00"))).toEqual(NOTHING);
+  });
+
+  it("isn't sent, on a retry inside the hold, once the member answered it in HQ", async () => {
+    const { offerId } = await offered();
+    await t.db
+      .update(notifications)
+      .set({ actionDone: "accept-spot" })
+      .where(eq(notifications.id, offerId));
+    expect(await deliverAt(at("2027-02-10T10:00"))).toEqual(NOTHING);
   });
 
   it("says once, in HQ and by email, that the spot is gone when it couldn't go in time", async () => {
@@ -772,6 +803,34 @@ describe("an email offering a held spot", () => {
     await t.db.insert(eventSignUps).values({ eventId, memberId: ana });
     expect(await deliverAt(at("2027-02-10T11:00"))).toEqual(NOTHING);
     expect(await inHq()).toHaveLength(1);
+  });
+});
+
+describe("an email that the new term is waiting for review", () => {
+  async function waiting() {
+    pinClock(at("2027-02-10T09:00"));
+    await sendNotification(t.db, {
+      key: "term-started-unreviewed:1",
+      memberId: ana,
+      category: "members",
+      kind: "term-started-unreviewed",
+      icon: "clock",
+      text: [{ text: "The new term has started and hasn't been reviewed." }],
+      href: null,
+      email: { subject: "The new term hasn't been reviewed" },
+    });
+  }
+
+  it("goes while Start a term is on", async () => {
+    await waiting();
+    const { emails } = await deliverAt(at("2027-02-10T10:00"));
+    expect(emails).toHaveLength(1);
+  });
+
+  it("isn't sent once Start a term is switched off", async () => {
+    await waiting();
+    vi.stubEnv("APP_SWITCHES", "on except start-a-term");
+    expect(await deliverAt(at("2027-02-10T10:00"))).toEqual(NOTHING);
   });
 });
 

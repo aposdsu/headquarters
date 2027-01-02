@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { getActor } from "@/server/actions/actor";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -6,8 +7,6 @@ import { loadAccess } from "@/server/permissions/check";
 
 // "View event" in a chat that serves all of a repeating event's dates: the next
 // date the member may see, or the last once they've all passed.
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 export async function GET(
   request: Request,
@@ -19,7 +18,7 @@ export async function GET(
   const access = actor && (await loadAccess(db, actor.memberId));
   const eventId =
     access &&
-    UUID.test(id) &&
+    isUuid(id) &&
     (await isOn(db, "events", access)) &&
     (await isOn(db, "messages", access))
       ? await dateToView(db, access, id)

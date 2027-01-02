@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { TZDate } from "@date-fns/tz";
 import { addDays } from "date-fns";
 import {
@@ -68,7 +69,7 @@ function parseCursor(cursor: string): { at: Date; id: string } | null {
   const [at, id] = cursor.split("|");
   const date = new Date(at);
   if (!id || Number.isNaN(date.getTime())) return null;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!isUuid(id)) return null;
   return { at: date, id };
 }
 

@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import {
   CalendarDays,
   Car,
@@ -184,7 +185,7 @@ export async function eventPage(
 ): Promise<EventPage | null> {
   await requireFeature("events");
   const access = await getRequestAccess();
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !access) return null;
+  if (!isUuid(id) || !access) return null;
   const db = getDb();
   const event = await getEvent(db, id);
   if (!event || !canSeeEvent(access, event)) return null;

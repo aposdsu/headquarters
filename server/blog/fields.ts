@@ -1,3 +1,4 @@
+import { UUID_SOURCE } from "@/lib/uuid";
 import { eq } from "drizzle-orm";
 import { richTextFileIds } from "../../lib/rich-text.ts";
 import type { BlogFields } from "../../lib/blog.ts";
@@ -43,7 +44,7 @@ export const editableFields = async (db: Database, post: BlogPost) =>
 /** The words without the images that `keep` refuses. */
 export const keepImages = (body: string, keep: (id: string) => boolean) =>
   body.replace(
-    /<img data-file-id="([0-9a-f-]{36})"[^>]*>/g,
+    new RegExp(`<img data-file-id="(${UUID_SOURCE})"[^>]*>`, "g"),
     (tag, id: string) => (keep(id) ? tag : ""),
   );
 

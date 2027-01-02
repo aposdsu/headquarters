@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   audienceOf,
@@ -48,7 +49,7 @@ export async function loadCreditEvents(
   access: Access,
   requirementId: string,
 ): Promise<CreditEvents | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(requirementId)) return null;
+  if (!isUuid(requirementId)) return null;
   const term = await currentTerm(db);
   const requirement =
     term && (await getRequirement(db, requirementId, term.id));

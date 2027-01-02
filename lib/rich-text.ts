@@ -1,3 +1,5 @@
+import { UUID_SOURCE } from "@/lib/uuid";
+
 // Rich text (an event's description) is kept as HTML with only the editor's
 // elements. Sanitising rebuilds the HTML from scratch: every tag written out is
 // one of the allowed ones with only its allowed attributes, and all other text
@@ -136,9 +138,9 @@ export function sanitizeRichText(html: string): string {
 
 /** The stored files an HTML description shows, by id. */
 export function richTextFileIds(html: string): string[] {
-  return [...html.matchAll(/<img data-file-id="([0-9a-f-]{36})"/g)].map(
-    (m) => m[1]!,
-  );
+  return [
+    ...html.matchAll(new RegExp(`<img data-file-id="(${UUID_SOURCE})"`, "g")),
+  ].map((m) => m[1]!);
 }
 
 /** The description with each stored image pointed at its link (keeping its id). */
@@ -146,13 +148,19 @@ export function withImageLinks(
   html: string,
   links: ReadonlyMap<string, string>,
 ): string {
-  return html.replace(/<img data-file-id="([0-9a-f-]{36})"/g, (tag, id) => {
-    const link = links.get(id);
-    return link ? `${tag} src="${escapeAttribute(link)}"` : tag;
-  });
+  return html.replace(
+    new RegExp(`<img data-file-id="(${UUID_SOURCE})"`, "g"),
+    (tag, id) => {
+      const link = links.get(id);
+      return link ? `${tag} src="${escapeAttribute(link)}"` : tag;
+    },
+  );
 }
 
-const IMAGE = /<img (?:data-file-id="([0-9a-f-]{36})"|src="[^"]*")[^>]*>/g;
+const IMAGE = new RegExp(
+  `<img (?:data-file-id="(${UUID_SOURCE})"|src="[^"]*")[^>]*>`,
+  "g",
+);
 const attribute = (tag: string, name: string) =>
   new RegExp(` ${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
 

@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { isFileKind, type FileKind } from "./kinds.ts";
 
 // What the Shared files page's address says about the list: the search, the
@@ -72,7 +73,7 @@ export function parseAddress(params: Params): FilesAddress {
   return {
     q: one(params.q).trim().slice(0, 200),
     kind: isFileKind(kind) ? kind : "",
-    by: /^[0-9a-f-]{36}$/i.test(one(params.by)) ? one(params.by) : "",
+    by: isUuid(one(params.by)) ? one(params.by) : "",
     status: choice(STATUSES, one(params.status)) ?? "",
     sort,
     dir:

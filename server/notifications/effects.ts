@@ -1,3 +1,4 @@
+import { UUID_SOURCE } from "@/lib/uuid";
 import { InvalidInput } from "../actions/define.ts";
 import { tickTaskDone } from "../actions/tasks.ts";
 import type { Database } from "../db/index.ts";
@@ -33,7 +34,9 @@ async function offeredEvent(tx: Database, href: string | null) {
 
 /** The task a reminder is about, from its link. */
 export function taskOfReminder(href: string | null): string | null {
-  return /^\/tasks\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1] ?? null;
+  return (
+    new RegExp(`^/tasks/(${UUID_SOURCE})$`, "i").exec(href ?? "")?.[1] ?? null
+  );
 }
 
 export const effects: Partial<Record<NotificationAction, Effect>> = {

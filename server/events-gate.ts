@@ -1,3 +1,4 @@
+import { UUID_SOURCE } from "@/lib/uuid";
 import { getSessionCookie } from "better-auth/cookies";
 import { getActor } from "./actions/actor.ts";
 import { getDb } from "./db/index.ts";
@@ -11,7 +12,7 @@ import { loadAccess } from "./permissions/check.ts";
 // address, and the actions refuse such an event themselves. The pages check
 // again.
 
-const EVENT_PAGE = /^\/events\/([0-9a-f-]{36})(\/|$)/i;
+const EVENT_PAGE = new RegExp(`^/events/(${UUID_SOURCE})(/|$)`, "i");
 
 export async function eventsGate(
   method: string,

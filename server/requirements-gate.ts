@@ -1,3 +1,4 @@
+import { UUID_SOURCE } from "@/lib/uuid";
 import { getSessionCookie } from "better-auth/cookies";
 import { getActor } from "./actions/actor.ts";
 import { getDb } from "./db/index.ts";
@@ -10,7 +11,7 @@ import { can, loadAccess } from "./permissions/check.ts";
 // 404, decided in the proxy because once a page starts rendering Next has
 // already sent 200. The pages check again.
 
-const REQUIREMENT_PAGE = /^\/requirements\/[0-9a-f-]{36}(\/|$)/i;
+const REQUIREMENT_PAGE = new RegExp(`^/requirements/${UUID_SOURCE}(/|$)`, "i");
 
 export async function requirementsGate(
   pathname: string,
