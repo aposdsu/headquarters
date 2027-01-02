@@ -1,10 +1,12 @@
 // Moving a blog category swaps it with the one beside it in the list, even
 // when two categories were given the same place.
+import { asc } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import {
   addBlogCategory,
   moveBlogCategory,
 } from "../../server/actions/blog.ts";
+import { blogCategories } from "../../server/db/schema.ts";
 import type { Database } from "../../server/db/index.ts";
 import { hooks, useBlogWorld as blogWorld } from "../acceptance/blog-world.ts";
 
@@ -29,10 +31,11 @@ const world = blogWorld(state);
 
 /** The chapter's list: by place, then name, with each one's place. */
 async function list(db: Database) {
-  const { rows } = await db.$client.query(
-    "select id, name, sort_order from blog_categories order by sort_order, name",
-  );
-  return rows as { id: string; name: string; sort_order: number }[];
+  const rows = await db
+    .select()
+    .from(blogCategories)
+    .orderBy(asc(blogCategories.sortOrder), asc(blogCategories.name));
+  return rows.map((c) => ({ id: c.id, name: c.name, sort_order: c.sortOrder }));
 }
 
 /** Recap 1, Alpha 2, Service 2 (a tie), Fellowship 3, Spotlight 4. */
