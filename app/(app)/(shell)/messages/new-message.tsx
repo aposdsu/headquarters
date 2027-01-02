@@ -58,6 +58,12 @@ export function NewMessage() {
       body.style.scrollPaddingTop = `${line.offsetHeight}px`;
     };
     keepClear();
+    // Safari doesn't hold the scroll position when the line appears above, so
+    // the row in focus is brought back into view beneath it.
+    const focused = document.activeElement;
+    if (focused && body.contains(focused) && !line.contains(focused)) {
+      focused.scrollIntoView({ block: "nearest" });
+    }
     const watch = new ResizeObserver(keepClear);
     watch.observe(line);
     return () => {
@@ -140,7 +146,10 @@ export function NewMessage() {
     >
       <Chosen people={picked} onRemove={toggle} />
       {!group && failed && (
-        <div ref={problemAbove} className="sticky top-0 z-10 bg-canvas">
+        <div
+          ref={problemAbove}
+          className="sticky top-0 z-20 -mx-4 flow-root bg-canvas px-4 before:absolute before:inset-x-0 before:bottom-[calc(100%-1px)] before:h-2 before:bg-canvas"
+        >
           {problem}
         </div>
       )}
