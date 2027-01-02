@@ -192,3 +192,34 @@ test(
     await checkAccessibility(page);
   },
 );
+
+test(
+  "Confirm the list and a chat refused for too many opens come back by themselves once the day starts again",
+  { tag: "@both" },
+  async ({ page }) => {
+    // Two page loads and two day-long clock jumps can pass the usual limit on a busy machine.
+    test.slow();
+    await page.clock.install({ time: new Date("2027-01-15T20:00:00Z") });
+    const band = page.getByText(/You've opened a lot of chats today\./);
+    const DAY = 24 * 60 * 60 * 1000;
+
+    await page.goto(`${PAGE}?moment=looks-day-limit`);
+    await expect(band).toBeVisible();
+    await page.clock.runFor(DAY + 5000);
+    await expect(band).toHaveCount(0);
+    await expect(page.getByText("Jordan Lee").first()).toBeVisible();
+
+    await page.goto(`${PAGE}?moment=looks-day-limit&chat=jl`);
+    await expect(
+      page.getByText("You can't open this chat right now."),
+    ).toBeVisible();
+    await page.clock.runFor(DAY + 5000);
+    await expect(
+      page.getByText("You can't open this chat right now."),
+    ).toHaveCount(0);
+    await expect(page.getByText(/You can open more after/)).toHaveCount(0);
+    await expect(
+      page.getByRole("log").getByText("Yep, bringing the good camera."),
+    ).toBeVisible();
+  },
+);
