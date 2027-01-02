@@ -25,6 +25,7 @@ import { formatChapterTime } from "../../server/chapter-time.ts";
 import { officer, tag } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { letMemberSuggest, makeSuggester } from "./suggester-helpers";
 import { expectInfoButton, expectShown } from "./tooltip-helpers";
 
 needsDatabase();
@@ -46,7 +47,7 @@ async function as(browser: Browser, email: string): Promise<Page> {
 }
 
 async function people(t: string) {
-  const suggester = await officer(`Suggest${t}`, "suggest-events");
+  const suggester = await makeSuggester(`Suggest${t}`);
   const editor = await officer(`Approve${t}`, "edit-all-calendars");
   const member = await officer(`Member${t}`);
   return { suggester, editor, member };
@@ -82,6 +83,9 @@ async function suggestion(
   repeat?: { every: number; unit: "week"; ends: { after: number } },
 ) {
   const day = await dayAhead();
+  const { id: requirementId } = await requirement(t);
+  // The requirement made a calendar, so let them suggest on it too.
+  await letMemberSuggest(memberId);
   const made = await createEvent(
     getDb(),
     { memberId },
@@ -90,9 +94,7 @@ async function suggestion(
       starts: `${day}T12:00`,
       ends: `${day}T14:00`,
       repeat,
-      attendCredit: [
-        { requirementId: (await requirement(t)).id, credit: "1h" },
-      ],
+      attendCredit: [{ requirementId, credit: "1h" }],
     },
   );
   if (!made.ok) throw new Error(JSON.stringify(made));
@@ -129,6 +131,8 @@ test("Confirm a member who may only suggest submits an event from the form, sees
   const t = tag();
   const { suggester, member } = await people(t);
   const needed = await requirement(t);
+  // The requirement made a calendar, so let them suggest on it too.
+  await letMemberSuggest(suggester.id);
   const title = `Movie night ${t}`;
   const page = await as(browser, suggester.email);
 

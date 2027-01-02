@@ -41,10 +41,9 @@ describe("on 10 December 2026", () => {
     expect(can(a, "view-reports")).toBe(true);
   });
 
-  it("gives the Service Chair the Chair role and Active members suggest-events", async () => {
+  it("gives the Service Chair the Chair role", async () => {
     const a = await access(sam);
     expect(can(a, "post-announcements")).toBe(true);
-    expect(can(a, "suggest-events")).toBe(true);
     expect(can(a, "view-reports")).toBe(false);
   });
 
@@ -70,7 +69,6 @@ describe("on 10 December 2026", () => {
   it("gives a member Event organiser by name", async () => {
     const a = await access(jamie);
     expect(can(a, "edit-all-calendars")).toBe(true);
-    expect(can(a, "suggest-events")).toBe(false);
     expect(listPermissions(a)).toEqual([
       {
         permission: "edit-all-calendars",

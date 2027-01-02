@@ -46,7 +46,6 @@ export const PERMISSIONS = [
     "executive-board",
     "event-organiser",
   ]),
-  p("suggest-events", "Suggest events (needs approval)", "Events"),
   p("close-events", "Close events", "Events"),
   p("share-calendars", "Share calendars", "Events"),
   p("manage-calendars", "Manage calendars", "Events", ["executive-board"]),

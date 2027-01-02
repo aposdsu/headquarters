@@ -11,6 +11,7 @@ import { makeMeeting } from "./event-minutes-helpers";
 import { officer } from "./closing-helpers";
 import { execMemberId, makeAudienceEvent } from "./events-helpers";
 import { isPhone, needsDatabase, shot } from "./shell-helpers";
+import { makeSuggester } from "./suggester-helpers";
 import { makeOfficer, tag } from "./shared-files-helpers";
 
 // The event page's buttons for the people who run it: a wrapping row below the
@@ -275,7 +276,6 @@ test("Confirm someone who only manages shared files sees Share and Link minutes 
  */
 async function suggestedByAnApprover() {
   const t = tag();
-  const suggester = await officer(`Suggest${t}`, "suggest-events");
   const approver = await officer(`Approve${t}`, "edit-all-calendars");
   const db = getDb();
   const requirement = await createRequirement(
@@ -284,6 +284,8 @@ async function suggestedByAnApprover() {
     { name: `Suggested ${t}`, kind: "hours" },
   );
   if (!requirement.ok) throw new Error(JSON.stringify(requirement));
+  // After the requirement, so the calendar it makes is one they can suggest on.
+  const suggester = await makeSuggester(`Suggest${t}`);
   const starts = new Date(Date.now() + 3 * 24 * 60 * 60_000)
     .toISOString()
     .slice(0, 10);

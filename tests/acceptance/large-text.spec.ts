@@ -44,6 +44,7 @@ import {
   sundayAhead,
 } from "./free-time-helpers";
 import { grantOnly, makeInviter } from "./invitations-helpers";
+import { letMemberSuggest } from "./suggester-helpers";
 import {
   barTop,
   expectRefusedKindClear,
@@ -1527,13 +1528,13 @@ test("Confirm a phone's forms can be scrolled until their last field and its err
     lastName: `Suggester${tag()}`,
     signIn: true,
   });
-  await grantOnly(suggester.id, "suggest-events");
   // With no calendar at all there is nobody to ask, so even the suggester would
   // create events. With one, the exec, who edits every calendar, creates them
   // and the suggester only asks.
   await getDb()
     .insert(calendars)
     .values({ name: `Bar ${tag()}`, color: "blue" });
+  await letMemberSuggest(suggester.id);
 
   const check = async (on: Page, form: BarForm, size: string) => {
     const what = `${size}, ${form.path}, "${form.submit}"`;
@@ -1697,7 +1698,12 @@ test("Confirm a chosen reminder and a chosen organiser's long name are shown who
     lastName,
     signIn: true,
   });
-  await grantOnly(member.id, "suggest-events");
+  // They suggest on a calendar of their own, whatever else the chapter has.
+  const [calendar] = await getDb()
+    .insert(calendars)
+    .values({ name: `Reminder ${tag()}`, color: "blue" })
+    .returning({ id: calendars.id });
+  await letMemberSuggest(member.id, [calendar!.id]);
   const name = `Bartholomew-Alexander ${lastName}`;
   const reminder = "6 PM the evening before";
 

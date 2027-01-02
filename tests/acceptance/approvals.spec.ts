@@ -17,6 +17,7 @@ import {
 import { seedCalendar } from "./calendar-sharing-helpers";
 import { suggestedEvent } from "./details-panel-closing-helpers";
 import { click, needsDatabase, openMenu, shot } from "./shell-helpers";
+import { makeSuggester } from "./suggester-helpers";
 import {
   MAIN,
   close,
@@ -239,7 +240,7 @@ test(
     );
     const owner = await person(`Owner${t}`);
     const closer = await withPermissions(`Closer${t}`, "close-events");
-    const suggester = await withPermissions(`Suggest${t}`, "suggest-events");
+    const suggester = await makeSuggester(`Suggest${t}`);
     const closedEvent = await makeEvent({
       title: `Approvals ${t} closed`,
       endedDaysAgo: 5.1,
@@ -301,7 +302,7 @@ test(
     const owner = await person(`Owner${t}`);
     const viewer = await withPermissions(`Viewer${t}`, "close-events");
     const closer = await withPermissions(`Closer${t}`, "close-events");
-    const suggester = await withPermissions(`Suggest${t}`, "suggest-events");
+    const suggester = await makeSuggester(`Suggest${t}`);
     const closedEvent = await makeEvent({
       title: `Approvals ${t} closed`,
       endedDaysAgo: 5.1,
@@ -411,7 +412,7 @@ test(
   async ({ browser }) => {
     const t = tag();
     const editor = await withPermissions(`Editor${t}`, "edit-all-calendars");
-    const suggester = await withPermissions(`Suggest${t}`, "suggest-events");
+    const suggester = await makeSuggester(`Suggest${t}`);
     await suggestedEvent(suggester.id, `Trivia ${t} redirect`);
     const page = await openAs(browser, editor, "/closing-queue");
     await expect(page).toHaveURL(/\/approvals(\?|$)/);
