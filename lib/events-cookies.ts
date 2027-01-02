@@ -11,10 +11,6 @@ export const SUMMARY_COOKIE = "events-summary";
 export const FILTERS_COOKIE = "events-filters";
 
 /** Saves one of them in the browser, for a year unless told otherwise. */
-export const setCookie = (
-  name: string,
-  value: string,
-  maxAge = 31536000,
-) => {
+export const setCookie = (name: string, value: string, maxAge = 31536000) => {
   document.cookie = `${name}=${value}; path=/; max-age=${maxAge}; samesite=lax`;
 };

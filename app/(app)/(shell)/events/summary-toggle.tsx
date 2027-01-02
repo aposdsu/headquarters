@@ -25,7 +25,11 @@ import {
   roomForBothColumns,
   type ColumnsFit,
 } from "@/lib/events-columns";
-import { FILTERS_COOKIE, SUMMARY_COOKIE, setCookie } from "@/lib/events-cookies";
+import {
+  FILTERS_COOKIE,
+  SUMMARY_COOKIE,
+  setCookie,
+} from "@/lib/events-cookies";
 import { toast } from "sonner";
 import { saveSidebars } from "./sidebar-actions";
 import { cn, failedText } from "@/lib/utils";
