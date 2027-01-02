@@ -706,7 +706,20 @@ test("Confirm a shared link to a task in the panel opens the tab holding that ta
     const mp = await memberContext.newPage();
     await signIn(memberContext, a.member.email);
     await mp.goto(`/tasks?task=${a.taskId}`);
-    await expect(selected(mp, /^Done/)).toBeVisible();
+    if ((mp.viewportSize()?.width ?? 0) >= 768) {
+      // The panel is a modal over the list, so the list behind it is hidden
+      // from the accessibility tree but still holds the selected tab.
+      await expect(
+        mp.locator("main").getByRole("tab", {
+          name: /^Done/,
+          selected: true,
+          includeHidden: true,
+        }),
+      ).toBeAttached();
+    } else {
+      // Phones open the task's own page instead of a panel.
+      await expect(mp).toHaveURL(new RegExp(`/tasks/[^?]*${a.taskId}`));
+    }
     await shot(mp, testInfo, "tasks-shared-link-tab");
   } finally {
     await memberContext.close();
