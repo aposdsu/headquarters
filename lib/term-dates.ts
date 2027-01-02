@@ -62,3 +62,10 @@ export function termWeek(
     of: Math.ceil((daysBetween(term.startsOn, term.endsOn) + 1) / 7),
   };
 }
+
+/** "spring-2027": a term's name in an address. */
+export const termSlug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");

@@ -31,7 +31,7 @@ import { unpaidOrderTotals } from "./store.ts";
 import { dayThatCounts, termForToday } from "./terms.ts";
 import { chargeLabel, dueDay } from "../lib/due-label.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
-import { dayDate } from "../lib/term-dates.ts";
+import { dayDate, termSlug } from "../lib/term-dates.ts";
 import { allIn } from "./in-turn.ts";
 
 export { addLateFees, getLateFees } from "./late-fees.ts";
@@ -584,12 +584,7 @@ export const payableCharges = (a: Account): PayableCharge[] =>
     }),
   );
 
-/** "spring-2027": a term's name in an address. */
-export const termSlug = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+export { termSlug };
 
 /** Every term, oldest first, with its address slug. */
 export async function listMoneyTerms(db: Database) {
@@ -597,6 +592,7 @@ export async function listMoneyTerms(db: Database) {
     .select({
       id: terms.id,
       name: terms.name,
+      slug: terms.slug,
       startsOn: terms.startsOn,
       endsOn: terms.endsOn,
     })
@@ -606,24 +602,44 @@ export async function listMoneyTerms(db: Database) {
 }
 
 /**
- * Each term with its own address. The oldest term of a name keeps the plain
- * slug, so addresses already shared or saved still open it; a later one whose
- * name reads the same ("Spring 2027" and "Spring-2027") gets the start of its
- * id added.
+ * Each term with its address. A term's address is given once, when it is made,
+ * and stored, so renaming or deleting another term never moves it and saved
+ * links keep opening it. A term with none stored yet (rows made outside the
+ * app) gets the plain slug of its name, or with the start of its id added when
+ * another term has that one.
  */
-export function withUniqueSlugs<T extends { id: string; name: string }>(
-  oldestFirst: readonly T[],
-): (T & { slug: string })[] {
-  const taken = new Set<string>();
+export function withUniqueSlugs<
+  T extends { id: string; name: string; slug?: string | null },
+>(oldestFirst: readonly T[]): (T & { slug: string })[] {
+  const taken = new Set(oldestFirst.flatMap((t) => (t.slug ? [t.slug] : [])));
   return oldestFirst.map((t) => {
-    const plain = termSlug(t.name);
-    let slug = plain;
-    for (let length = 8; taken.has(slug); length += 4) {
-      slug = `${plain}-${t.id.replaceAll("-", "").slice(0, length)}`;
-    }
+    if (t.slug) return { ...t, slug: t.slug };
+    const slug = freeSlug(termSlug(t.name), t.id, taken);
     taken.add(slug);
     return { ...t, slug };
   });
+}
+
+/** The plain slug, or with the start of the id added until nobody has it. */
+export function freeSlug(
+  plain: string,
+  id: string,
+  taken: ReadonlySet<string>,
+): string {
+  let slug = plain;
+  for (let length = 8; taken.has(slug); length += 4) {
+    slug = `${plain}-${id.replaceAll("-", "").slice(0, length)}`;
+  }
+  return slug;
+}
+
+/**
+ * The address a new term gets: its name's slug, unless another term has it,
+ * counting the address each term with none stored yet would be given.
+ */
+export async function newTermSlug(db: Database, name: string, id: string) {
+  const all = await listMoneyTerms(db);
+  return freeSlug(termSlug(name), id, new Set(all.map((t) => t.slug)));
 }
 
 export type MoneyTerm = Awaited<ReturnType<typeof listMoneyTerms>>[number];

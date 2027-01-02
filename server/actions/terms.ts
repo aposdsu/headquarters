@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { startDayError } from "../../lib/requirements-start.ts";
@@ -7,6 +8,7 @@ import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
 import { terms } from "../db/schema.ts";
+import { newTermSlug } from "../dues.ts";
 import { TERM_REFUSAL } from "../permissions/givers.ts";
 import { termUsage } from "../term-records.ts";
 import { rememberTerm } from "../term-source.ts";
@@ -174,6 +176,8 @@ export const createTerm = defineAction({
     if (input.requirementsStartOn) await accessNow(tx, actor, DATES);
     await checkNameFree(tx, input.name);
     await checkDates(tx, input.startsOn, input.endsOn);
+    const id = randomUUID();
+    const slug = await newTermSlug(tx, input.name, id);
     checkStartDay(input.requirementsStartOn ?? null, input);
     const [term] = await changingTerm(
       tx,
@@ -184,7 +188,9 @@ export const createTerm = defineAction({
         tx
           .insert(terms)
           .values({
+            id,
             name: input.name,
+            slug,
             startsOn: input.startsOn,
             endsOn: input.endsOn,
             requirementsStartOn: input.requirementsStartOn,
