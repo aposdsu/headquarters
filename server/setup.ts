@@ -88,7 +88,6 @@ export type SetupProgress = {
 
 export type Named = { id: string; name: string };
 
-
 async function row(db: Database, name: string): Promise<string | undefined> {
   const [found] = await db
     .select({ value: chapterSettings.value })

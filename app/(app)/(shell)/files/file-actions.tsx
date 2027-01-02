@@ -322,7 +322,6 @@ function RenameDialog({
   );
 }
 
-
 /** "2 files and 1 folder", leaving out what there's none of. */
 const holds = ({ files, folders }: ManagedFolder) =>
   [files ? plural(files, "file") : "", folders ? plural(folders, "folder") : ""]

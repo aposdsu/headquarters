@@ -12,7 +12,6 @@ import { MoneyBox, MoneyRow, MutedRow } from "./parts";
 import { DuesTotalsBoxes, TotalsLayout } from "./totals";
 import { plural } from "@/lib/counted-words";
 
-
 /** The Dues and fees tab: the term's dues per account type, and its one-off fees. */
 export async function DuesAndFees({
   term,

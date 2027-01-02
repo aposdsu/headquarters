@@ -21,7 +21,6 @@ import {
 } from "./carry-choices.ts";
 import { plural } from "../../lib/counted-words.ts";
 
-
 /** The requirements alone, when a term is made current before its first day. */
 export async function carryRequirementsEarly(
   tx: Database,

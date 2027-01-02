@@ -9,10 +9,10 @@ import {
   classOrGone,
   familyName,
   lineName,
-  plural,
   type Scope,
   type TreeIndex,
 } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { cn } from "@/lib/utils";
 import { box, TreeAvatar } from "./person";
 

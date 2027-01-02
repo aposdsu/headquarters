@@ -84,7 +84,6 @@ const foldersOf = (items: ListItem[]) =>
 const filesOf = (items: ListItem[]) =>
   items.filter((item) => item.type === "file");
 
-
 /** "1 folder, 6 files · Updated Mar 14", or "Empty". */
 function contents(folder: SharedFolderRow) {
   const held = [

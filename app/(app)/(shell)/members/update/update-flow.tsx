@@ -63,7 +63,6 @@ type Done = {
   email: EmailState;
 };
 
-
 /** The file changes more sign-in emails than can be changed today. */
 function TooManyToday({
   changes,

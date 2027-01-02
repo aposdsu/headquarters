@@ -82,7 +82,6 @@ export type SettingsGroup = {
   tone?: "danger" | "attention";
 };
 
-
 export async function loadSettingsGroups(): Promise<SettingsGroup[]> {
   const access = await getRequestAccess();
   if (!access) return [];

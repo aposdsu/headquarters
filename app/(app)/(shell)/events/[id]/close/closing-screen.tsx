@@ -131,7 +131,6 @@ function failed(result: Result | null, fallback: string) {
   );
 }
 
-
 export function ClosingScreen({ data }: { data: ClosingData }) {
   const [rows, setRows] = useState(data.rows);
   const [book] = useState(() => new SavedRows(data.rows));

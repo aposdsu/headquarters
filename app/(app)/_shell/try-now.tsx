@@ -7,7 +7,6 @@ import { within15s } from "@/lib/utils";
 import { tryServiceNow } from "./try-now-action";
 import { plural } from "@/lib/counted-words";
 
-
 /** Asks a service that refused HQ whether it still does. */
 export function TryNow({
   service,
