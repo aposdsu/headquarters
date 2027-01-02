@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { and, asc, gte, lte } from "drizzle-orm";
+import { asc } from "drizzle-orm";
 import { subDays, format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { timeZoneSummary } from "@/lib/time-zones";
@@ -7,7 +7,8 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
-import { members, terms } from "@/server/db/schema";
+import { members } from "@/server/db/schema";
+import { termDatesForToday } from "@/server/terms";
 import { requireFeature } from "@/server/features/page";
 import {
   auditTypesFor,
@@ -69,10 +70,7 @@ async function datesFor(
     case "30d":
       return { from: back(29), to: today };
     case "term": {
-      const [term] = await getDb()
-        .select({ startsOn: terms.startsOn, endsOn: terms.endsOn })
-        .from(terms)
-        .where(and(lte(terms.startsOn, today), gte(terms.endsOn, today)));
+      const term = await termDatesForToday(getDb());
       return term ? { from: term.startsOn, to: term.endsOn } : {};
     }
     case "custom":

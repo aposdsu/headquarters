@@ -1,4 +1,5 @@
-import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { termIncludes } from "../terms.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -37,7 +38,7 @@ export async function holdersOf(
   permission: Permission,
 ): Promise<Set<string>> {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+  const termToday = termIncludes(today);
   const [adminRows, granted, addedTo, handedTo] = await allIn(db, [
     async () => db.select({ memberId: admins.memberId }).from(admins),
     async () =>
