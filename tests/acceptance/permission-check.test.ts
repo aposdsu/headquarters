@@ -303,17 +303,17 @@ describe("Grants to an account type, a position or one member", () => {
       w.terms.last.id,
       w.types.active.id,
     );
-    const role = await w.role("Suggester", ["suggest-events"]);
+    const role = await w.role("Store manager", ["manage-the-store"]);
     await w.grant(role.id, w.terms.current.id, {
       accountTypeId: w.types.active.id,
     });
 
-    expect(await w.allowed(activeNow.id, "suggest-events")).toBe(true);
-    expect(await w.allowed(alumNow.id, "suggest-events")).toBe(false);
-    expect(await w.allowed(activeLastTermOnly.id, "suggest-events")).toBe(
+    expect(await w.allowed(activeNow.id, "manage-the-store")).toBe(true);
+    expect(await w.allowed(alumNow.id, "manage-the-store")).toBe(false);
+    expect(await w.allowed(activeLastTermOnly.id, "manage-the-store")).toBe(
       false,
     );
-    expect(await w.allowed(noType.id, "suggest-events")).toBe(false);
+    expect(await w.allowed(noType.id, "manage-the-store")).toBe(false);
   });
 
   it("Confirm a role granted to a position allows its holder this term and refuses holders of other positions", async () => {
@@ -446,7 +446,7 @@ describe("Where each permission comes from", () => {
 
     const byGroup = await w.role("Group role", ["edit-all-calendars"]);
     const byPosition = await w.role("Position role", ["manage-dues-and-fees"]);
-    const byType = await w.role("Type role", ["suggest-events"]);
+    const byType = await w.role("Type role", ["manage-the-store"]);
     const byMember = await w.role("Member role", ["set-requirements"]);
     const term = w.terms.current.id;
     await w.grant(byGroup.id, term, { groupId: w.groups.board.id });
@@ -481,7 +481,7 @@ describe("Where each permission comes from", () => {
         positionId: treasurer.id,
       }),
     ]);
-    expect(sourcesOf("suggest-events")).toEqual([
+    expect(sourcesOf("manage-the-store")).toEqual([
       expect.objectContaining({
         kind: "account-type",
         roleId: byType.id,
@@ -498,8 +498,8 @@ describe("Where each permission comes from", () => {
     expect(listed.map((e) => e.permission).sort()).toEqual([
       "edit-all-calendars",
       "manage-dues-and-fees",
+      "manage-the-store",
       "set-requirements",
-      "suggest-events",
     ]);
   });
 });

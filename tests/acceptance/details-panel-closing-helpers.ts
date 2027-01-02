@@ -9,6 +9,7 @@ import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import { execMemberId } from "./events-helpers";
 import { makeMember } from "./roster-helpers";
+import { letMemberSuggest } from "./suggester-helpers";
 
 export const tag = () => randomUUID().slice(0, 6);
 const DAY = 24 * 60 * 60_000;
@@ -78,6 +79,9 @@ export async function suggestedEvent(memberId: string, title: string) {
     timeZone,
     "yyyy-MM-dd",
   );
+  const requirementId = await service(tag());
+  // The requirement made a calendar, so let them suggest on it too.
+  await letMemberSuggest(memberId);
   const made = await createEvent(
     getDb(),
     { memberId },
@@ -85,7 +89,7 @@ export async function suggestedEvent(memberId: string, title: string) {
       title,
       starts: `${day}T12:00`,
       ends: `${day}T14:00`,
-      attendCredit: [{ requirementId: await service(tag()), credit: "1h" }],
+      attendCredit: [{ requirementId, credit: "1h" }],
     },
   );
   if (!made.ok) throw new Error(JSON.stringify(made));
