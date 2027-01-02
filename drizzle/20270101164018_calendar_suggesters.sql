@@ -13,6 +13,25 @@ ALTER TABLE "calendar_suggesters" ADD CONSTRAINT "calendar_suggesters_group_id_g
 ALTER TABLE "calendar_suggesters" ADD CONSTRAINT "calendar_suggesters_position_id_positions_id_fk" FOREIGN KEY ("position_id") REFERENCES "public"."positions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "calendar_suggesters_who" ON "calendar_suggesters" USING btree ("calendar_id",coalesce("account_type_id", "group_id", "position_id"));
 --> statement-breakpoint
+-- Two old cases have no per-calendar equivalent, so stop and say so rather than
+-- drop them silently: the permission given to one named member, and a position
+-- that had it taken away.
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM "grants" g
+    JOIN "role_permissions" rp ON rp."role_id" = g."role_id" AND rp."permission" = 'suggest-events'
+    WHERE g."member_id" IS NOT NULL AND g."needs_approval" = false
+  ) THEN
+    RAISE EXCEPTION 'Cannot move suggesting to calendars: a member was given "Suggest events" by name. Give them a group, position or account type that can suggest, then remove the grant.';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM "position_overrides" po
+    WHERE po."permission" = 'suggest-events' AND po."effect" = 'take-away'
+  ) THEN
+    RAISE EXCEPTION 'Cannot move suggesting to calendars: a position has "Suggest events" taken away. Remove that override first.';
+  END IF;
+END $$;--> statement-breakpoint
 -- Suggesting used to be one permission for the whole chapter. Anyone who holds
 -- it today through an account type, group or position (by a grant in today's
 -- term, or a position's added permission) can now suggest on every calendar
