@@ -311,6 +311,16 @@ describe("saving several switches together", () => {
     expect(audits[0].recordId).toBe(B);
   });
 
+  it("Confirm outside production the first change of a never-stored switch records On for everyone before and Off after, never Off before", async () => {
+    const w = await world();
+    await w.actions.saveSwitchesFor(w.db, "system-admin", {
+      changes: [{ name: B, state: "off" }],
+    });
+    const [entry] = await w.audits();
+    expect(entry.before).toBe("On for everyone");
+    expect(entry.after).toBe("Off");
+  });
+
   it("Confirm saving Some people with the same people it already has adds no audit entry", async () => {
     const w = await world();
     const m = await w.member();

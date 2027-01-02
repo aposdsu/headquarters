@@ -98,6 +98,7 @@ export default async function AdminsPage() {
   return (
     <Page
       title="Admins"
+      phoneActionsRow
       width="list"
       sub={<AdminsLine />}
       actions={

@@ -705,3 +705,57 @@ test("Confirm a long Logs page on a phone draws 30 rows before the scripts run, 
   ).toBeLessThanOrEqual(600);
   await tab.close();
 });
+
+const phoneRow = (page: Parameters<typeof isPhone>[0], word: string) =>
+  main(page)
+    .getByRole("listitem")
+    .or(main(page).getByRole("button"))
+    .filter({ hasText: word })
+    .first();
+
+test("Confirm on a phone a Sign-ins row shows its action and its device, and the action and device are apart in the words a screen reader reads", async ({
+  page,
+  context,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The phone layout.");
+  const t = tag();
+  const admin = await makeSystemAdmin(undefined, { lastName: `Phone${t}` });
+  try {
+    await seedSignIn({
+      adminId: admin.id,
+      status: "signed-in",
+      action: "Signed in",
+      device: "Windows, Chrome",
+    });
+    await signInAsSystemAdmin(context);
+    await openLogs(page, "sign-ins");
+    await searchBox(page).fill(`Phone${t}`);
+    await expect(table(page)).toHaveCount(0);
+    const row = phoneRow(page, `Phone${t}`);
+    await expect(row).toBeVisible();
+    await expect(row.getByText("Signed in").first()).toBeVisible();
+    await expect(row.getByText("Windows, Chrome").first()).toBeVisible();
+    // The status line reads exactly "Signed in · Windows, Chrome": the status
+    // once, never "Signed in · Signed in". The "·" is drawn, not read; a
+    // screen reader gets a comma there instead.
+    const line = row
+      .locator("span")
+      .filter({ hasText: "Windows, Chrome" })
+      .first();
+    const drawn = await line.evaluate((el) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll(".sr-only").forEach((n) => n.remove());
+      return copy.textContent!.replace(/\s+/g, " ").trim();
+    });
+    expect(drawn).toBe("Signed in · Windows, Chrome");
+    const read = await line.evaluate((el) => {
+      const copy = el.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll("[aria-hidden]").forEach((n) => n.remove());
+      return copy.textContent!.replace(/\s+/g, " ").trim();
+    });
+    expect(read).toBe("Signed in, Windows, Chrome");
+    await shot(page, testInfo, "logs-phone-sign-in");
+  } finally {
+    await removeSystemAdminRow(admin.id);
+  }
+});
