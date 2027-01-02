@@ -25,7 +25,6 @@ const RECORD = [
   "server/actions/ledger.ts › downloadLedger",
   "server/announcements.ts › liveBanners",
   "server/announcements.ts › toViews",
-  "server/approvals.ts › listFormAnswers",
   "server/audit-log.ts › recordNameSql",
   "server/closing.ts › getClosingList",
   "server/closing.ts › listEventsToClose",
@@ -66,6 +65,7 @@ const RECORD = [
 
 /** Only names people who are still in the chapter, or removed but not deleted. */
 const HERE = [
+  "server/approvals.ts › listFormAnswers",
   "app/(app)/(shell)/announcements/manage/form-data.ts › loadFormData",
   "app/(app)/(shell)/groups/data.ts › loadList",
   "app/(app)/(shell)/groups/page.tsx › GroupsPage",
