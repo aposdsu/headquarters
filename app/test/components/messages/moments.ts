@@ -113,7 +113,9 @@ export function stage(
   });
 
   /** Whether this command is answered as usual, refused, or not yet. */
-  function treat({ type }: Command): "refuse" | "not-found" | "hold" | "too-fast" | null {
+  function treat({
+    type,
+  }: Command): "refuse" | "not-found" | "hold" | "too-fast" | null {
     switch (moment) {
       case "loading":
         return type === "list" ? "hold" : null;
