@@ -156,6 +156,23 @@ test("Confirm the first tap on Turn on push works when the push service rejects 
   await shot(page, info, "push-on-after-transient-error");
 });
 
+test("Confirm any other error from the push service fails at once, with no second attempt", async ({
+  context,
+  page,
+}, info) => {
+  const member = await makeMember();
+  await stubPush(page, "granted", { name: "InvalidStateError", times: 5 });
+  await signIn(context, member.email);
+  await page.goto(PAGE);
+  await click(turnOn(page));
+
+  await expect(page.getByText(COULD_NOT_SAVE).first()).toBeVisible();
+  await expect(page.getByText("Push is on for this device.")).toHaveCount(0);
+  expect(await kept(page, "test-subscribe-calls")).toBe("1");
+  expect(await saved(member)).toEqual([]);
+  await shot(page, info, "push-failed-without-retry");
+});
+
 test.describe("on an iPhone", () => {
   test.use({
     userAgent:
