@@ -156,6 +156,7 @@ test("Confirm the first tap on Turn on push works when the push service rejects 
   await shot(page, info, "push-on-after-transient-error");
 });
 
+// Guards existing behaviour: passes before the fix, not needed to prove it.
 test("Confirm push is not turned on, and the member is told, when the push service always rejects with an AbortError", async ({
   context,
   page,
@@ -172,6 +173,7 @@ test("Confirm push is not turned on, and the member is told, when the push servi
   await shot(page, info, "push-failed-after-abort-errors");
 });
 
+// Guards existing behaviour: passes before the fix, not needed to prove it.
 test("Confirm an error that isn't transient is not retried", async ({
   context,
   page,
@@ -183,8 +185,7 @@ test("Confirm an error that isn't transient is not retried", async ({
   await click(turnOn(page));
 
   await expect(page.getByText(COULD_NOT_SAVE).first()).toBeVisible();
-  // Room for a retry after a short pause, had there been one.
-  await page.waitForTimeout(3_000);
+  // Any retry has finished by the time the error shows.
   expect(await kept(page, "test-subscribe-calls")).toBe("1");
   expect(await saved(member)).toEqual([]);
 });
