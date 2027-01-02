@@ -72,6 +72,8 @@ export function stage(
 ): Staged {
   const listeners = new Set<(event: MessagesEvent) => void>();
   let held: Command[] = [];
+  /** When the day's openings start again, from the first one refused. */
+  let looksBack: number | null = null;
 
   const tell = (event: MessagesEvent) => {
     for (const listener of listeners) listener(event);
@@ -124,7 +126,9 @@ export function stage(
       case "chat-failed":
         return type === "open" ? "refuse" : null;
       case "looks-day-limit":
-        return type === "list" || type === "open" ? "too-fast" : null;
+        if (type !== "list" && type !== "open") return null;
+        looksBack ??= nextDay();
+        return now().getTime() < looksBack ? "too-fast" : null;
       case "cannot-open":
         return type === "open" ? "not-found" : null;
       case "no-answer":
@@ -201,7 +205,7 @@ export function stage(
       if (how) {
         const why = how === "refuse" ? "failed" : how;
         const { requestId } = command;
-        const until = how === "too-fast" ? nextDay() : undefined;
+        const until = how === "too-fast" ? (looksBack ?? nextDay()) : undefined;
         setTimeout(() => tell({ type: "refused", requestId, why, until }));
         return "sent";
       }
