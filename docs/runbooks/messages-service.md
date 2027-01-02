@@ -122,7 +122,7 @@ Three things keep a preview away from members' messages:
 - **The passwords differ,** so the live copy refuses a preview's calls. The deploy stops if the two are the same.
 - **Each copy has its own messages and its own files bucket.**
 
-A preview tells the service its own address each time someone connects, so a new preview needs no setting. The previews' copy sends no push notifications.
+A preview tells the service its own address, and Vercel's key for getting past its sign-in (`VERCEL_AUTOMATION_BYPASS_SECRET`, which Vercel gives each deployment), each time someone connects, so a new preview needs no setting and the service's call back gets through. The service then calls the preview that was connected to last. A push reaches a phone only from a preview that has a real push key of its own and no mocks; the dev site runs on mocks, so its pushes stay inside the app. The live site never sends the key.
 
 All previews and the dev site share `app-messages-dev`, and both copies share the day's free allowance.
 
