@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
+import { makeAudienceEvent } from "./events-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import {
   SEEDED,
@@ -16,6 +17,10 @@ import {
 // and the one set of motion tokens every overlay uses: opening takes 0.2s on
 // an ease-out curve, closing 0.15s on an ease-in curve, and reduced motion
 // turns the movement off.
+//
+// Revised after it was first written: the client changed the bar from a
+// full-width strip to a floating bar, on phones and tablets alike, so the
+// size, spacing, current-tab and tablet cases describe that bar.
 
 needsDatabase();
 
@@ -262,6 +267,48 @@ for (const name of ["Events", "Requirements"]) {
     await shot(page, testInfo, `${name.toLowerCase()}-skeleton`);
   });
 }
+
+test("Confirm tapping the Events tab, then Back, leaves the Home tab as the current page and Events not", async ({
+  context,
+  page,
+}) => {
+  await signedIn(page, context);
+  await page.goto("/");
+  await expect(tab(page, "Events")).toBeVisible();
+  await delay(page, "/events", 1000);
+  await click(tab(page, "Events"));
+  await expect(tab(page, "Events")).toHaveAttribute("aria-current", "page", {
+    timeout: 300,
+  });
+  await expect(page).toHaveURL(/\/events$/, { timeout: 10_000 });
+  await page.goBack();
+  await expect(page).not.toHaveURL(/\/events$/);
+  await expect(tab(page, "Home")).toHaveAttribute("aria-current", "page");
+  await expect(tab(page, "Events")).not.toHaveAttribute("aria-current", "page");
+});
+
+test("Confirm opening an event from the Events list shows no Events list title or skeleton while the event loads", async ({
+  context,
+  page,
+}) => {
+  await signedIn(page, context);
+  const title = `Loading ${tag()}`;
+  const id = await makeAudienceEvent({ title, whoCanSee: "everyone" });
+  await page.goto("/events");
+  const link = page.getByRole("link", { name: title }).first();
+  await expect(link).toBeVisible();
+  await delay(page, `/events/${id}`, 2500);
+  await click(link);
+  await expect(page.locator("[aria-busy]").first()).toBeVisible({
+    timeout: 1000,
+  });
+  await expect(page.getByRole("heading", { level: 1, name: "Events" })).toHaveCount(
+    0,
+  );
+  await expect(page).toHaveURL(new RegExp(`/events/${id}$`), {
+    timeout: 10_000,
+  });
+});
 
 test("Confirm the phone's menu drawer opens in 0.2s on the ease-out curve and closes in 0.15s on the ease-in curve", async ({
   context,
