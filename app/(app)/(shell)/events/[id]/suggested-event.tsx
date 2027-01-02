@@ -228,6 +228,7 @@ export async function SuggestedEvent({
                   inSeries: event.seriesId !== null,
                   cancelled: false,
                   cancellable: false,
+                  deletable: true,
                   suggested: true,
                 }}
               />

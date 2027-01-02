@@ -55,6 +55,7 @@ describe("Deleted events in Google", () => {
     expect(w.onChapter(id)).not.toBeNull();
     expect(w.copyOf(id, m)).not.toBeNull();
 
+    await w.cancel(id);
     await w.must(w.actions.deleteEvent(w.db, w.admin.as, { id }));
     await w.deliver();
 

@@ -1194,7 +1194,7 @@ describe("A cancelled event on the calendar", () => {
       const r = await w.events.cancelEvent(
         w.db,
         { memberId: w.creator.id },
-        { id, applyTo: "this" },
+        { id, applyTo: "this", message: "Rain." },
       );
       expect(r.ok, JSON.stringify(r)).toBe(true);
     }
@@ -1624,7 +1624,7 @@ describe("One requirement's events", () => {
         await w.events.cancelEvent(
           w.db,
           { memberId: w.creator.id },
-          { id: cancelled },
+          { id: cancelled, message: "Rain." },
         )
       ).ok,
     ).toBe(true);

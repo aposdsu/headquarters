@@ -650,7 +650,7 @@ describe("When the event changes", () => {
     await w.change(id, later);
     await w.change(id, { ...later, locations: [{ text: "De Anza Cove" }] });
     await w.change(id);
-    await w.done(cancelEvent(w.db, w.boss.actor, { id }));
+    await w.done(cancelEvent(w.db, w.boss.actor, { id, message: "Rain." }));
     expect(said().map((line) => line.value)).toEqual([
       "time",
       "place",
@@ -682,6 +682,7 @@ describe("When the event changes", () => {
     const chat = await w.chatFor(id);
     await w.signUp(pat, id);
     await w.join(pat, id);
+    await w.done(cancelEvent(w.db, w.boss.actor, { id, message: "Rain." }));
     await w.done(deleteEvent(w.db, w.boss.actor, { id }));
     expect(await w.allChats()).toEqual([
       expect.objectContaining({ id: chat.id, eventId: null }),
