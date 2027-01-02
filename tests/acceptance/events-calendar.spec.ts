@@ -5286,6 +5286,20 @@ async function bothColumns(browser: Browser, name: string, width = 1700) {
   await open(made.page, "month");
   await expect(filtersColumn(made.page)).toBeVisible();
   if (reading()) await expect(rightColumn(made.page)).toBeVisible();
+  // The server draws the edges before React attaches their handlers; a key or
+  // drag that lands in between does nothing.
+  const hydrated = (edge: Locator) =>
+    expect
+      .poll(
+        () =>
+          edge.evaluate((el) =>
+            Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+          ),
+        { message: "the page has hydrated the column's edge" },
+      )
+      .toBe(true);
+  await hydrated(filtersEdge(made.page));
+  if (reading()) await hydrated(rightEdge(made.page));
   return made;
 }
 
@@ -5619,7 +5633,7 @@ test("Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-
   }
 });
 
-test("Confirm in a window too narrow for both columns at their asked widths, the arrow keys move from the width drawn, and that is what is saved", async ({
+test("Confirm in a window too narrow for both columns at their asked widths, a wider step saves no more than the window can draw, and the other column's saved width is left alone", async ({
   browser,
 }) => {
   test.skip(onPhone(), "Computers only");
@@ -5638,46 +5652,71 @@ test("Confirm in a window too narrow for both columns at their asked widths, the
         message: "both columns are drawn narrower than the 296px asked",
       })
       .toBeLessThan(296);
+    await expect
+      .poll(() => widthOf(rightEdge(page)))
+      .toBeLessThan(296);
 
     const edge = filtersEdge(page);
-    const drawn = await widthOf(edge);
-    expect(
-      Number(await edge.getAttribute("aria-valuemax")),
-      "the window can draw two arrow presses wider than it does now",
-    ).toBeGreaterThanOrEqual(drawn + 32);
+    const max = Number(await edge.getAttribute("aria-valuemax"));
+    const expected = Math.min(312, max);
+    expect(max, "the window can draw something").toBeGreaterThan(0);
 
     await edge.focus();
     await page.keyboard.press("ArrowRight");
     await expect
       .poll(() => widthOf(edge), {
-        message: "one arrow widens it by 16px from the width drawn",
+        message: "one arrow widens it to 312 or the most the window can draw",
       })
-      .toBe(drawn + 16);
+      .toBe(expected);
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(() => widthOf(edge), { message: "a second arrow adds nothing" })
+      .toBe(expected);
 
-    const seenWide = async (saved: number) => {
+    const inWideWindow = async (
+      check: (other: Awaited<ReturnType<typeof signedInPage>>) => Promise<void>,
+    ) => {
       const other = await signedInPage(browser, member.email);
       try {
         await wide(other.page);
         await open(other.page, "month");
-        await expect
-          .poll(
-            async () => {
-              await other.page.reload();
-              return widthOf(filtersEdge(other.page));
-            },
-            { message: `the saved width is ${saved}` },
-          )
-          .toBe(saved);
+        await check(other);
       } finally {
         await closeContext(other.context);
       }
     };
-    await seenWide(drawn + 16);
+    await inWideWindow(async ({ page: other }) => {
+      await expect
+        .poll(
+          async () => {
+            await other.reload();
+            return widthOf(filtersEdge(other));
+          },
+          { message: `the saved Filters width is ${expected}` },
+        )
+        .toBe(expected);
+      expect(
+        await widthOf(rightEdge(other)),
+        "the right column's saved width was never touched",
+      ).toBe(296);
 
-    await edge.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(() => widthOf(edge)).toBe(drawn + 32);
-    await seenWide(drawn + 32);
+      const edgeHere = filtersEdge(other);
+      await expect
+        .poll(() =>
+          edgeHere.evaluate((el) =>
+            Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+          ),
+        )
+        .toBe(true);
+      await edgeHere.focus();
+      await other.keyboard.press("Enter");
+      await expect
+        .poll(() => widthOf(edgeHere), {
+          message: "Enter puts the normal 296px back",
+        })
+        .toBe(296);
+      expect(await widthOf(rightEdge(other))).toBe(296);
+    });
   } finally {
     await closeContext(context);
   }
@@ -5705,24 +5744,26 @@ test("Confirm in a window where the Filters column can't be drawn at its widest,
       })
       .toBeLessThan(360);
     const drawn = await widthOf(edge);
-    expect(drawn).toBeLessThanOrEqual(
-      Number(await edge.getAttribute("aria-valuemax")),
-    );
+    const max = Number(await edge.getAttribute("aria-valuemax"));
+    expect(drawn).toBeLessThanOrEqual(max);
 
     await edge.focus();
     await page.keyboard.press("End");
+    await expect
+      .poll(() => widthOf(edge), { message: "End draws the most it can" })
+      .toBe(max);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
-    expect(await widthOf(edge), "nothing wider can be drawn").toBe(drawn);
+    expect(await widthOf(edge), "nothing wider can be drawn").toBe(max);
 
     await page.keyboard.press("ArrowLeft");
     await expect
       .poll(() => widthOf(edge), {
         message: "one arrow narrows it by 16px from the width drawn",
       })
-      .toBe(drawn - 16);
+      .toBe(max - 16);
     expect((await filtersColumn(page).boundingBox())!.width).toBeCloseTo(
-      drawn - 16,
+      max - 16,
       0,
     );
 
@@ -5731,7 +5772,7 @@ test("Confirm in a window where the Filters column can't be drawn at its widest,
     expect(
       await widthOf(edge),
       "a wider window doesn't draw wider than was last shown",
-    ).toBe(drawn - 16);
+    ).toBe(max - 16);
   } finally {
     await closeContext(context);
   }
@@ -5746,6 +5787,16 @@ test("Confirm Hide filters followed at once by a reload keeps the filters hidden
     await wide(page);
     await open(page, "month");
     await expect(filtersColumn(page)).toBeVisible();
+    // Hold the save back so the reload happens before it can land; only the
+    // short-lived cookie can then keep the filters hidden.
+    await page.route("**/events**", async (route) => {
+      if (route.request().headers()["next-action"]) {
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        await route.continue().catch(() => {});
+      } else {
+        await route.continue();
+      }
+    });
     await clickReady(page.getByRole("button", { name: "Hide filters" }));
     await page.reload();
     await expect(
