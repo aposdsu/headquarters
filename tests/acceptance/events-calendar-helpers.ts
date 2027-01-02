@@ -179,14 +179,69 @@ export const main = (page: Page) =>
 export const period = (page: Page) =>
   main(page).getByRole("heading", { level: 2 });
 
-/** The button that opens the Filter panel: "Filter" (and its count) or, on phones, "View and filter". */
+/** The filters sidebar on the left of the calendar: a computer's version of the Filter panel. */
+export const filtersSidebar = (page: Page) =>
+  page.getByRole("complementary", { name: "Filters" });
+
+/** The button that opens the Filter panel: "Filter" (and its count) or, on phones, "View and filter". On a computer wide enough for the filters sidebar there is none; the sidebar's hide button ("Show filters", "Hide filters") stands in. */
 export const filterButton = (page: Page) =>
   page.getByRole("button", {
     name: isPhone(page) ? /^View and filter/ : /^Filter/,
   });
 
-/** The Filter panel: a popover on tablet and desktop, a sheet on phones. */
+/** True while the filters sidebar is on the page, so there is no Filter button. */
+export const sidebarShowing = (page: Page) => filtersSidebar(page).isVisible();
+
+/**
+ * Where the filters are reached: the Filter button, or the filters sidebar on a
+ * computer that holds it. Use it to wait for the page's filters to be there.
+ */
+export const filterEntry = (page: Page) =>
+  filtersSidebar(page).or(filterButton(page));
+
+/**
+ * The count of filters that are on, as the Filter button names it ("Filter 2",
+ * "View and filter, 2 on"). The filters sidebar has no counter while it shows
+ * (its ticked and unticked rows are the count), so there the sidebar is only
+ * checked to be showing; the test's own checks of the chip, the address and the
+ * calendar cover what is on.
+ */
+export async function expectFilterCount(
+  page: Page,
+  count: number,
+  options?: { timeout?: number },
+) {
+  await expect(filterEntry(page)).toBeVisible(options);
+  if (!isPhone(page) && (await sidebarShowing(page))) {
+    await expect(filtersSidebar(page)).toBeVisible(options);
+    return;
+  }
+  const on = count === 0;
+  await expect(filterButton(page)).toHaveAccessibleName(
+    isPhone(page)
+      ? on
+        ? "View and filter"
+        : `View and filter, ${count} on`
+      : on
+        ? "Filter"
+        : `Filter ${count}`,
+    options,
+  );
+}
+
+/**
+ * The Filter panel: the filters sidebar where the window holds it (it is
+ * already open, so nothing is clicked), otherwise a popover on tablets or a
+ * sheet on phones behind the Filter button.
+ */
 export async function openFilter(page: Page): Promise<Locator> {
+  // Until the page has drawn either, "the sidebar isn't showing" is not yet true.
+  await expect(filterEntry(page)).toBeVisible();
+  if (!isPhone(page) && (await sidebarShowing(page))) {
+    const sidebar = filtersSidebar(page);
+    await expect(sidebar).toBeVisible();
+    return sidebar;
+  }
   const panel = page.getByRole("dialog", {
     name: isPhone(page) ? "View and filter" : /^Filter/,
   });
@@ -195,7 +250,9 @@ export async function openFilter(page: Page): Promise<Locator> {
   return panel;
 }
 
+/** Closes the popover or sheet; the filters sidebar stays open, so nothing happens there. */
 export async function closeFilter(page: Page) {
+  if (!isPhone(page) && (await sidebarShowing(page))) return;
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
@@ -235,17 +292,28 @@ export function dayLabel(month: string, day: number) {
 
 /** The view switch: radios on tablet and desktop, menu radio items in the phone sheet. */
 export async function chooseView(page: Page, view: string) {
+  // Picking a view saves it with a POST to /api/events/view; leaving before it lands loses the choice.
+  const saved = () =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        new URL(response.url()).pathname === "/api/events/view",
+    );
   if (isPhone(page)) {
     const panel = await openFilter(page);
+    const landed = saved();
     await clickReady(
       panel.getByRole("menuitemradio", { name: view, exact: true }),
     );
+    await landed;
     await expect(page.getByRole("dialog")).toHaveCount(0);
   } else {
     const radio = page
       .getByRole("radiogroup", { name: "View" })
       .getByRole("radio", { name: view, exact: true });
+    const landed = saved();
     await clickReady(radio);
+    await landed;
     await expect(radio).toBeChecked();
   }
 }

@@ -181,21 +181,21 @@ function OpenBuilder({
     startLoading(async () => {
       const result = await callLoad(load(next.subject, next.term), {
         read: true,
+        after: (answer) => {
+          if (!answer.ok) return;
+          setData(answer.data);
+          setDefinition(
+            fresh
+              ? { ...next, columns: defaultsFor(next.subject, answer.data) }
+              : offered(next, answer.data),
+          );
+          if (fresh) {
+            setLeftOut(0);
+            setSort(null);
+          }
+        },
       });
-      if (!result?.ok) {
-        setFailed(true);
-        return;
-      }
-      setData(result.data);
-      setDefinition(
-        fresh
-          ? { ...next, columns: defaultsFor(next.subject, result.data) }
-          : offered(next, result.data),
-      );
-      if (fresh) {
-        setLeftOut(0);
-        setSort(null);
-      }
+      if (!result?.ok) setFailed(true);
     });
   }
 
@@ -354,20 +354,20 @@ function OpenBuilder({
     startSaving(async () => {
       const result = await call(save({ ...definition, id, name, shared }), {
         failed: "Couldn't save the report.",
+        after: (answer) => {
+          if (!answer.ok) return;
+          toast.success(
+            !id && shared
+              ? "Saved. Everyone with View reports can see it."
+              : "Saved.",
+          );
+          leaving.saved();
+          setSaving(null);
+          if (id) router.refresh();
+          else router.push(`/reports/${answer.data.id}`);
+        },
       });
-      if (!result) return;
-      if (result.ok) {
-        toast.success(
-          !id && shared
-            ? "Saved. Everyone with View reports can see it."
-            : "Saved.",
-        );
-        leaving.saved();
-        setSaving(null);
-        if (id) router.refresh();
-        else router.push(`/reports/${result.data.id}`);
-        return;
-      }
+      if (!result || result.ok) return;
       const error =
         result.error === "invalid-input"
           ? result.fieldErrors.name?.[0]

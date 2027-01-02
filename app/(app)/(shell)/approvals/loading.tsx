@@ -1,13 +1,13 @@
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { Page } from "../../_shell/page-frame";
 
-// The closing queue while it loads: its box and 3 skeleton rows.
-export default function ClosingQueueLoading() {
+// Approvals while it loads: its box and 3 skeleton rows.
+export default function ApprovalsLoading() {
   return (
-    <Page title="Closing queue" width="full">
+    <Page title="Approvals" width="full">
       <section
         aria-busy
-        aria-label="Waiting to be closed"
+        aria-label="Waiting for approval"
         className="overflow-hidden rounded-md border border-border-default bg-canvas"
       >
         <SkeletonRows />

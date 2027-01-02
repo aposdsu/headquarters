@@ -40,7 +40,7 @@ import {
 } from "./notifications-helpers";
 import { makeAudienceEvent } from "./events-helpers";
 import {
-  filterButton as eventsFilter,
+  filterEntry as eventsFilter,
   openFilter as openEventsFilter,
 } from "./events-calendar-helpers";
 import { sidewaysScroll } from "./layout-helpers";
@@ -254,7 +254,7 @@ test("Confirm an administrator's menu lists every Officer page, then the Admin p
       heading("Chapter"),
       link("Store"),
       heading("Officer"),
-      link("Closing queue"),
+      link("Approvals"),
       ...(switchOn("calendar-reading") ? [link("Free time")] : []),
       link("Manage requirements"),
       link("Money"),
@@ -288,8 +288,8 @@ test("Confirm the menu shows an Officer page only to a member with its permissio
     const menu = await openMenu(page);
     await expectMenuOrder(page, menu, [heading("Officer"), link("Money")]);
     // Jordan's Treasurer position is in the Executive Board group, so the
-    // executive board's permissions come too (Reports, Closing queue, ...).
-    await expectMenuOrder(page, menu, [link("Closing queue"), link("Reports")]);
+    // executive board's permissions come too (Reports, Approvals, ...).
+    await expectMenuOrder(page, menu, [link("Approvals"), link("Reports")]);
     await expectNotInMenu(page, menu, [
       heading("Admin"),
       link("Permissions"),
