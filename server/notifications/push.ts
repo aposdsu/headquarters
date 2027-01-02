@@ -25,7 +25,6 @@ import { mocksAreOn } from "../mocks/on.ts";
 import { outsideFetch } from "../mocks/outside.ts";
 import { loadAccess } from "../permissions/check.ts";
 import { believedWait, retryAfterTime } from "../retry-after.ts";
-import { offerStands } from "../waitlist.ts";
 import { wordsNow } from "./late.ts";
 import {
   NO_DEVICE_STEP,
@@ -35,6 +34,7 @@ import {
   type TextPart,
 } from "./model.ts";
 import { wants } from "./preferences.ts";
+import { stillTrue } from "./still-true.ts";
 import {
   currentPushKey,
   isAboutKey,
@@ -167,20 +167,7 @@ export function createPushHandler(
     );
     if (!words) return;
     if (now().getTime() - row.createdAt.getTime() > STALE_MS) return;
-    // Passed on or cancelled while it waited for the morning.
-    if (
-      row.kind === "spot-opened" &&
-      !(await offerStands(db, row.href, row.memberId))
-    ) {
-      return;
-    }
-    // Turned off while it waited for the morning.
-    if (
-      row.kind === "term-started-unreviewed" &&
-      !(await isOn(db, "start-a-term", null))
-    ) {
-      return;
-    }
+    if (!(await stillTrue(db, row))) return;
     const urgent = row.bannerTone === "urgent";
     if (!urgent && !(await wants(db, row.memberId, row.kind, "push"))) return;
     if (!(await pushIsOn(db, row.memberId))) return;

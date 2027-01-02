@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { notFound, redirect } from "next/navigation";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb } from "@/server/db";
@@ -29,7 +30,7 @@ export default async function AnswerPage({
   await requireFeature("form-builder");
   const { id } = await params;
   const access = await getRequestAccess();
-  if (!access || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!access || !isUuid(id)) notFound();
   const db = getDb();
   const task = await getTask(db, id);
   if (!task || task.how !== "form") notFound();
