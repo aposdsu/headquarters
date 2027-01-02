@@ -2,6 +2,8 @@ import type { Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import {
+  calendarEditors,
+  calendars,
   eventChairs,
   events,
   grants,
@@ -22,6 +24,7 @@ import {
   type Member,
 } from "./notifications-helpers";
 import { tag, THIS_TERM } from "./roster-helpers";
+import { letMemberSuggest } from "./suggester-helpers";
 
 // A save can get past page.route while the service worker has the page, so
 // the worker is blocked for the tests here that intercept saves.
@@ -151,12 +154,23 @@ test("Confirm notification settings list every kind with Push and Email starting
 }, info) => {
   const m = await makeMember();
   await grant(m, [
-    "suggest-events",
     "manage-shared-files",
-    "edit-all-calendars",
     "approve-form-answers",
     "change-chapter-settings",
   ]);
+  // Someone who edits every calendar never suggests, so this member edits one
+  // calendar and suggests on another.
+  const [edited, suggested] = await getDb()
+    .insert(calendars)
+    .values([
+      { name: `Edited ${tag()}`, color: "blue" },
+      { name: `Suggested ${tag()}`, color: "green" },
+    ])
+    .returning({ id: calendars.id });
+  await getDb()
+    .insert(calendarEditors)
+    .values({ calendarId: edited!.id, memberId: m.memberId });
+  await letMemberSuggest(m.memberId, [suggested!.id]);
   await signIn(context, m.email);
   await open(page);
 
@@ -411,6 +425,7 @@ async function eventFor(member: Member, as: "organiser" | "chair") {
 type Who = {
   who: string;
   permissions?: Permission[];
+  suggests?: true;
   event?: "organiser" | "chair";
   listed: Kind[];
 };
@@ -434,7 +449,7 @@ const ACCESS: Who[] = [
   },
   {
     who: "a member who can suggest events",
-    permissions: ["suggest-events"],
+    suggests: true,
     listed: [SUGGESTION],
   },
   {
@@ -446,13 +461,20 @@ const ACCESS: Who[] = [
   { who: "an event's chair", event: "chair", listed: [TO_CLOSE] },
 ];
 
-for (const { who, permissions, event, listed } of ACCESS) {
+for (const { who, permissions, suggests, event, listed } of ACCESS) {
   test(`Confirm ${who} is listed only the kinds they can receive`, async ({
     context,
     page,
   }, info) => {
     const m = await makeMember();
     if (permissions) await grant(m, permissions);
+    if (suggests) {
+      const [calendar] = await getDb()
+        .insert(calendars)
+        .values({ name: `Suggested ${tag()}`, color: "blue" })
+        .returning({ id: calendars.id });
+      await letMemberSuggest(m.memberId, [calendar!.id]);
+    }
     const remove = event ? await eventFor(m, event) : undefined;
     try {
       await signIn(context, m.email);

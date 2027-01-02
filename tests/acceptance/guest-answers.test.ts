@@ -64,6 +64,7 @@ import {
 } from "./fake-google-calendar-api.ts";
 import { createFakeQstash } from "./fake-qstash.ts";
 import { accountSetting } from "../support/google-accounts.ts";
+import { letMemberSuggestOn } from "./suggester-db-helpers.ts";
 
 // Each test starts a PGlite database and a Google calendar before it begins.
 vi.setConfig({ testTimeout: 120_000 });
@@ -323,6 +324,7 @@ async function world({ waitingListOn = false } = {}) {
 
   return {
     db,
+    term,
     s,
     api,
     evActions,
@@ -764,7 +766,14 @@ describe("Before sign-ups lock", () => {
 
   it("Confirm an approved suggestion gets the job before sign-ups lock for each of its dates, and one waiting or declined gets none", async () => {
     const w = await world();
-    const suggester = await w.grantedOnly("suggest-events");
+    const suggester = await w.member();
+    await letMemberSuggestOn(
+      w.db,
+      { memberId: suggester.id, termId: w.term.id },
+      (await w.db.select({ id: w.s.calendars.id }).from(w.s.calendars)).map(
+        (c: { id: string }) => c.id,
+      ),
+    );
     const editor = await w.grantedOnly("edit-all-calendars");
     const suggest = async (title: string, over: Row = {}) => {
       const r = await w.evActions.createEvent(w.db, w.as(suggester), {

@@ -290,14 +290,9 @@ const shares: Line = {
 export default {
   // ---- Making and changing an event ----
   "events.createEvent": {
-    who: "the calendar's editors and Edit all calendars; Suggest events too, on a calendar they can see, waiting for approval",
+    who: "the calendar's editors and Edit all calendars; whoever can suggest on the calendar too, if they can see it, waiting for approval",
     input: (w) => ({ ...event(w), calendarId: w.calendar }),
-    allowed: [
-      "editor",
-      "only:edit-all-calendars",
-      "only:suggest-events",
-      "admin",
-    ],
+    allowed: ["editor", "only:edit-all-calendars", "suggester", "admin"],
     refused: [
       "plain",
       "otherEditor",
@@ -307,7 +302,7 @@ export default {
       },
       // On a calendar that's only for the first group.
       {
-        as: "only:suggest-events",
+        as: "suggester",
         given: (w) =>
           w.db
             .insert(w.tables.calendarAudiences)
@@ -833,6 +828,40 @@ export default {
           w.db
             .insert(w.tables.calendarAudiences)
             .values({ calendarId: w.calendar, groupId: w.group }),
+      },
+    ],
+  },
+  "calendar-suggesters.setSuggestingEvents": {
+    input: () => ({ on: true }),
+    allowed: ["only:manage-calendars", "admin"],
+    refused: ["plain", "editor", "all-but:manage-calendars"],
+  },
+  "calendar-suggesters.changeSuggesters": {
+    who: "the calendar's editors, Edit all calendars, and Manage calendars",
+    call: async (w, asker, input) =>
+      (
+        await import("@/server/actions/calendar-suggesters.ts")
+      ).addCalendarSuggesters(w.db, asker, input),
+    input: (w) => ({
+      calendarId: w.calendar,
+      who: [{ kind: "group", id: w.group }],
+    }),
+    allowed: [
+      "editor",
+      "only:edit-all-calendars",
+      "only:manage-calendars",
+      "admin",
+    ],
+    refused: [
+      "plain",
+      "otherEditor",
+      "only:share-calendars",
+      {
+        as: "editor",
+        input: (w) => ({
+          calendarId: w.otherCalendar,
+          who: [{ kind: "group", id: w.group }],
+        }),
       },
     ],
   },

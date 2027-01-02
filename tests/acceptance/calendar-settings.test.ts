@@ -66,6 +66,7 @@ import {
 } from "./fake-google-calendar-api.ts";
 import { changeAudience } from "../support/calendar-audience.ts";
 import { accountSetting } from "../support/google-accounts.ts";
+import { letMemberSuggestOn } from "./suggester-db-helpers.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -1550,11 +1551,18 @@ describe("Choosing Everyone in the chapter for an event kept off public Google c
 
   it("Confirm a suggester choosing Everyone in the chapter on their waiting suggestion doesn't count, and an editor's choice later does", async () => {
     const { w, service, open } = await limitedWorld();
-    const suggester = await w.granted("Suggester", "suggest-events");
+    const suggester = await w.person("Suggester", w.types.outsider.id);
     const outsiders = await w.makeId("Outsiders", {
       kind: "account-types",
       accountTypeIds: [w.types.outsider.id],
     });
+    await letMemberSuggestOn(
+      w.db,
+      { memberId: suggester.id, termId: w.term.id },
+      (await w.db.select({ id: w.s.calendars.id }).from(w.s.calendars)).map(
+        (c: { id: string }) => c.id,
+      ),
+    );
     await deliverAll(w);
     const made = await w.evActions.createEvent(
       w.db,

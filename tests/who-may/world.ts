@@ -29,6 +29,8 @@ const PEOPLE = {
   inGroup: "Holds a position in the first group",
   inOtherGroup: "Holds a position in the second group",
   onBoard: "On the executive board, with no permission from it",
+  suggester:
+    "Holds a position in the second group, which can suggest events on the first calendar",
 } as const;
 
 export type People = Record<keyof typeof PEOPLE, string>;
@@ -127,16 +129,31 @@ export async function makeWorld(db: Database) {
     { id: otherGroup, name: "Second group" },
     { id: board, name: "Board", isExecutiveBoard: true },
   ]);
-  const [position, otherPosition, boardPosition] = [id(), id(), id()];
+  const [position, otherPosition, boardPosition, suggestingPosition] = [
+    id(),
+    id(),
+    id(),
+    id(),
+  ];
   await db.insert(t.positions).values([
     { id: position, groupId: group, name: "First position" },
     { id: otherPosition, groupId: otherGroup, name: "Second position" },
     { id: boardPosition, groupId: board, name: "Board position" },
+    {
+      id: suggestingPosition,
+      groupId: otherGroup,
+      name: "Suggesting position",
+    },
   ]);
   await db.insert(t.positionHolders).values([
     { positionId: position, memberId: people.inGroup, termId: term },
     { positionId: otherPosition, memberId: people.inOtherGroup, termId: term },
     { positionId: boardPosition, memberId: people.onBoard, termId: term },
+    {
+      positionId: suggestingPosition,
+      memberId: people.suggester,
+      termId: term,
+    },
   ]);
 
   const requirement = id();
@@ -159,6 +176,13 @@ export async function makeWorld(db: Database) {
     { calendarId: calendar, memberId: people.editor },
     { calendarId: otherCalendar, memberId: people.otherEditor },
   ]);
+  // Members may suggest events, and the suggesting position may on the first calendar.
+  await db
+    .insert(t.chapterSettings)
+    .values({ name: "suggestingEvents", value: "true" });
+  await db
+    .insert(t.calendarSuggesters)
+    .values({ calendarId: calendar, positionId: suggestingPosition });
 
   // Two of each event, run by different people: one still to come and one over.
   // A third is only for the first group.

@@ -63,6 +63,8 @@ export type ChapterSettings = {
    * term ran, with the dates. HQ keeps those whichever it is.
    */
   showEndedPositions: boolean;
+  /** Members can suggest events on the calendars that let them, for editors to approve. */
+  suggestingEvents: boolean;
 };
 
 export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
@@ -84,6 +86,7 @@ export const CHAPTER_SETTING_DEFAULTS: Readonly<ChapterSettings> = {
   progressSoFar: false,
   closeTaskTo: "organiser-and-chairs",
   showEndedPositions: true,
+  suggestingEvents: false,
 };
 
 export type ChapterSettingName = keyof ChapterSettings;
@@ -107,6 +110,7 @@ export const CHAPTER_SETTING_LABELS: Record<ChapterSettingName, string> = {
   progressSoFar: "how percentage requirements show",
   closeTaskTo: "who gets the Close task",
   showEndedPositions: "positions members were taken off",
+  suggestingEvents: "members suggesting events",
 };
 
 function isTimeZone(value: string): boolean {
@@ -168,6 +172,7 @@ export const chapterSettingsSchema = z.object({
   progressSoFar: z.boolean(),
   closeTaskTo: z.enum(CLOSE_TASK_TO),
   showEndedPositions: z.boolean(),
+  suggestingEvents: z.boolean(),
 }) satisfies z.ZodType<ChapterSettings>;
 
 /**

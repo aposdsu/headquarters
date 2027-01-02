@@ -15,14 +15,9 @@ const mine = () => ({ id: DRAFT });
 
 export default {
   "event-drafts.saveEventDraft": {
-    who: "the calendar's editors and Edit all calendars, and Suggest events",
+    who: "the calendar's editors and Edit all calendars, and whoever can suggest on the calendar",
     input: () => ({ id: DRAFT, form: { values: { title: "A draft" } } }),
-    allowed: [
-      "editor",
-      "only:edit-all-calendars",
-      "only:suggest-events",
-      "admin",
-    ],
+    allowed: ["editor", "only:edit-all-calendars", "suggester", "admin"],
     refused: ["plain"],
   },
   "event-drafts.discardEventDraft": {
@@ -40,16 +35,11 @@ export default {
     refused: ["editor", "admin"],
   },
   "POST /api/events/draft": {
-    who: "the calendar's editors and Edit all calendars, and Suggest events",
+    who: "the calendar's editors and Edit all calendars, and whoever can suggest on the calendar",
     input: () => ({
       body: { id: DRAFT, form: { values: { title: "A draft" } } },
     }),
-    allowed: [
-      "editor",
-      "only:edit-all-calendars",
-      "only:suggest-events",
-      "admin",
-    ],
+    allowed: ["editor", "only:edit-all-calendars", "suggester", "admin"],
     refused: ["plain"],
   },
 } satisfies Area;

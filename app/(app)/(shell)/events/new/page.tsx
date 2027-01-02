@@ -2,10 +2,11 @@ import { CalendarX } from "lucide-react";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui/button";
 import { z } from "zod";
+import { suggestableCalendarIds } from "@/server/calendar-suggesters";
 import { getDb } from "@/server/db";
 import { getEventDraft } from "@/server/event-drafts";
 import { requireFeature } from "@/server/features/page";
-import { can, editsACalendar } from "@/server/permissions/check";
+import { editsACalendar } from "@/server/permissions/check";
 import { getRequestAccess } from "@/server/request";
 import { Page } from "../../../_shell/page-frame";
 import { EventForm } from "../event-form";
@@ -22,7 +23,14 @@ type Props = { searchParams: Promise<{ draft?: string }> };
 export default async function NewEventPage({ searchParams }: Props) {
   await requireFeature("events");
   const access = await getRequestAccess();
-  if (!access || !(editsACalendar(access) || can(access, "suggest-events"))) {
+  const db = getDb();
+  if (
+    !access ||
+    !(
+      editsACalendar(access) ||
+      (await suggestableCalendarIds(db, access)).size > 0
+    )
+  ) {
     return (
       <Page title="New event" width="form">
         <div className="flex flex-col items-center gap-2 rounded-md border border-border-default p-8 text-center">
@@ -40,7 +48,6 @@ export default async function NewEventPage({ searchParams }: Props) {
       </Page>
     );
   }
-  const db = getDb();
   const data = await loadFormData(db, access, null);
   const { draft: draftId } = await searchParams;
   if (draftId === undefined) return <EventForm {...data} />;
