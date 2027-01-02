@@ -29,7 +29,8 @@ jobs:
     # Postgres version.
     services:
       scratch:
-        image: postgres:18
+        # Google's copy of Docker Hub: anonymous Docker Hub pulls get refused.
+        image: mirror.gcr.io/library/postgres:18
         env:
           POSTGRES_USER: scratch
           POSTGRES_PASSWORD: scratch

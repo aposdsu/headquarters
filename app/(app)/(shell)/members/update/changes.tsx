@@ -17,8 +17,7 @@ const EFFECT = {
 } as const;
 
 /** What else a change sets off, and the flag on a new sign-in email. */
-function SetsOff({ name, detail }: { name: string; detail: Detail }) {
-  const first = name.split(" ")[0];
+function SetsOff({ first, detail }: { first: string; detail: Detail }) {
   return (
     <>
       {detail.effect && (
@@ -66,7 +65,7 @@ export function Changes({ members }: { members: ChangedMember[] }) {
                   {d.column}: {d.now}
                 </p>
                 <p className="text-fg-muted">Was {d.was || "none"}</p>
-                <SetsOff name={m.name} detail={d} />
+                <SetsOff first={m.firstName} detail={d} />
               </div>
             ))}
           </li>
@@ -118,7 +117,7 @@ export function Changes({ members }: { members: ChangedMember[] }) {
                   <td className="px-4 py-2 text-fg-muted">{d.was || "None"}</td>
                   <td className="min-w-60 px-4 py-2">
                     {d.now}
-                    <SetsOff name={m.name} detail={d} />
+                    <SetsOff first={m.firstName} detail={d} />
                   </td>
                 </tr>
               ))}

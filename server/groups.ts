@@ -284,6 +284,7 @@ export async function listPositionOverrides(
 
 export type PickerMember = MemberName & {
   detail: string;
+  statusId: string | null;
   photoUrl: string | null;
 };
 
@@ -318,6 +319,7 @@ export async function pickerMembers(
       pronouns: m.pronouns,
       initials: m.initials,
       detail: [m.pnmClass, m.status?.name].filter(Boolean).join(" · "),
+      statusId: m.status?.id ?? null,
       photoUrl: m.photoUrl,
     }));
 }

@@ -10,6 +10,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { getDb, type Database } from "@/server/db";
 import { positions, rolePermissions } from "@/server/db/schema";
 import { isOn } from "@/server/features/check";
+import { formerStatus } from "@/server/former-status";
 import { loadLeaders } from "@/server/group-members";
 import {
   listGroups,
@@ -308,6 +309,7 @@ async function candidates(
     pickerMembers(db, viewer),
   ]);
   const account = new Set(withAccount.map((m) => m.id));
+  const former = await formerStatus(db);
   const holds = new Map<string, string[]>();
   for (const p of groups.flatMap((g) => g.positions)) {
     for (const id of p.holderIds) {
@@ -320,7 +322,7 @@ async function candidates(
     initials: m.initials,
     detail: holds.get(m.id)?.join(", ") ?? m.detail,
     account: account.has(m.id),
-    alumni: /alumn/i.test(m.detail),
+    alumni: former !== null && m.statusId === former,
   }));
 }
 

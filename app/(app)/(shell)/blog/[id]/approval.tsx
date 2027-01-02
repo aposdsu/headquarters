@@ -134,8 +134,7 @@ function SendBack({ post, onClose }: { post: PostPage; onClose: () => void }) {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const { name } = post.author;
-  const first = name.split(" ")[0];
+  const { name, firstName: first } = post.author;
 
   async function send() {
     if (!note.trim()) {
