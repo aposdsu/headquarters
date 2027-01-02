@@ -561,6 +561,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
                   head={
                     <Tick
                       label={`Select every feature in ${area.label}`}
+                      className="max-md:-mr-3"
                       checked={all ? true : some ? "mixed" : false}
                       onChange={(next) =>
                         tick(
@@ -607,15 +608,22 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
   );
 }
 
-/** A checkbox that can be mixed, for a row or a whole area. */
+/**
+ * A checkbox that can be mixed, for a row or a whole area: a 16px box. On a
+ * phone its button is the whole 44px tap area and reaches right of the box:
+ * the app bar's menu button ends 16px into it, and a row scrolled under the
+ * bar would otherwise leave less than 24px of it clear.
+ */
 function Tick({
   label,
   checked,
   onChange,
+  className,
 }: {
   label: string;
   checked: boolean | "mixed";
   onChange: (next: boolean) => void;
+  className?: string;
 }) {
   return (
     <button
@@ -624,7 +632,10 @@ function Tick({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(checked !== true)}
-      className="relative flex size-6 shrink-0 items-center justify-center before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-1/2 lg:before:size-8"
+      className={cn(
+        "relative flex size-6 shrink-0 items-center justify-center before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-1/2 max-md:h-11 max-md:w-11 max-md:justify-start max-md:before:hidden lg:before:size-8",
+        className,
+      )}
     >
       <span
         aria-hidden
@@ -685,7 +696,7 @@ function Row({
     <li
       data-switch={s.name}
       className={cn(
-        "relative flex scroll-mb-28 items-start gap-3 border-border-muted pl-4 not-first:border-t",
+        "relative flex scroll-mb-28 items-start gap-3 border-border-muted pl-4 not-first:border-t max-md:gap-0",
         ticked ? "bg-accent-muted" : open && "bg-control-hover",
       )}
     >
