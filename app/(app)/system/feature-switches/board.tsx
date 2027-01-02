@@ -561,7 +561,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
                   head={
                     <Tick
                       label={`Select every feature in ${area.label}`}
-                      className="max-md:-mr-3"
+                      className="max-md:-my-2.5 max-md:-mr-3"
                       checked={all ? true : some ? "mixed" : false}
                       onChange={(next) =>
                         tick(
@@ -755,7 +755,12 @@ function BulkBar({
 }) {
   return (
     <div className="sticky top-0 z-10 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border-default bg-canvas px-4 py-2">
-      <Tick label="Clear selection" checked onChange={onClear} />
+      <Tick
+        label="Clear selection"
+        className="max-md:-my-2.5 max-md:-mr-5"
+        checked
+        onChange={onClear}
+      />
       <span className="font-semibold">{`${count} selected`}</span>
       {hidden > 0 && (
         <span className={cn("text-fg-muted", TYPE.small)}>
