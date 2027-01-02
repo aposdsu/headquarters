@@ -17,7 +17,11 @@
 //   2. set the suggestingEvents chapter setting to 'true' only when someone
 //      held the permission, leaving it alone otherwise;
 //   3. delete every "suggest-events" row from role_permissions and from
-//      position_overrides.
+//      position_overrides;
+//   4. stop with an error, changing nothing, when the permission was given to
+//      a named member in a term that includes today, or a position has it taken
+//      away, because neither has a per-calendar equivalent (a named member's
+//      grant in a past term is just not carried over).
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -66,9 +70,19 @@ function theMigration() {
 
 /** The database as it was before the migration, with a chapter's rows in it. */
 async function before(
-  options: { holders?: boolean; settingBefore?: "true" | "false" | null } = {},
+  options: {
+    holders?: boolean;
+    settingBefore?: "true" | "false" | null;
+    memberGrant?: "current" | "past" | null;
+    takeAway?: boolean;
+  } = {},
 ) {
-  const { holders = true, settingBefore = null } = options;
+  const {
+    holders = true,
+    settingBefore = null,
+    memberGrant = null,
+    takeAway = false,
+  } = options;
   const statements = theMigration();
   const { createTestDb } = await load("tests/support/db.ts");
   const t: { client: Any; close: () => Promise<void> } = await createTestDb();
@@ -169,14 +183,26 @@ async function before(
   await grant("group_id", futureGroup, suggester, false, futureTerm);
   if (holders) {
     await client.query(
-      "insert into position_overrides (position_id, permission, effect) values ($1, 'suggest-events', 'add'), ($2, 'suggest-events', 'take-away')",
-      [overridePosition, takenAwayPosition],
+      "insert into position_overrides (position_id, permission, effect) values ($1, 'suggest-events', 'add')",
+      [overridePosition],
     );
+    if (takeAway)
+      await client.query(
+        "insert into position_overrides (position_id, permission, effect) values ($1, 'suggest-events', 'take-away')",
+        [takenAwayPosition],
+      );
   }
   await grant("account_type_id", accountType);
   await grant("group_id", group);
   await grant("position_id", position);
-  await grant("member_id", member);
+  if (memberGrant)
+    await grant(
+      "member_id",
+      member,
+      suggester,
+      false,
+      memberGrant === "past" ? pastTerm : term,
+    );
   await grant("account_type_id", unrelated, other);
   await grant("group_id", unapproved, suggester, true);
 
@@ -203,6 +229,18 @@ async function before(
     )
       .map((r) => r.account_type_id ?? r.group_id ?? r.position_id)
       .sort() as string[];
+  const snapshot = async () => ({
+    rolePermissions: await rows(
+      "select role_id, permission from role_permissions order by 1, 2",
+    ),
+    overrides: await rows(
+      "select position_id, permission, effect from position_overrides order by 1, 2, 3",
+    ),
+    suggesters: await rows("select id from calendar_suggesters"),
+    setting: await rows(
+      "select value from chapter_settings where name = 'suggestingEvents'",
+    ),
+  });
   const setting = async () =>
     (
       await rows(
@@ -213,6 +251,7 @@ async function before(
   return {
     rows,
     run,
+    snapshot,
     suggesters,
     setting,
     accountType,
@@ -252,13 +291,51 @@ describe("the migration that gives calendars their suggesters", () => {
     expect(await w.suggesters(w.subscribed)).toEqual([]);
   });
 
-  it("Confirm a member-only grant, a grant that needs approval and another role's grant produce no rows", async () => {
+  it("Confirm a grant that needs approval and another role's grant produce no rows", async () => {
     const w = await before();
     await w.run();
     const suggesters = await w.suggesters(w.meetings);
     expect(suggesters).not.toContain(w.unrelated);
     expect(suggesters).not.toContain(w.unapproved);
     expect(suggesters).toHaveLength(4);
+  });
+
+  it("Confirm a named member's grant in a past term is not an error and nothing is carried over for them", async () => {
+    const w = await before({ memberGrant: "past" });
+    await w.run();
+    const expected = [
+      w.accountType,
+      w.group,
+      w.position,
+      w.overridePosition,
+    ].sort();
+    expect(await w.suggesters(w.meetings)).toEqual(expected);
+    expect(await w.rows("select 1 from calendar_suggesters")).toHaveLength(
+      expected.length * 2,
+    );
+    expect(
+      await w.rows(
+        "select 1 from role_permissions where permission = 'suggest-events'",
+      ),
+    ).toEqual([]);
+  });
+
+  it("Confirm the migration stops with a clear message when a member was given Suggest events by name in a term that includes today, and changes nothing", async () => {
+    const w = await before({ memberGrant: "current" });
+    const untouched = await w.snapshot();
+    await expect(w.run()).rejects.toThrow(
+      /a member was given "Suggest events" by name/,
+    );
+    expect(await w.snapshot()).toEqual(untouched);
+  });
+
+  it("Confirm the migration stops with a clear message when a position has Suggest events taken away, and changes nothing", async () => {
+    const w = await before({ takeAway: true });
+    const untouched = await w.snapshot();
+    await expect(w.run()).rejects.toThrow(
+      /a position has "Suggest events" taken away/,
+    );
+    expect(await w.snapshot()).toEqual(untouched);
   });
 
   it("Confirm a grant in a past or future term is not carried over", async () => {
@@ -271,14 +348,12 @@ describe("the migration that gives calendars their suggesters", () => {
     }
   });
 
-  it("Confirm a position with an added Suggest events override becomes a position suggester on every calendar that isn't subscribed, and a taken-away one does not", async () => {
+  it("Confirm a position with an added Suggest events override becomes a position suggester on every calendar that isn't subscribed", async () => {
     const w = await before();
     await w.run();
     for (const calendar of [w.meetings, w.socials])
       expect(await w.suggesters(calendar)).toContain(w.overridePosition);
     expect(await w.suggesters(w.subscribed)).toEqual([]);
-    for (const calendar of [w.meetings, w.socials])
-      expect(await w.suggesters(calendar)).not.toContain(w.takenAwayPosition);
   });
 
   it("Confirm the position overrides for Suggest events are deleted", async () => {
