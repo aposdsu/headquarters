@@ -5741,18 +5741,30 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
       expect(await widthOf(rightEdge(other))).toBe(296);
     });
 
-    await wide(page, 1120 + Math.round(taken));
-    await page.reload();
-    await expect(filtersColumn(page)).toBeVisible();
-    const edgeNarrow = filtersEdge(page);
-    const before = await widthOf(edgeNarrow);
-    await edgeNarrow.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect
-      .poll(() => widthOf(edgeNarrow), {
-        message: "an ArrowRight press widens the drawn width; it is not stuck",
-      })
-      .toBeGreaterThan(before);
+    // A fresh member, so the 1160 widening above can't have raised the drawn
+    // width to its maximum already.
+    const squeezed = await bothColumns(browser, "Squeezed");
+    try {
+      const sp = squeezed.page;
+      await wide(sp, 1120 + Math.round(taken));
+      await expect(filtersColumn(sp)).toBeVisible();
+      const edgeNarrow = filtersEdge(sp);
+      await expect
+        .poll(() => widthOf(edgeNarrow), {
+          message: "the filters are drawn narrower than the 296px asked",
+        })
+        .toBeLessThan(296);
+      const before = await widthOf(edgeNarrow);
+      await edgeNarrow.focus();
+      await sp.keyboard.press("ArrowRight");
+      await expect
+        .poll(() => widthOf(edgeNarrow), {
+          message: "an ArrowRight press widens the drawn width; it is not stuck",
+        })
+        .toBeGreaterThan(before);
+    } finally {
+      await closeContext(squeezed.context);
+    }
   } finally {
     await closeContext(context);
   }
