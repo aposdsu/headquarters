@@ -411,9 +411,16 @@ test("Confirm the preview of a new sign-in email says Mary Ann signs in with her
   );
   await signIn(context, officer.email);
   await previewOfNewEmail(page, member);
-  await expect(main(page).getByText(/Mary Ann signs in with /)).toBeVisible();
+  // The change list holds each note twice, one per layout, and only one shows.
   await expect(
-    main(page).getByText(/the email changes once Mary Ann opens it/),
+    main(page)
+      .getByText(/Mary Ann signs in with /)
+      .filter({ visible: true }),
+  ).toBeVisible();
+  await expect(
+    main(page)
+      .getByText(/the email changes once Mary Ann opens it/)
+      .filter({ visible: true }),
   ).toBeVisible();
   await shot(page, testInfo, "update members two-word first name");
 });

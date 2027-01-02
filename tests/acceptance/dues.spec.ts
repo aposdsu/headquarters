@@ -3713,7 +3713,7 @@ test("Confirm Who owes what's filter chips each have a remove target of at least
     name: new RegExp(`^Remove filter: Status ${type.name}`),
   });
   const overdue = main(page).getByRole("button", {
-    name: /^Remove filter: Overdue only/,
+    name: /^Remove filter: Show Overdue only/,
   });
   for (const chip of [status, overdue]) {
     await expect(chip).toBeVisible();
