@@ -132,6 +132,30 @@ test("Confirm a browser that blocks notifications is told so, and nothing is sub
   await shot(page, info, "push-blocked");
 });
 
+// A push service that isn't ready on a browser's first use rejects subscribing.
+const COULD_NOT_SAVE = "Couldn't save. Try again.";
+
+test("Confirm the first tap on Turn on push works when the push service rejects the first attempt with an AbortError", async ({
+  context,
+  page,
+}, info) => {
+  const member = await makeMember();
+  const device = await stubPush(page, "granted", {
+    name: "AbortError",
+    times: 1,
+  });
+  await signIn(context, member.email);
+  await page.goto(PAGE);
+  await click(turnOn(page));
+
+  await expect(
+    page.getByText("Push is on for this device.").first(),
+  ).toBeVisible();
+  await expect(page.getByText(COULD_NOT_SAVE)).toHaveCount(0);
+  await expect.poll(() => saved(member)).toEqual([device]);
+  await shot(page, info, "push-on-after-transient-error");
+});
+
 test.describe("on an iPhone", () => {
   test.use({
     userAgent:
