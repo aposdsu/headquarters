@@ -9,7 +9,8 @@ import {
   getEventDraft,
   lockDraftId,
 } from "../event-drafts.ts";
-import { can, editsACalendar, loadAccess } from "../permissions/check.ts";
+import { suggestableCalendarIds } from "../calendar-suggesters.ts";
+import { editsACalendar, loadAccess } from "../permissions/check.ts";
 import { removeStoredFileAfterCommit } from "../storage/files.ts";
 import { defineAction, defineRead, Forbidden, NotFound } from "./define.ts";
 
@@ -34,7 +35,10 @@ export const saveEventDraft = defineAction({
   feature: FEATURE,
   run: async ({ tx, actor, input }) => {
     const access = await loadAccess(tx, actor.memberId);
-    if (!editsACalendar(access) && !can(access, "suggest-events")) {
+    if (
+      !editsACalendar(access) &&
+      (await suggestableCalendarIds(tx, access)).size === 0
+    ) {
       throw new Forbidden();
     }
     await lockDraftId(tx, input.id);

@@ -2,7 +2,7 @@
 // Google Calendar, QStash and the weekly email's sending faked. The screens are
 // in suggested-events.spec.ts.
 //
-// A member with "Suggest events (needs approval)" and no edit access to a
+// A member who is a suggester on a calendar and has no edit access to a
 // calendar saves an event that waits: `events.suggestion_state` is "waiting"
 // until someone who can edit that calendar approves it (null, an ordinary
 // event) or declines it ("declined", which the suggester can edit and submit
@@ -51,6 +51,7 @@ import { createTestDb } from "../support/db.ts";
 import { createFakeCalendarApi } from "./fake-google-calendar-api.ts";
 import { createFakeQstash } from "./fake-qstash.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
+import { letMemberSuggestOn } from "./suggester-db-helpers.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -153,7 +154,7 @@ async function world() {
     return { id: m.id as string, actor: { memberId: m.id as string } };
   };
 
-  const suggester = await person("Jordan", "Lee", "suggest-events");
+  const suggester = await person("Jordan", "Lee");
   const editor = await person("Diego", "Flores");
   const allEditor = await person("Priya", "Raman", "edit-all-calendars");
   const otherEditor = await person("Marcus", "Brown");
@@ -187,6 +188,14 @@ async function world() {
     { calendarId: service.calendarId, memberId: editor.id },
     { calendarId: social.calendarId, memberId: otherEditor.id },
   ]);
+
+  /** Lets a member suggest on both calendars, and turns suggesting on. */
+  const letSuggest = (who: { id: string }) =>
+    letMemberSuggestOn(db, { memberId: who.id, termId: term.id }, [
+      service.calendarId,
+      social.calendarId,
+    ]);
+  await letSuggest(suggester);
 
   /** Those a waiting or declined suggestion is hidden from. */
   const others = [plain, otherEditor, officer];
@@ -280,6 +289,7 @@ async function world() {
     insiders,
     everyone: [...others, ...insiders],
     person,
+    letSuggest,
     input,
     row,
     suggest,
@@ -329,7 +339,8 @@ describe("Suggesting an event", () => {
 
   it("Confirm someone who can edit the calendar creates a normal event with no approval step, even holding the suggest permission", async () => {
     const w = await world();
-    const both = await w.person("Casey", "Ng", "suggest-events");
+    const both = await w.person("Casey", "Ng");
+    await w.letSuggest(both);
     await w.db
       .insert(s.calendarEditors)
       .values({ calendarId: w.service.calendarId, memberId: both.id });

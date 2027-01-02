@@ -10,6 +10,7 @@ import {
 } from "./details-panel-closing-helpers";
 import { officer } from "./closing-helpers";
 import { needsDatabase } from "./shell-helpers";
+import { makeSuggester } from "./suggester-helpers";
 
 // On Requirements, an Events to close row opens the Close event page in a details
 // panel from the right on tablet and desktop, and as the full page on phones; the
@@ -165,7 +166,7 @@ test.describe(
       page,
     }) => {
       const t = tag();
-      const suggester = await officer(`Suggest${t}`, "suggest-events");
+      const suggester = await makeSuggester(`Suggest${t}`);
       const editor = await officer(`Approve${t}`, "edit-all-calendars");
       const mine = [
         {
@@ -227,7 +228,7 @@ test.describe(
       page,
     }) => {
       const t = tag();
-      const suggester = await officer(`Suggest${t}`, "suggest-events");
+      const suggester = await makeSuggester(`Suggest${t}`);
       const editor = await officer(`Approve${t}`, "edit-all-calendars");
       const first = await suggestedEvent(suggester.id, `Trivia ${t} a`);
       await suggestedEvent(suggester.id, `Trivia ${t} b`);
@@ -251,7 +252,7 @@ test.describe(
       page,
     }) => {
       const t = tag();
-      const suggester = await officer(`Suggest${t}`, "suggest-events");
+      const suggester = await makeSuggester(`Suggest${t}`);
       const editor = await officer(`Approve${t}`, "edit-all-calendars");
       const id = await suggestedEvent(suggester.id, `Trivia ${t} shared`);
       await signIn(context, editor.email);
@@ -274,7 +275,7 @@ test("Confirm on a phone an Approvals row opens the full page with no panel", as
   page,
 }) => {
   const t = tag();
-  const suggester = await officer(`Suggest${t}`, "suggest-events");
+  const suggester = await makeSuggester(`Suggest${t}`);
   const editor = await officer(`Approve${t}`, "edit-all-calendars");
   const id = await suggestedEvent(suggester.id, `Trivia ${t} phone`);
   await signIn(context, editor.email);

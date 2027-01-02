@@ -35,8 +35,6 @@ const LABEL = new Map<string, string>(
 const HELP: Record<string, string> = {
   "edit-all-calendars":
     "Every calendar's events, and who edits each one, without being listed as an editor. Also approves or declines suggested events.",
-  "suggest-events":
-    "Their events wait in the Closing queue until an editor of the calendar approves them.",
   "download-csvs":
     "Every Download CSV in the app, on top of the page's own permission.",
   "manage-the-store":
