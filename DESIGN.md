@@ -392,7 +392,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 - **Done Purple** (`done-fg`): finished things. A requirement that's met, a task that's done, a closed event.
 
 ### Tertiary
-- **Underline Orange** (`tab-indicator`): the 2px marker under the current tab, in the underline tabs, and the line along the top of the phone tab bar over the current tab. It's darkened from GitHub's `#FD8C73` to `#E16F24` (Primer's orange-5), because the lighter orange measures 2.29:1 on white and a current-state marker needs 3:1.
+- **Underline Orange** (`tab-indicator`): the 2px marker under the current tab, in the underline tabs, and nothing in the phone tab bar, whose current tab is a soft pill (`tab-pill`) instead (2027-01-02). It's darkened from GitHub's `#FD8C73` to `#E16F24` (Primer's orange-5), because the lighter orange measures 2.29:1 on white and a current-state marker needs 3:1.
 - **Chapter Color** (`chapter`, `on-chapter`): the chapter's own color from settings. This chapter's is APO blue `#003087`, a placeholder until it's confirmed. It's used only for the logo mark, the app icon and the installed app's splash screen. The app chooses the text on it (`on-chapter`) as white or `#1F2328`, whichever measures higher.
 
 ### Requirement and calendar colors (decided 2026-12-04)
@@ -423,7 +423,7 @@ GitHub's Primer palette: cool grays, one blue for links and selection, a green p
 - **Canvas** (`canvas`): the page and the inside of boxes.
 - **Subtle Canvas** (`canvas-subtle`): box header rows, the app bar, default buttons, table headers and the sign-in panel.
 - **Control Hover** (`control-hover`): hover and pressed background for default buttons, rows that are links, and menu items. It's also the selected item in the desktop sidebar.
-- **Default Border** (`border-default`): around boxes, between header and rows, the app bar and the tab bar.
+- **Default Border** (`border-default`): around boxes, between header and rows, the app bar and the phone tab bar's outline.
 - **Muted Border** (`border-muted`): between rows inside a box.
 - **Field Border** (`border-field`): around text inputs, selects, checkboxes and radios. It's darker than the other borders because a field's edge has to reach 3:1.
 - **Default Text** (`fg-default`), **Muted Text** (`fg-muted`): titles and body text, then metadata, hints and placeholders.
@@ -688,14 +688,14 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   - **Left:** the **menu button**, an invisible 44px icon button holding a 20px `panel-left` icon in `fg-default` (`aria-label` "Open menu"). It opens the menu drawer (below). On a detail page the left side is a back button instead: chevron-left plus the parent's name ("Events"), in link blue, with a 44px tap area. The drawer is one Back away there.
   - **Centre:** the logo mark alone (28px), centred on the bar whatever the sides hold, linking home (`aria-label` "APO App, home"). The app's name moves into the drawer's header. A detail page has no centred mark, so a long parent name never runs into it.
   - **Right,** 8px apart: the bell (see Components; the same invisible icon button as in the desktop sidebar, its count in a badge over its corner; it opens the notifications page) and the member's avatar (32px, opens the account menu: Your profile, Settings and Sign out; see Settings). There's no Search button here: Search is at the top of the drawer, and `/` or Ctrl+K still opens it with a keyboard. Lists keep their own search fields, which narrow the list in front of the member; Search finds things anywhere in the app.
-- **Bottom tab bar** (Kingsley, 2026-12-09: back to a flat bar; the floating pill hid the bottom of the calendar, "covering the calendar slightly, that is unacceptable"): a bar fixed to the bottom edge, running edge to edge, `canvas` with a 1px `border-default` line on top. Its tabs are 48px tall, and the bar adds the safe-area inset under them, so on an iPhone with a home indicator the icons sit above it.
-  - **Nothing sits under the tab bar.** The page's own area ends at the bar's top edge: a calendar grid, a list's last row, a sticky action bar or a toast all stop above it. Nothing scrolls behind it and nothing shows through it.
+- **Bottom tab bar** (Kingsley, 2027-01-02, approved after trying it: a floating bar, like Instagram's and Claude's, so it feels like an app; it replaces the flat edge-to-edge bar of 2026-12-09, whose corner tabs were hard to reach under an iPhone's rounded screen corners and home indicator): a bar that floats over the page, phones only. Its ends are fully rounded (full radius). It sits 16px in from each side (more where a landscape phone's safe-area inset is larger), with 6px of inner padding, a 1px `border-default` outline, the overlay shadow, and the `tab-bar` background (`canvas` at 92%, its dark equivalent likewise) with a backdrop blur where the browser supports it. Its bottom edge sits `max(12px, safe-area-inset-bottom - 14px)` above the screen's bottom: about 20px on an iPhone with a home indicator, 12px elsewhere. That puts the first and last tabs clear of the rounded screen corners and the home indicator (Apple's Human Interface Guidelines).
+  - **Pages scroll under the bar, and nothing is hidden by it.** The content's bottom padding, the sticky action bar and toasts all use the bar's height plus its offset (the CSS variable `--bottom-nav-room`: the offset plus 62px, or 70px when the tabs show names), so a calendar grid, a list's last row, an action bar or a toast stops clear of the bar and can always be scrolled fully into view. The blur and 92% background keep what scrolls beneath it readable. The tablet rail and the desktop sidebar are unchanged.
   - Four equal tabs, five while Messages is on: the menu's top group (Kingsley, 2026-12-09: the drawer holds everything else, so there's no More tab). Home (`house`) is always first; the ones after it are the rest of the top group, the member's own pages (Kingsley, 2026-12-08; see Chapter settings › Menu): to start, Events (`calendar-days`), Requirements (`list-checks`), What I owe (`wallet`) and, once its switch is on, Messages (`message-square`, with its count; Kingsley, 2026-12-22). The desktop sidebar and tablet rail use the same icons.
-  - **Icons only on phones** (Kingsley, 2026-12-09): each tab is its 24px icon, with the page's name as its accessible name and tooltip. When the bar is at least 456px wide (a screen 480px or wider: a big phone turned sideways, a small browser window), the tabs are 56px tall and every tab shows its full name under a 20px icon, in label type, 2px apart: "Requirements" needs about 88px a tab, so names never shorten.
+  - **Icons only on phones** (Kingsley, 2026-12-09): each tab is its 24px icon, with the page's name as its accessible name and tooltip. Tabs share the bar's width equally (flex 1), are 48px tall and at least 44px wide, with a 24px radius. When the bar is at least 456px wide (a screen 480px or wider: a big phone turned sideways, a small browser window), the tabs are 56px tall and every tab shows its full name under a 20px icon, in label type, 2px apart: "Requirements" needs about 88px a tab, so names never shorten.
   - Events holds the calendar (see Events and the calendar), so there's no separate Calendar tab.
   - With fewer pages shown in the top group, the bar has fewer tabs, all equal. Pages from the Chapter group never fill a tab.
-  - The current tab's icon (and name) is `fg-default`, the name in 600, with a 2px `accent` orange line along the bar's top edge over that tab. The others are `fg-muted`.
-  - The focus ring sits 4px in from the tab's edges, all round, so it clears that line. Its corners are 6px (in CSS, offset −6px on a 10px radius, since an outline's corners tighten as it moves in).
+  - **The current tab** is a soft grey pill (`tab-pill`: `#EAEEF2` light, `#2D333B` dark) filling the tab, with its icon (and name, in 600) in `fg-default` and a bolder icon stroke (2.25, against 1.75 for the others). The others are `fg-muted`. The old 2px orange underline is gone from the tab bar (`tab-indicator` stays for the underline tabs). A tab lights the moment it's tapped, before the page has loaded (Loading).
+  - The focus ring follows the pill: it sits 2px outside the tab's own 24px-radius shape, so it's clear of the bar's 6px padding and outline and rounds with the tab.
   - On a page reached from the drawer (Members, Announcements, the Officer and Admin pages, Settings), no tab is current; the drawer marks the page when it's open.
 - **The menu's groups** (Kingsley, 2026-12-08), the same on every size:
   1. **The top group, no heading:** the member's own pages. Home, Events, Requirements, What I owe, and Messages while it's switched on.
@@ -717,8 +717,8 @@ A 4px scale: 4, 8, 12, 16, 24, 32, 48 (`spacing` in the frontmatter). Three opti
   5. **Links.**
   6. Settings, Help, Report a bug, Sign out.
   - **Tablets** keep More in the rail, opening this same list (without Search, which is in the tablet's app bar) as the 320px sheet from the left (see Tablet).
-- **Sticky action bar:** a detail page's primary action sits in a bar fixed straight above the tab bar (see Components).
-- **Page content:** scrolls between the app bar and the tab bar, with 16px side padding.
+- **Sticky action bar:** a detail page's primary action sits in a bar fixed straight above the tab bar, clear of it by the bar's height plus offset (`--bottom-nav-room`; see Components).
+- **Page content:** scrolls under the app bar and under the floating tab bar, with 16px side padding and a bottom padding of `--bottom-nav-room` so the last row can be scrolled clear of the bar.
 - **Short windows and large text** (Kingsley, 2026-12-09): bars and rows set a minimum height, never a fixed one, so they grow with the phone's text size and with zoom. When the window is shorter than 500px (a phone turned sideways, a browser zoomed to 200%), the app bar and the sticky action bar scroll with the page; the tab bar stays. What each part does when the text is enlarged is in Layout › Larger text.
 - **Form pages hide the tab bar** on phones (Kingsley, 2026-12-09): New event, Edit profile and the settings forms show their sticky save bar alone. Save and Cancel are the way out, and leaving an edit with changes asks "Leave without saving?" (Page patterns › 4. Form page); a new event asks nothing, since it saves itself as a draft (The event form › Drafts).
 - **The More list (tablet):** items are menu items (see Menu and popover), 44px tall, with a 16px `fg-muted` icon 8px from the name.
@@ -1325,7 +1325,7 @@ All in the sign-in page's layout, but never in its two-column layout: they keep 
   - **While a Show other than All events is on,** its filter chip sits 8px under the row, on the left, pinned with it (see Filter). Otherwise nothing sits under the toolbar.
   - **Drafts** (Kingsley, 2026-12-31): a default "Drafts" button (`file-pen`, with a counter after the word, "Drafts 2", none with no drafts) before "New event", for anyone who may create or suggest events. It opens the Drafts drawer (The event form › Drafts). On phones it is a 40px icon button, `file-pen`, `aria-label` "Drafts, 2" ("Drafts" with none), in the row's right end 8px before "New event", with the count as the filter button's badge.
   **The page header's other buttons** (Kingsley, 2026-12-09), before "New event", 8px apart: on tablets "Your sign-ups" and "Fits your free time" (see Your sign-ups and Fits your free time on tablets); on desktop "Hide sign-ups and free time" (see Your lists, desktop).
-- **The calendar views fill the screen.** Day and Week take all the height left under the header, down to the tab bar's top edge on phones. Their hours scroll inside the box, never the page, so the header and the day headers stay put. **Month fills the height too** (Kingsley, 2026-12-07; phones since 2026-12-09): its weeks share the height left, each at least 96px on tablet and desktop, and taller when a day's three entries and its "2 more" need it, so entries never run into the next week. On phones the five or six weeks share it equally, each at least 44px (2026-12-22): the day's number, one line and a comfortable tap. When the weeks don't fit, they scroll inside the grid under the weekday row, which stays put. The month opens at its first week, or with today's week in view when today is in it.
+- **The calendar views fill the screen.** Day and Week take all the height left under the header, down to the floating tab bar's room on phones (`--bottom-nav-room`), so the last hour can be scrolled clear of it. Their hours scroll inside the box, never the page, so the header and the day headers stay put. **Month fills the height too** (Kingsley, 2026-12-07; phones since 2026-12-09): its weeks share the height left, each at least 96px on tablet and desktop, and taller when a day's three entries and its "2 more" need it, so entries never run into the next week. On phones the five or six weeks share it equally, each at least 44px (2026-12-22): the day's number, one line and a comfortable tap. When the weeks don't fit, they scroll inside the grid under the weekday row, which stays put. The month opens at its first week, or with today's week in view when today is in it.
 - **On phones the grid runs to the screen's edges** (Kingsley, 2026-12-09: "the calendar should be data dense"): Day and Month lose the page's side padding and the box's side borders and radius, so the 16px each side goes to the events.
 - **The announcement banner folds away** (Kingsley, 2026-12-09): on phones, in Day and Month, the first time the member scrolls the calendar (the hours, the month's weeks when they scroll, or a swipe on the month), the banner area folds up in 200ms (none with reduced motion) and the calendar takes its height. It stays folded while the member is on Events and comes back on the next page they open; it isn't dismissed, so it shows again elsewhere until they close it. List scrolls with the page, so its banner already scrolls away.
 - **Show** (decided 2026-12-07; in the Filter panel since 2026-12-08; "Signed up" renamed "Your sign-ups" 2026-12-09, to match the list of the same events): "All events" (to start), "Your sign-ups" with a counter, and "Fits your free time" with a counter. It filters whichever view is showing, and stays chosen as the member changes view or period. It's in the address with the view (`/events?view=month&date=2027-03-01&show=signed`) and remembered with it.
@@ -6048,21 +6048,33 @@ Built with shadcn/ui on Tailwind 4, restyled with the tokens above. **Touch size
 
 **Four kinds, and when each is used:**
 - **Feedback** (hover, press, a chosen segment, a switch, a checkbox): 80ms on color, background and border only. Nothing moves or changes size, except a switch's knob, which slides across in the same 80ms.
-- **Coming and going** (anything that opens over the page): it enters from where it lives and leaves the same way. 200ms to open with an ease-out curve (`cubic-bezier(0.16, 1, 0.3, 1)`, fast then settling), 150ms to close with an ease-in curve (`cubic-bezier(0.4, 0, 1, 1)`), since leaving should get out of the way faster than arriving. Only position and opacity animate.
+- **Coming and going** (anything that opens over the page): it enters from where it lives and leaves the same way. 200ms to open with an ease-out curve (`cubic-bezier(0.16, 1, 0.3, 1)`, fast then settling), 150ms to close with an ease-in curve (`cubic-bezier(0.4, 0, 1, 1)`), since leaving should get out of the way faster than arriving. Only position and opacity animate (`transform` and `opacity`, so the GPU does the work and nothing relayouts). Every sheet, drawer, dialog, menu, popover and announcement uses these same values and opens and closes the same way (Kingsley, 2027-01-02: the left drawer opened less smoothly than it closed, so they now share one set of tokens).
 - **Changing size** (something on the page grows, shrinks or appears in a list): 200ms on height with the ease-out curve, the content inside fading in over the last 100ms. Used for an optional form section opening, the calendar's banner folding away, a new notification row arriving at the top. A row that's removed collapses its height in 150ms.
 - **Changing content**: instant. Switching a tab, a view, a period, a filter, a sort or a page, and content replacing its skeleton, happen in one frame with no fade or slide. The member asked for that content; animating it only delays it, and a list that slides on every filter tap feels slow by the third tap.
+
+**Motion tokens** (2027-01-02): the four kinds' values are named once, as CSS variables, and every component reads them, so none has its own numbers.
+
+| Token | Value | Used for |
+|---|---|---|
+| Feedback (`--motion-feedback-duration`) | 80ms | Hover, press, a chosen segment, a switch, a checkbox, a tab lighting on tap |
+| Open (`--motion-open-duration`, `--motion-open-ease`) | 200ms, `cubic-bezier(0.16, 1, 0.3, 1)` | Anything coming in: sheet, drawer, dialog, menu, popover, panel, announcement, backdrop |
+| Close (`--motion-close-duration`, `--motion-close-ease`) | 150ms, `cubic-bezier(0.4, 0, 1, 1)` | The same things going out |
+| Reduce motion | none | Every one of them: no transition, no animation |
+
+The utility `motion-coming-and-going` applies the open values while something is open and the close values while it closes, and switches both off with reduce motion.
+
 
 **What comes from where:**
 
 | What | Opens | Closes |
 |---|---|---|
 | Menu, popover, select list, date picker | Fades in and moves 8px from its button: down when it opens below, up when above (the desktop account menu) | Fades out, 150ms |
-| Dialog (tablet and desktop) | Fades in, rising 8px into the centre | Fades out |
-| Phone sheet | Slides up from the bottom edge, its full height | Slides back down |
-| Phone menu drawer | Slides in from the left edge, its full width | Slides back out to the left |
-| Details panel (desktop's notifications and similar, from the right) | Fades in, moving 24px from the right | Fades out |
-| Desktop Search | Fades in, rising 8px into place | Fades out |
-| Backdrop behind any of these | Fades in over the same 200ms | Fades out with it |
+| Dialog (tablet and desktop) | Fades in, rising 8px into the centre | Fades out, 150ms |
+| Phone sheet | Slides up from the bottom edge, its full height | Slides back down, 150ms |
+| Phone menu drawer | Slides in from the left edge, its full width | Slides back out to the left, 150ms |
+| Details panel (desktop's notifications and similar, from the right) | Fades in, moving 24px from the right | Fades out, 150ms |
+| Desktop Search | Fades in, rising 8px into place | Fades out, 150ms |
+| Backdrop behind any of these | Fades in over the same 200ms | Fades out with it, 150ms |
 | Toast | Fades in, rising 8px | Fades out, 150ms |
 | Tooltip | Fades in over 80ms after the pointer rests 400ms; on keyboard focus at once | Disappears at once |
 
@@ -6997,7 +7009,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **In a sheet on phones,** the row is the last thing in the sheet's scrolling content (Dialog and sheet › Body and footer), not pinned over it. In the sticky action bar it is the bar's content.
 
 ### Sticky action bar (phone and tablet; on desktop, Feature switches only)
-- **Position:** fixed above the tab bar, `canvas`, 1px top border, 12px 16px padding. On tablet it sits at the bottom of the content column, right of the rail, with 24px side padding so its buttons line up with the page.
+- **Position:** fixed above the floating tab bar (its bottom at `--bottom-nav-room`), `canvas`, 1px top border, 12px 16px padding. On tablet it sits at the bottom of the content column, right of the rail, with 24px side padding so its buttons line up with the page.
 - **Buttons:** the Button group (above), here at the bottom of the screen. The status line, where there is one, comes before the buttons.
 - **The status:** where the member stands is a status line at the bar's start, never a floating label (Kingsley, 2026-12-08): a 16px icon in its tone and the words in 600 ("You're signed up", "You're 4th in line", "Sign-ups are locked"; see Event page). A page's own status ("Closed") keeps its label.
 - **Fits a 320px phone:** a phone bar holds a status line and at most one secondary text button beside the primary (or two text buttons and no label). A second secondary action becomes an icon button with its `aria-label` ("Edit note" as `sticky-note`), so nothing runs off the screen.
@@ -7015,7 +7027,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 ### Toast (`sonner`, already approved)
 - **Shape:** `canvas` (dark `canvas-subtle`), 1px border, 6px radius, overlay shadow, 12px 16px padding.
 - **Content:** a 16px icon (success check in `success-fg`, error circle-alert in `danger-fg`), body text, and optional action as a small invisible button ("Undo", 28px tall with a 44px tap area on phones and tablets), since it's gone in 8 seconds.
-- **Position:** phones, bottom, 8px above the tab bar or action bar, 16px from the sides. Tablet and desktop, bottom right, 24px from the edges, or 8px above an action bar (a tablet's, or Feature switches' on desktop). At its own width there, up to 400px.
+- **Position:** phones, bottom, 8px above the floating tab bar (`--bottom-nav-room`) or the action bar, 16px from the sides. Tablet and desktop, bottom right, 24px from the edges, or 8px above an action bar (a tablet's, or Feature switches' on desktop). At its own width there, up to 400px.
 - **Never over an open dialog's, sheet's or drawer's buttons, on phones and tablets.** The toast sits 8px above a bottom sheet. If it doesn't fit there, or would cover a centred dialog or a full-height drawer, that gets shorter or moves up to make room, and stays so until it closes, so its buttons don't move when the toast goes.
 - **Never over what it announces.** While a toast shows on phones and tablets, the page gets its height plus 8px more bottom padding (as the sticky action bar reserves its 69px), so the last control can scroll clear of it. When the toast confirms something new on the page (an added file, linked minutes, a new assignment), the page scrolls that into view above the toast. An error raised inside a dialog or sheet shows in it as a danger flash at the top of its body, never as a toast behind it.
 - **Nor over the button just used** (2026-12-23). On phones and tablets, when a dialog or sheet closes, focus goes back to the button that opened it, and that's the one most likely to be pressed next ("Adjust a member", for several people in a row). If the toast would cover the control with focus, the page scrolls just enough to leave it 8px above the toast, at once with reduced motion. The toast itself never moves up to dodge a button in the page: it would land on something else, and always finding it in the same place is what makes it easy to notice and ignore. Anything else it covers can be scrolled clear, or waits 4 seconds.
@@ -7097,6 +7109,7 @@ What each notification says, wherever it arrives. Every kind is in the table und
 - **Images:** a `canvas-subtle` block of the image's size.
 - **Over 10 seconds:** a muted line under the skeleton: "Still loading…". **At 15 seconds** the app stops waiting and shows the page or box failed state with "Try again" (Error states), so nothing loads forever.
 - **Only after 300ms** (Kingsley, 2026-12-09): a skeleton appears only when loading takes longer than 300ms. Faster than that, the page shows nothing new until the content arrives, since a skeleton that flashes and vanishes reads as a flicker.
+- **Tapping a tab** (Kingsley, 2027-01-02: the bottom nav felt slow to respond): the tab is marked current at once, before the page has loaded, and the area's own loading skeleton shows at once, with no 300ms wait, since a tap on a main area is a move to a new page and the member should see it answered. Each main area has a skeleton in the shape of its page.
 - **Coming back to the app** (Kingsley, 2026-12-09): when the member returns to the app after more than a minute away (switching back to the app or the tab), it refreshes the page's data in place, with no reload, no jump in scroll and no spinner unless it takes over a second. Spots left, the sign-up list, What I owe, Events to close and Approvals are never a morning old. The app has no pull-to-refresh of its own: the browser has one, and a second fights it.
 - **After a tap** (Kingsley, 2026-12-09): a tap that changes only the member's own things and almost never fails (ticking their own task, starring a file, Like, a settings switch, reordering home's boxes) shows its result at once; if saving fails, the control goes back and an error toast says so. Anything other people compete for, or that involves money, waits for the server with the button's loading state: signing up (a spot may be gone), Accept spot, recording a payment, closing an event. The app never shows "Signed up" for a sign-up that hasn't gone through.
 
@@ -7384,7 +7397,7 @@ The family tree's Tree view (see Screens designed so far › Family tree). Laid 
 - **Don't** let a page's tools (title, view switch, Previous, Next, Today) scroll out of reach. Pin them and scroll the view under them.
 - **Don't** offer Week or 3 days on phones. Day with its week strip takes their place.
 - **Don't** put icons in Week blocks. Fill, border and weight say signed up; the overlap says clash.
-- **Don't** let anything sit under the tab bar or show through it. Pages end at its top edge.
+- **Don't** let anything stay hidden by the floating tab bar. Pages scroll under it, but content, action bars and toasts keep `--bottom-nav-room` clear so the end of a page is always reachable.
 - **Don't** add a line saying a calendar view is empty. The empty grid says it.
 - **Don't** write "Pledge" on screen. The account type is Potential New Member, and the class is a PNM class.
 - **Don't** draw the family tree as a list. The Tree view is the default; the List view is the alternative.
