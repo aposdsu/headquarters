@@ -134,7 +134,9 @@ function Buttons() {
   const { nav } = useMessages();
   return (
     <>
-      <Button onClick={() => nav.closeSheet()}>Cancel</Button>
+      <Button variant="invisible" onClick={() => nav.closeSheet()}>
+        Cancel
+      </Button>
       <Button variant="primary" type="submit" form={FORM}>
         Send poll
       </Button>

@@ -4,11 +4,8 @@ import {
   type OAuth2Tokens,
 } from "better-auth/oauth2";
 import { z } from "zod";
-import { outsideFetch } from "../mocks/outside.ts";
 import { TOKEN_URL } from "./member-calendar.ts";
-import { googleUrl } from "./urls.ts";
-
-const TIMEOUT_MS = 10_000;
+import { googleFetch } from "./client.ts";
 
 /** Google's own code for a refusal, such as invalid_grant. */
 const Refusal = z.object({ error: z.string().regex(/^\w+$/) });
@@ -38,22 +35,22 @@ export async function tradeMembersCode({
     },
     tokenEndpoint: TOKEN_URL,
   });
-  const response = await outsideFetch(googleUrl(TOKEN_URL), {
+  const response = await googleFetch({
+    url: TOKEN_URL,
     method: "POST",
     headers,
     body,
     // The secret goes to Google's own address and nowhere it might send us on to.
     redirect: "manual",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!response.ok) {
     // Only the code: the description beside it can say anything.
-    const refusal = Refusal.safeParse(
-      await response.json().catch(() => undefined),
-    );
+    const refusal = Refusal.safeParse(response.json);
     throw new Error(
       `Google answered ${response.status} (${refusal.data?.error ?? "no code"}).`,
     );
   }
-  return getOAuth2Tokens(await response.json());
+  return getOAuth2Tokens(
+    z.record(z.string(), z.unknown()).parse(response.json),
+  );
 }
