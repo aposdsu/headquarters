@@ -184,13 +184,17 @@ const desktopOnly = /@desktop(?![\w-])/;
 const phoneTests = { grepInvert: desktopOnly };
 const desktopTests = { grep: [/@(desktop|both)(?![\w-])/, ...unsorted] };
 
+// E2E_BROWSER=webkit runs the same tests in Playwright's WebKit engine, the
+// one Safari uses, for a check on a change to scrolling or layout. CI and the
+// default local run stay on Chromium.
+const webkit = process.env.E2E_BROWSER === "webkit";
 // Phones are designed at 390px wide.
 const phone = {
-  ...devices["Pixel 7"],
+  ...devices[webkit ? "iPhone 15" : "Pixel 7"],
   viewport: { width: 390, height: 844 },
 };
 const desktop = {
-  ...devices["Desktop Chrome"],
+  ...devices[webkit ? "Desktop Safari" : "Desktop Chrome"],
   viewport: { width: 1280, height: 800 },
 };
 
