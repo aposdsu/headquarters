@@ -47,6 +47,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | /system/settings/actions.saveUploads | System admin |
 | /system/settings/actions.startNameAndLogoUpload | System admin |
 | /system/settings/two-step/actions.saveTwoStep | System admin |
+| /system/sign-in/remember-time-zone.rememberTimeZone | System admin |
 | /system/system-admins/actions.add | System admin, after Confirm your identity |
 | /system/system-admins/actions.confirm | System admin |
 | /system/system-admins/actions.newLink | System admin, after Confirm your identity |
@@ -109,6 +110,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/error-check | System admin |
 | POST /api/event-minutes/check | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see |
 | POST /api/events/draft | The calendar's editors and Edit all calendars, and Suggest events |
+| POST /api/events/sidebars | Everyone signed in |
 | POST /api/jobs/deliver | HQ's own schedule, by its signature; no sign-in |
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |
@@ -218,6 +220,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | closing.saveDecisions | The event's organiser and chairs, and Close events |
 | credit.addCredit | Add credit by hand, but not for themself |
 | credit.deleteCredit | Add credit by hand, but not their own |
+| default-time-zone.setDefaultTimeZone | System admin |
 | dues.addFee | Manage dues and fees |
 | dues.changeDues | Manage dues and fees |
 | dues.downloadWhoOwes | Download CSVs, with Manage dues and fees too |

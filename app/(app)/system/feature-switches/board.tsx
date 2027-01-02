@@ -261,8 +261,26 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
         ? "Saved. It changes for members within a minute."
         : `Saved ${list.length} changes. They reach members within a minute.`,
     );
+    keepInView.current = list[0]
+      ? { name: list[0].s.name, at: window.scrollY }
+      : null;
     router.refresh();
   }
+
+  // The refreshed list can reorder and regroup, so the row that was just saved
+  // is brought back into view once it's there.
+  const keepInView = useRef<{ name: string; at: number } | null>(null);
+  useEffect(() => {
+    const saved = keepInView.current;
+    if (!saved) return;
+    keepInView.current = null;
+    // Someone who scrolled meanwhile has moved to where they want to be.
+    if (window.scrollY !== saved.at) return;
+    const { name } = saved;
+    document
+      .querySelector(`[data-switch="${name}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [switches]);
 
   function discard() {
     setDrafts({});
@@ -543,6 +561,7 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
                   head={
                     <Tick
                       label={`Select every feature in ${area.label}`}
+                      className="max-md:-my-2.5 max-md:-mr-3"
                       checked={all ? true : some ? "mixed" : false}
                       onChange={(next) =>
                         tick(
@@ -589,15 +608,22 @@ export function SwitchBoard({ board, name }: { board: Board; name?: string }) {
   );
 }
 
-/** A checkbox that can be mixed, for a row or a whole area. */
+/**
+ * A checkbox that can be mixed, for a row or a whole area: a 16px box. On a
+ * phone its button is the whole 44px tap area and reaches right of the box:
+ * the app bar's menu button ends 16px into it, and a row scrolled under the
+ * bar would otherwise leave less than 24px of it clear.
+ */
 function Tick({
   label,
   checked,
   onChange,
+  className,
 }: {
   label: string;
   checked: boolean | "mixed";
   onChange: (next: boolean) => void;
+  className?: string;
 }) {
   return (
     <button
@@ -607,17 +633,23 @@ function Tick({
       aria-label={label}
       onClick={() => onChange(checked !== true)}
       className={cn(
-        "relative flex size-4 shrink-0 items-center justify-center rounded-[3px] border border-border-field bg-canvas before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-1/2 lg:before:size-8",
-        checked && "border-accent-emphasis bg-accent-emphasis",
+        "relative flex size-6 shrink-0 items-center justify-center before:absolute before:top-1/2 before:left-1/2 before:size-11 before:-translate-1/2 max-md:h-11 max-md:w-11 max-md:justify-start max-md:before:hidden lg:before:size-8",
+        className,
       )}
     >
-      {checked === "mixed" ? (
-        <Minus aria-hidden className="size-3 text-white" strokeWidth={2.5} />
-      ) : (
-        checked && (
-          <Check aria-hidden className="size-3 text-white" strokeWidth={2.5} />
-        )
-      )}
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-4 items-center justify-center rounded-[3px] border border-border-field bg-canvas",
+          checked && "border-accent-emphasis bg-accent-emphasis",
+        )}
+      >
+        {checked === "mixed" ? (
+          <Minus className="size-3 text-white" strokeWidth={2.5} />
+        ) : (
+          checked && <Check className="size-3 text-white" strokeWidth={2.5} />
+        )}
+      </span>
     </button>
   );
 }
@@ -662,8 +694,9 @@ function Row({
   );
   return (
     <li
+      data-switch={s.name}
       className={cn(
-        "relative flex items-start gap-3 border-border-muted pl-4 not-first:border-t",
+        "relative flex scroll-mb-28 items-start gap-3 border-border-muted pl-4 not-first:border-t max-md:gap-0",
         ticked ? "bg-accent-muted" : open && "bg-control-hover",
       )}
     >
@@ -722,7 +755,12 @@ function BulkBar({
 }) {
   return (
     <div className="sticky top-0 z-10 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-border-default bg-canvas px-4 py-2">
-      <Tick label="Clear selection" checked onChange={onClear} />
+      <Tick
+        label="Clear selection"
+        className="max-md:-my-2.5 max-md:-mr-5"
+        checked
+        onChange={onClear}
+      />
       <span className="font-semibold">{`${count} selected`}</span>
       {hidden > 0 && (
         <span className={cn("text-fg-muted", TYPE.small)}>

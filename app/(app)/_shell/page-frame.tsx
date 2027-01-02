@@ -157,7 +157,7 @@ export function PageFrame({
             <h1
               id="page-title"
               tabIndex={-1}
-              className="min-w-0 text-xl leading-7 font-semibold wrap-anywhere lg:text-2xl lg:leading-8"
+              className="min-w-0 text-xl leading-7 font-semibold wrap-anywhere outline-none! lg:text-2xl lg:leading-8"
             >
               {title}
             </h1>

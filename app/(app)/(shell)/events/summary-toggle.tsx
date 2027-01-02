@@ -75,17 +75,30 @@ const sendChoices = (value: Saved) =>
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(value),
     keepalive: true,
+    signal: AbortSignal.timeout(15_000),
   });
 
+/** The save in flight, so the next one goes after it and the last one stands. */
+let inFlight: Promise<unknown> = Promise.resolve();
+/** The newest state not yet sent; an older one still waiting is skipped for it. */
+let unsent: Saved | null = null;
+
 /** Saves the sidebars' state, and says so when it couldn't be. */
-const saveChoices = async (value: Saved) => {
-  try {
-    const response = await sendChoices(value);
-    const result = (await response.json()) as { ok: boolean };
-    if (!result.ok) throw new Error("refused");
-  } catch (error) {
-    toast.error(failedText(error, "Couldn't save the sidebars."));
-  }
+const saveChoices = (value: Saved) => {
+  unsent = value;
+  const done = inFlight.then(async () => {
+    if (unsent !== value) return;
+    unsent = null;
+    try {
+      const response = await sendChoices(value);
+      const result = (await response.json()) as { ok: boolean };
+      if (!result.ok) throw new Error("refused");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save the sidebars."));
+    }
+  });
+  inFlight = done;
+  return done;
 };
 
 const saved = (filtersHidden: boolean, widths: Record<Side, number>) => ({
@@ -163,8 +176,9 @@ export function SummaryProvider({
   useEffect(() => {
     const flush = () => {
       clearTimeout(saving.current);
-      const value = waiting.current;
+      const value = waiting.current ?? unsent;
       waiting.current = null;
+      unsent = null;
       if (value) void sendChoices(value).catch(() => undefined);
     };
     window.addEventListener("pagehide", flush);

@@ -242,6 +242,13 @@ export default {
     add: { phone: "(415) 555-0100" },
   },
   "onboarding.saveDetails": { who: "everyone" },
+  "POST /api/events/sidebars": {
+    who: "everyone",
+    input: () => ({
+      body: { filtersHidden: false, filtersWidth: 296, summaryWidth: 296 },
+    }),
+    allowed: ["plain"],
+  },
   "preferences.savePreference": {
     who: "everyone",
     input: () => ({
