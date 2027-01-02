@@ -48,6 +48,11 @@ export function NewMessage() {
   const [blocked, setBlocked] = useState<string | null>(null);
   const isBlocked = useBlocked();
   const search = useDeferredValue(typed.trim());
+  /** The line above the list, which a tap low in the list scrolls out of view. */
+  const problemAbove = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (failed) problemAbove.current?.scrollIntoView({ block: "nearest" });
+  }, [failed]);
 
   // The main chat, for the people in it, and not one that was deleted.
   const everyone = Object.values(chats).find(
@@ -122,7 +127,7 @@ export function NewMessage() {
       }
     >
       <Chosen people={picked} onRemove={toggle} />
-      {!group && problem}
+      {!group && failed && <div ref={problemAbove}>{problem}</div>}
       <SearchField
         label="Search members"
         className="mb-2 shrink-0"
