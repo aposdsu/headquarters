@@ -292,17 +292,28 @@ export function dayLabel(month: string, day: number) {
 
 /** The view switch: radios on tablet and desktop, menu radio items in the phone sheet. */
 export async function chooseView(page: Page, view: string) {
+  // Picking a view saves it with a Server Action; leaving before it lands loses the choice.
+  const saved = () =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        "next-action" in response.request().headers(),
+    );
   if (isPhone(page)) {
     const panel = await openFilter(page);
+    const landed = saved();
     await clickReady(
       panel.getByRole("menuitemradio", { name: view, exact: true }),
     );
+    await landed;
     await expect(page.getByRole("dialog")).toHaveCount(0);
   } else {
     const radio = page
       .getByRole("radiogroup", { name: "View" })
       .getByRole("radio", { name: view, exact: true });
+    const landed = saved();
     await clickReady(radio);
+    await landed;
     await expect(radio).toBeChecked();
   }
 }

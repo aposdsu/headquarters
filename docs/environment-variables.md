@@ -482,6 +482,7 @@ To restore a backup, follow "Restoring a backup" in the README.
 Each version runs on the dev site before it goes live. [Turn on the dev site](runbooks/turn-on-the-dev-site.md) has the steps that make all of these.
 
 - **`VERCEL_BYPASS_SECRET`** opens every address of the project that asks for a Vercel login: the dev site and the previews, which have only made-up people. It doesn't sign anyone in to the app.
+- **`VERCEL_AUTOMATION_BYPASS_SECRET`** is the same secret, which Vercel puts in each deployment by itself. A preview sends it to the previews' messages service so the service's calls back get past the sign-in, and the service keeps a copy. If the secret is replaced, a preview sends the new one the next time someone connects to it.
 - **`DEPLOY_HOOK_URL`** is an address that builds `main`, the live site, when it's called. Anyone who has it can build again what's already live, and use up the day's 100 versions.
 - **`STAGING_HOOK_URL`** builds the branch `staging`, the dev site. It's used only before the switch.
 - **`DEV_SITE`** isn't secret. After the switch, `on` moves `main` after each check, and `hold` keeps it where it is. Before the switch it changes nothing that reaches members.
