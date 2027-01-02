@@ -9,6 +9,7 @@ import {
 import {
   createContext,
   useContext,
+  useEffect,
   useRef,
   useState,
   type KeyboardEvent,
@@ -24,13 +25,8 @@ import {
   fitColumns,
   type ColumnsFit,
 } from "@/lib/events-columns";
-import {
-  FILTERS_COOKIE,
-  SUMMARY_COOKIE,
-  setCookie,
-} from "@/lib/events-cookies";
+import { SUMMARY_COOKIE, setCookie } from "@/lib/events-cookies";
 import { toast } from "sonner";
-import { saveSidebars } from "./sidebar-actions";
 import { cn, failedText } from "@/lib/utils";
 
 // Desktop's two columns beside the calendar: the filters on the left and the
@@ -63,12 +59,29 @@ type Columns = {
 
 const ColumnsContext = createContext<Columns | null>(null);
 
-type Saved = Parameters<typeof saveSidebars>[0];
+type Saved = {
+  filtersHidden: boolean;
+  filtersWidth: number;
+  summaryWidth: number;
+};
+
+/**
+ * Saves the sidebars' state. `keepalive` lets the request finish after the
+ * page is gone, as it is when the member reloads right after a click.
+ */
+const sendChoices = (value: Saved) =>
+  fetch("/api/events/sidebars", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(value),
+    keepalive: true,
+  });
 
 /** Saves the sidebars' state, and says so when it couldn't be. */
 const saveChoices = async (value: Saved) => {
   try {
-    const result = await saveSidebars(value);
+    const response = await sendChoices(value);
+    const result = (await response.json()) as { ok: boolean };
     if (!result.ok) throw new Error("refused");
   } catch (error) {
     toast.error(failedText(error, "Couldn't save the sidebars."));
@@ -99,6 +112,8 @@ export function SummaryProvider({
   });
   const [widths, setWidths] = useState(initialWidths);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** A width change waiting out the delay before it is saved. */
+  const waiting = useRef<Saved | null>(null);
   const [room, setRoom] = useState<number | null>(null);
   const [filtersOn, setFiltersOn] = useState(0);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -123,10 +138,9 @@ export function SummaryProvider({
     if (side === "summary")
       setCookie(SUMMARY_COOKIE, hidden.summary ? "shown" : "hidden");
     else {
-      // A reload can cut the save short, so the cookie holds the choice for it.
-      setCookie(FILTERS_COOKIE, next.filters ? "hidden" : "shown", 60);
       // The hidden choice goes with any width still waiting to be saved.
       clearTimeout(saving.current);
+      waiting.current = null;
       void saveChoices(saved(next.filters, widths));
     }
     setHidden(next);
@@ -138,11 +152,24 @@ export function SummaryProvider({
     if (!keep) return;
     // Held arrow keys save once they stop, not on every press.
     clearTimeout(saving.current);
-    saving.current = setTimeout(
-      () => void saveChoices(saved(hidden.filters, next)),
-      400,
-    );
+    waiting.current = saved(hidden.filters, next);
+    saving.current = setTimeout(() => {
+      const value = waiting.current;
+      waiting.current = null;
+      if (value) void saveChoices(value);
+    }, 400);
   };
+  // A width still waiting is saved as the page goes away.
+  useEffect(() => {
+    const flush = () => {
+      clearTimeout(saving.current);
+      const value = waiting.current;
+      waiting.current = null;
+      if (value) void sendChoices(value).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
   return (
     <ColumnsContext
       value={{

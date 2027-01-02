@@ -16,7 +16,6 @@ const PAGE = "to remember how you've set up a page";
 const COOKIES: Record<string, string> = {
   app_services_list: PAGE,
   app_sidebar: PAGE,
-  "events-filters": PAGE,
   "events-show": PAGE,
   "events-summary": PAGE,
   "family-tree-view": PAGE,
