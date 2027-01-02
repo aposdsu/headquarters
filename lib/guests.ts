@@ -1,4 +1,4 @@
-import { z } from "zod";
+export { isEmailAddress } from "./email-address.ts";
 
 // What the Add guests dialog and the sign-up list share about guests.
 
@@ -16,11 +16,6 @@ export const ANSWER_WORDS = {
  */
 export function splitAddresses(text: string): string[] {
   return text.split(/[\s,;]+/).filter(Boolean);
-}
-
-/** Whether the text is one email address. */
-export function isEmailAddress(text: string): boolean {
-  return z.email().safeParse(text).success;
 }
 
 /** The two letters on a guest's avatar: the first of their first two words. */
