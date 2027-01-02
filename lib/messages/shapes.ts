@@ -257,6 +257,8 @@ export const serviceSettings = z.object({
   version,
   appUrl: z.url().max(500).optional(),
   appName: z.string().min(1).max(200).optional(),
+  /** Lets the service past a preview's sign-in when it calls the app back. */
+  appBypass: z.string().min(1).max(200).optional(),
   /** The most room photos and files may take. */
   spaceBytes: z.int().nonnegative().optional(),
   posthog: z
