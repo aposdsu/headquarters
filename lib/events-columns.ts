@@ -28,10 +28,6 @@ export type ColumnsFit = {
   summaryMax: number;
 };
 
-/** What the two columns together may take from a row `room` px wide. */
-export const roomForBothColumns = (room: number | null) =>
-  (room ?? Infinity) - CALENDAR_MIN - 2 * COLUMN_GAP;
-
 const clamp = (value: number, least: number, most: number) =>
   Math.min(most, Math.max(least, value));
 

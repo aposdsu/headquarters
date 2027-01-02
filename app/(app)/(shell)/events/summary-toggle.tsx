@@ -22,7 +22,6 @@ import {
   COLUMN_MIN,
   COLUMN_NORMAL,
   fitColumns,
-  roomForBothColumns,
   type ColumnsFit,
 } from "@/lib/events-columns";
 import {
@@ -135,14 +134,6 @@ export function SummaryProvider({
   };
   const setWidth = (side: Side, width: number, keep: boolean) => {
     const next = { ...widths, [side]: Math.round(width) };
-    // With both drawn, widening one takes the room from the other, so the
-    // one moved is drawn at the width kept.
-    const other = side === "filters" ? "summary" : "filters";
-    if (fit.filters !== null && fit.summary !== null)
-      next[other] = Math.max(
-        COLUMN_MIN,
-        Math.min(next[other], roomForBothColumns(room) - next[side]),
-      );
     setWidths(next);
     if (!keep) return;
     // Held arrow keys save once they stop, not on every press.
