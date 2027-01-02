@@ -14,7 +14,9 @@ import {
 import { newDevice } from "./push-notifications-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import {
+  ageKeptNeonAnswer,
   asSystemAdmin,
+  changeFakeNeonOnly,
   makeSystemAdmin,
   neonReads,
   removeSystemAdminRow,
@@ -619,7 +621,8 @@ test("Confirm opening System reads its services again by itself and shows the la
 
       // Neon now says something else and is slow: once 30 seconds have passed,
       // opening the page asks again and shows the last numbers meanwhile.
-      await setNeon({ mode: "hang", hours: 80 });
+      await changeFakeNeonOnly({ mode: "hang", hours: 80 });
+      await ageKeptNeonAnswer();
       const before = await neonReads();
       await expect(async () => {
         // The load event waits for the whole stream, so look while it streams.
