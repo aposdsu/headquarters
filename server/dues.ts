@@ -644,7 +644,16 @@ export type OwesRow = {
   accountOwedCents: number;
   /** What Record payment can be for. */
   charges: PayableCharge[];
+  /** What they still owe for, by name, with what's left on each. */
+  items: OweItem[];
 };
+
+/** One thing a row owes for, named as Who owes what's Description says it. */
+export type OweItem = { name: string; cents: number };
+
+/** "Spring 2027 dues", a fee's own name, "Late fee for Spring 2027 dues". */
+const itemName = (c: Charge) =>
+  c.kind === "late-fee" && c.forDues ? `Late fee for ${c.forDues}` : c.name;
 
 /**
  * Whether a member was charged dues ($0.00 ones included), a fee or a late fee
@@ -730,6 +739,9 @@ export function owesRows(
       owedCents: onlyTerm ? owed.duesCents + feesCents : accountOwedCents,
       accountOwedCents,
       charges: a ? payableCharges(a) : [],
+      items: (a?.charges ?? [])
+        .filter((c) => (!onlyTerm || c.termId === termId) && leftOn(c) > 0)
+        .map((c) => ({ name: itemName(c), cents: leftOn(c) })),
     };
   });
 }

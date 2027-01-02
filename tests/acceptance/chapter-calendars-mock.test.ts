@@ -504,7 +504,7 @@ describe("the mock of the chapter's own calendars", () => {
     expect(await why()).toEqual(["invited", "changed"]);
 
     w.nextDay();
-    w.done(await cancelEvent(w.db, w.actor, { id }));
+    w.done(await cancelEvent(w.db, w.actor, { id, message: "Rain." }));
     await w.deliver();
     expect(await why()).toEqual(["invited", "changed", "cancelled"]);
   });

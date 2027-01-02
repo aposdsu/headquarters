@@ -1279,6 +1279,14 @@ describe(
         await w.eventActions.cancelEvent(w.db, w.organiser, {
           id: cancelled,
           applyTo: "this",
+          message: "Rain.",
+        }),
+      );
+      must(
+        await w.eventActions.cancelEvent(w.db, w.organiser, {
+          id: deleted,
+          applyTo: "this",
+          message: "Rain.",
         }),
       );
       must(

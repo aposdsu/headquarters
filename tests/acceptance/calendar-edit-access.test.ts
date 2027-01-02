@@ -206,7 +206,10 @@ async function world() {
       id,
     });
   const cancel = (who: { id: string } | null, id: string) =>
-    actions.cancelEvent(db, who && { memberId: who.id }, { id });
+    actions.cancelEvent(db, who && { memberId: who.id }, {
+      id,
+      message: "Rain.",
+    });
   const remove = (who: { id: string } | null, id: string) =>
     actions.deleteEvent(db, who && { memberId: who.id }, { id });
   const get = async (id: string) =>

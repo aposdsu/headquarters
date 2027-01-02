@@ -11,7 +11,7 @@ import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
 import { getDb } from "../../server/db/index.ts";
 import { seedTerms } from "../../server/db/seed.ts";
-import { dayDate } from "../../lib/term-dates.ts";
+import { addDays, dayDate } from "../../lib/term-dates.ts";
 import { signIn } from "../support/auth";
 import { test, expect } from "../support/test";
 import {
@@ -50,6 +50,7 @@ import {
 import {
   expectFigureBeside,
   lineCount,
+  overflowOfBoxes,
   sidewaysScroll,
 } from "./layout-helpers";
 import {
@@ -76,6 +77,15 @@ import {
 needsDatabase();
 
 const main = (page: import("@playwright/test").Page) => page.getByRole("main");
+
+/**
+ * A member's line in Who owes what: a table row on tablets and desktops, a
+ * list item on phones, where it is a list view instead of a table.
+ */
+const owesRow = (page: Page, name: string | RegExp) =>
+  isPhone(page)
+    ? main(page).getByRole("listitem").filter({ hasText: name })
+    : main(page).getByRole("row", { name });
 
 /** The row (in the dues form or the Dues box) that holds this text. */
 const row = (page: import("@playwright/test").Page, text: string) =>
@@ -461,7 +471,7 @@ test("Confirm Who owes what lists every member with a balance and the amount, an
   await signIn(context, treasurer.email);
   await page.goto("/money");
   await page.getByRole("searchbox", { name: /Search members/ }).fill(t);
-  const row = main(page).getByRole("row", { name: new RegExp(`Owes${t}`) });
+  const row = owesRow(page, new RegExp(`Owes${t}`));
   await expect(row).toContainText("$85.00");
   await expect(main(page).getByText(`Settled${t}`)).toHaveCount(0);
   await shot(page, testInfo, "who owes what");
@@ -767,9 +777,7 @@ test("Confirm Who owes what's box has no header of its own, with Show right afte
   await signIn(context, treasurer.email);
   await page.goto("/money");
   const box = whoOwesBox(page);
-  await expect(
-    box.getByRole("row", { name: new RegExp(owes.lastName) }),
-  ).toBeVisible();
+  await expect(owesRow(page, new RegExp(owes.lastName))).toBeVisible();
   await expect(box.getByRole("heading")).toHaveCount(0);
   await expect(main(page)).not.toContainText(/members? owes? \$/);
   // The tab still counts who owes.
@@ -905,7 +913,14 @@ test("Confirm Who owes what says how many members it lists only while a search o
       page.getByRole("option", { name: `${option} (${listed})`, exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(main(page).getByRole("row")).toHaveCount(listed + otherRows);
+    if (isPhone(page)) {
+      // A list view: a line for each member, and a Total line unless Paid up.
+      await expect(main(page).getByRole("listitem")).toHaveCount(
+        listed + (option === "Paid up" ? 0 : 1),
+      );
+    } else {
+      await expect(main(page).getByRole("row")).toHaveCount(listed + otherRows);
+    }
     await expect(main(page).getByText(never.lastName)).toHaveCount(0);
   }
   await choose("Owe");
@@ -1203,15 +1218,11 @@ test("Confirm saving dues of 0.00 keeps the type's dues at $0, with its members 
 
   await click(page.getByRole("tab", { name: "Who owes what" }));
   await page.getByRole("searchbox", { name: /Search members/ }).fill(t);
-  await expect(
-    main(page).getByRole("row", { name: new RegExp(`Full${t}`) }),
-  ).toContainText("$95.00");
+  await expect(owesRow(page, new RegExp(`Full${t}`))).toContainText("$95.00");
   await expect(main(page).getByText(`Free${t}`)).toHaveCount(0);
   await click(main(page).getByRole("combobox", { name: "Show" }));
   await click(page.getByRole("option", { name: /^Paid up/ }));
-  await expect(
-    main(page).getByRole("row", { name: new RegExp(`Free${t}`) }),
-  ).toBeVisible();
+  await expect(owesRow(page, new RegExp(`Free${t}`))).toBeVisible();
   await expect(main(page).getByText(active.lastName)).toHaveCount(0);
 
   await context.clearCookies();
@@ -1392,7 +1403,7 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
   await page.goto("/money");
   await searchBox(page).fill(t);
   const row = (m: { lastName: string }) =>
-    main(page).getByRole("row", { name: new RegExp(m.lastName) });
+    owesRow(page, new RegExp(m.lastName));
   await expect(row(owes)).toBeVisible();
   await expect(row(changed)).toBeVisible();
   await expect(main(page).getByText(`Settled${t}`)).toHaveCount(0);
@@ -1410,7 +1421,7 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
   expect(f.header).toEqual([
     "Member",
     "Account type",
-    "Owes",
+    "Balance due",
     "Next due",
     "Dues",
     "Fees",
@@ -1423,7 +1434,7 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
   expect(f.rows).toHaveLength(2);
   expect(f.row(owes.lastName)).toMatchObject({
     "Account type": type.name,
-    Owes: "80.00",
+    "Balance due": "80.00",
     Dues: "55.00",
     Fees: "15.00",
     "Late fees": "10.00",
@@ -1435,7 +1446,7 @@ test("Confirm the Treasurer downloads Who owes what as a CSV of what the list sh
   );
   expect(f.row(owes.lastName)!.Payments).toContain("30.00");
   const row2 = f.row(changed.lastName)!;
-  expect(row2.Owes).toBe("45.00");
+  expect(row2["Balance due"]).toBe("45.00");
   expect(row2["Changed dues"]).toBe("Yes");
   // The reason is private, and a file gets forwarded.
   expect(f.csv).not.toContain(NOTE(t));
@@ -1478,9 +1489,7 @@ test("Confirm a member who owes only an unpaid store order is in Who owes what, 
   await signIn(context, treasurer.email);
   await page.goto("/money");
   await searchBox(page).fill(t);
-  const row = main(page).getByRole("row", {
-    name: new RegExp(shopper.lastName),
-  });
+  const row = owesRow(page, new RegExp(shopper.lastName));
   await expect(row).toBeVisible();
   await expect(row).toContainText("$35.00");
   await shot(page, testInfo, "who-owes-store-order");
@@ -1493,7 +1502,7 @@ test("Confirm a member who owes only an unpaid store order is in Who owes what, 
   expect(f.header).toContain("Store");
   expect(f.rows).toHaveLength(1);
   expect(f.row(shopper.lastName)).toMatchObject({
-    Owes: "35.00",
+    "Balance due": "35.00",
     Dues: "0.00",
     Store: "35.00",
   });
@@ -1518,9 +1527,7 @@ test("Confirm a Treasurer without Download CSVs sees Who owes what with no Downl
   await signIn(context, treasurer.email);
   await page.goto("/money");
   await searchBox(page).fill(t);
-  await expect(
-    main(page).getByRole("row", { name: new RegExp(owes.lastName) }),
-  ).toBeVisible();
+  await expect(owesRow(page, new RegExp(owes.lastName))).toBeVisible();
   await expect(downloadButton(page)).toHaveCount(0);
   await expect(copyEmails(page).first()).toBeVisible();
   await shot(page, testInfo, "who-owes-without-download");
@@ -1560,9 +1567,7 @@ test("Confirm Copy emails on Who owes what copies every member the list shows, w
   await signIn(context, treasurer.email);
   await page.goto("/money");
   await searchBox(page).fill(t);
-  await expect(
-    main(page).getByRole("row", { name: new RegExp(b1.lastName) }),
-  ).toBeVisible();
+  await expect(owesRow(page, new RegExp(b1.lastName))).toBeVisible();
   await expect(main(page).getByText(settled.lastName)).toHaveCount(0);
 
   // Who owes what is emails only.
@@ -1575,9 +1580,7 @@ test("Confirm Copy emails on Who owes what copies every member the list shows, w
   await shot(page, testInfo, "who-owes-copied");
 
   await chooseStatus(page, first.name);
-  await expect(
-    main(page).getByRole("row", { name: new RegExp(b1.lastName) }),
-  ).toHaveCount(0);
+  await expect(owesRow(page, new RegExp(b1.lastName))).toHaveCount(0);
   const only = await copyWith(page, copyEmails(page).first());
   expect([...only].sort()).toEqual([a1.email, a2.email].sort());
   await expect(page.getByText("Copied 2 emails.")).toBeVisible();
@@ -1605,9 +1608,7 @@ test("Confirm Copy emails on Who owes what copies every member who owes past a p
   await signIn(context, treasurer.email);
   await page.goto("/money");
   await searchBox(page).fill(prefix);
-  await expect(
-    main(page).getByRole("row").filter({ hasText: prefix }),
-  ).toHaveCount(60);
+  await expect(owesRow(page, prefix)).toHaveCount(60);
 
   const copied = await copyWith(page, copyEmails(page).first());
 
@@ -2159,7 +2160,7 @@ test("Confirm a late fee reads Overdue whatever date it has, on What I owe, Home
   await page.goto("/money");
   await searchBox(page).fill(t);
   const row = (m: { lastName: string }) =>
-    main(page).getByRole("row", { name: new RegExp(m.lastName) });
+    owesRow(page, new RegExp(m.lastName));
   await expect(row(member)).toContainText("Overdue");
   await expect(row(later)).not.toContainText("Overdue");
   await click(page.getByRole("button", { name: /^Filter/ }));
@@ -2212,14 +2213,14 @@ test("Confirm Who owes what for an earlier term lists only what is still owed fr
   const heading = (name: string) =>
     whoOwesBox(page).getByRole("heading", { name, exact: true });
   await expect(heading("1 member")).toBeVisible();
-  await expect(
-    main(page).getByRole("row", { name: new RegExp(one.lastName) }),
-  ).toContainText("$145.00");
+  await expect(owesRow(page, new RegExp(one.lastName))).toContainText(
+    "$145.00",
+  );
 
   await page.goto(`/money?term=${LAST_SLUG}`);
   const from = seedTerms.spring2026.name;
   const row = (m: { lastName: string }) =>
-    main(page).getByRole("row", { name: new RegExp(m.lastName) });
+    owesRow(page, new RegExp(m.lastName));
   await searchBox(page).fill(t);
   await expect(heading("2 members")).toBeVisible();
   await expect(row(one)).toContainText("$95.00");
@@ -2240,7 +2241,10 @@ test("Confirm Who owes what for an earlier term lists only what is still owed fr
   const f = await readCsv(download);
   expect(f.header).not.toContain("Store");
   expect(f.rows).toHaveLength(2);
-  expect(f.row(one.lastName)).toMatchObject({ Owes: "95.00", Fees: "95.00" });
+  expect(f.row(one.lastName)).toMatchObject({
+    "Balance due": "95.00",
+    Fees: "95.00",
+  });
 
   await searchBox(page).fill(`One${t}`);
   await expect(heading("1 member")).toBeVisible();
@@ -2294,18 +2298,16 @@ async function figure(box: ReturnType<typeof boxHeaded>, label: string) {
   return Math.round(Number(found![1]!.replaceAll(",", "")) * 100);
 }
 
-/** What the table's Total row has under Owes, in cents. */
+/** What the Total row of Who owes what says, in cents. */
 async function tableTotal(page: Page) {
-  const cell = main(page)
-    .getByRole("row", { name: /^Total/ })
-    .getByRole("cell")
-    .nth(1);
+  const total = owesRow(page, /^Total/).last();
+  const text = (await total.textContent())!;
   return Math.round(
-    Number((await cell.textContent())!.replace(/[$,]/g, "")) * 100,
+    Number(/\$([\d,]+\.\d\d)/.exec(text)![1]!.replaceAll(",", "")) * 100,
   );
 }
 
-test("Confirm Who owes what has totals, due dates and overdue boxes beside the list on desktop and above it on tablets and phones, with Download CSV in the term's box", async ({
+test("Confirm Who owes what has totals, due dates and overdue boxes beside the list on desktop, above it on tablets and below it on phones, with Download CSV in the term's box", async ({
   context,
   page,
 }, testInfo) => {
@@ -2391,13 +2393,22 @@ test("Confirm Who owes what has totals, due dates and overdue boxes beside the l
             first.y + first.height <= second.y
           );
         }
-        const search = await place(searchBox(page));
-        const above = aside.y + aside.height <= search.y;
-        return width >= 768
-          ? above &&
-              first.x + first.width <= second.x &&
-              Math.abs(first.y - second.y) < 2
-          : above && first.y + first.height <= second.y;
+        if (width >= 768) {
+          const search = await place(searchBox(page));
+          return (
+            aside.y + aside.height <= search.y &&
+            first.x + first.width <= second.x &&
+            Math.abs(first.y - second.y) < 2
+          );
+        }
+        // On phones the list comes first and the totals follow it.
+        const listed = await place(
+          owesRow(page, new RegExp(`Box${t}`)).first(),
+        );
+        return (
+          listed.y + listed.height <= aside.y &&
+          first.y + first.height <= second.y
+        );
       })
       .toBe(true);
   };
@@ -2509,7 +2520,7 @@ test("Confirm Hide totals hides the boxes on tablets and desktop, is remembered 
   ]);
   const f = await readCsv(download);
   expect(f.rows).toHaveLength(1);
-  expect(f.row(member.lastName)).toMatchObject({ Owes: "15.00" });
+  expect(f.row(member.lastName)).toMatchObject({ "Balance due": "15.00" });
   await shot(page, testInfo, "totals hidden");
 
   // Kept for the member, not only in this browser.
@@ -2660,65 +2671,6 @@ test("Confirm Hide totals on Dues and fees and on Who owes what are separate cho
   await chooseTotals(page, showTotals(page));
   await expect(totals).toBeVisible();
   await open("who-owes", false);
-});
-
-test("Confirm a wide Who owes what table scrolls sideways inside its box with the member's name kept in sight", async ({
-  context,
-  page,
-}, testInfo) => {
-  const t = tag();
-  const type = await makeAccountType(`Pinned type with a longer name ${t}`);
-  const treasurer = await makeTreasurer(`Treasurer${t}`);
-  const member = await makeMember({
-    firstName: "Alexandria",
-    lastName: `Pinned${t}`,
-    typeId: type.id,
-  });
-  await arrangeDues(treasurer, type.id, "85.00");
-  await arrangeLateFee(member.id);
-  await signIn(context, treasurer.email);
-
-  const table = main(page).getByRole("table");
-  const name = table.getByRole("link", { name: new RegExp(member.lastName) });
-  const owesHeading = table.getByRole("columnheader", { name: "Owes" });
-  const x = async (part: typeof name) => (await part.boundingBox())!.x;
-  /** Scrolls the table's box to its right edge; false when the table fits. */
-  const scrollToEnd = () =>
-    table.evaluate((el) => {
-      let box = el.parentElement!;
-      while (!/auto|scroll/.test(getComputedStyle(box).overflowX)) {
-        box = box.parentElement!;
-      }
-      box.scrollLeft = box.scrollWidth;
-      return box.scrollLeft > 0;
-    });
-  const check = async (width: number, height: number) => {
-    await page.setViewportSize({ width, height });
-    await page.goto("/money");
-    await searchBox(page).fill(t);
-    await expect(table.getByRole("link")).toHaveCount(1);
-    // On a phone the totals come first, so the row starts below the window.
-    await name.scrollIntoViewIfNeeded();
-    const nameAt = await x(name);
-    const owesAt = await x(owesHeading);
-    const scrolled = await scrollToEnd();
-    if (scrolled) {
-      // The other columns moved and the name didn't.
-      expect(await x(owesHeading)).toBeLessThan(owesAt);
-      expect(Math.abs((await x(name)) - nameAt)).toBeLessThan(2);
-      await expect(name).toBeInViewport();
-    }
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(width);
-    return scrolled;
-  };
-
-  await check(1280, 800);
-  await expect(totalsColumn(page)).toBeVisible();
-  await shot(page, testInfo, "name stays in sight beside the totals");
-  // A phone is too narrow for the table, so there it has to scroll.
-  expect(await check(390, 844)).toBe(true);
 });
 
 test("Confirm editing for everyone a fee added before today says an empty due date meant the day it was added, while Add fee says it is due now, and Edit fee still asks before discarding a new amount after its confirmation is cancelled, or on the browser's Back over that confirmation, saving nothing", async ({
@@ -2926,6 +2878,7 @@ test("Confirm clicking anywhere on a member's row in Who owes what opens their a
   context,
   page,
 }, testInfo) => {
+  test.skip(isPhone(page), "A phone's list view is tapped in its own test.");
   const t = tag();
   const type = await makeAccountType(`Row type ${t}`);
   const treasurer = await makeTreasurer(`Treasurer${t}`);
@@ -2948,13 +2901,15 @@ test("Confirm clicking anywhere on a member's row in Who owes what opens their a
   await expect(row.getByRole("link")).toContainText(able.lastName);
 
   // The Owes figure, and the last column, which says their status.
-  for (const column of ["Owes", "Status"] as const) {
+  for (const column of ["Balance due", "Status"] as const) {
     await open();
     const cell =
-      column === "Owes"
+      column === "Balance due"
         ? row.getByRole("cell").nth(1)
         : row.getByRole("cell").last();
-    await expect(cell).toContainText(column === "Owes" ? "$100.00" : type.name);
+    await expect(cell).toContainText(
+      column === "Balance due" ? "$100.00" : type.name,
+    );
     // By position, as a person clicks: whatever is on top there takes it.
     await cell.evaluate((el) => {
       el.scrollIntoView({ block: "center", inline: "center" });
@@ -2988,7 +2943,7 @@ test("Confirm clicking anywhere on a member's row in Who owes what opens their a
   await open();
   const links = table.getByRole("link");
   await expect(links).toContainText([able.lastName, baker.lastName]);
-  const owes = table.getByRole("columnheader", { name: "Owes" });
+  const owes = table.getByRole("columnheader", { name: "Balance due" });
   await click(owes.getByRole("button"));
   await expect(owes).toHaveAttribute("aria-sort", "ascending");
   await expect(links).toContainText([baker.lastName, able.lastName]);
@@ -3424,3 +3379,310 @@ test(
     }
   },
 );
+
+// ---------------------------------------------------------------------------
+// Who owes what: a Description column, Balance due, and a list view on phones
+// ---------------------------------------------------------------------------
+//
+// On a phone (under 768px) Who owes what is a list view, not a table: one
+// list item for each member, the member's name on the first line, the next
+// due date with its "Overdue" or "Due soon" label and what is owed under it,
+// and the amount on the right, with a "Total" item last. The whole item opens
+// the member's account. The totals sit under the list. On tablets and
+// computers one "Description" column replaces Dues, Fees and Store, and the
+// amount's column is "Balance due".
+
+/** A day this many days from the chapter's today. */
+async function daysFromToday(days: number) {
+  const { timeZone } = await getChapterSettings(getDb());
+  return addDays(chapterToday(timeZone), days);
+}
+
+test("Confirm on a phone Who owes what lists the members first and the totals under the list", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The order is for a phone.");
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Order${t}` });
+  await addFeeFor(treasurer, [member.id], `Formal ${t}`, "15.00");
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  const first = owesRow(page, new RegExp(member.lastName));
+  await expect(first).toBeVisible();
+  const total = owesRow(page, /^Total/).last();
+  const totals = totalsColumn(page);
+  await expect(totals).toBeVisible();
+
+  const item = (await first.boundingBox())!;
+  const last = (await total.boundingBox())!;
+  const boxes = (await totals.boundingBox())!;
+  expect(item.y, "the list comes first").toBeLessThan(boxes.y);
+  expect(
+    last.y + last.height,
+    "the totals sit under the list",
+  ).toBeLessThanOrEqual(boxes.y + 1);
+  await shot(page, testInfo, "who owes what list first");
+});
+
+test("Confirm on a phone Who owes what is a list view with each member's name on one line, the next due date and its Overdue or Due soon label under it, the amount on the right and the total as the last row, and tapping a row opens the member's account", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The list view is for a phone.");
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const late = await makeMember({
+    firstName: "Alexandria",
+    lastName: `Overdue-Montgomery${t}`,
+  });
+  const soon = await makeMember({
+    firstName: "Sam",
+    lastName: `Soon${t}`,
+  });
+  const soonDay = await daysFromToday(3);
+  await arrangeFee(treasurer, {
+    name: `Old fee ${t}`,
+    amount: "15.00",
+    dueOn: "2020-01-15",
+    memberIds: [late.id],
+  });
+  await arrangeFee(treasurer, {
+    name: `Soon fee ${t}`,
+    amount: "22.00",
+    dueOn: soonDay,
+    memberIds: [soon.id],
+  });
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  const lateRow = owesRow(page, new RegExp(late.lastName));
+  const soonRow = owesRow(page, new RegExp(soon.lastName));
+  await expect(lateRow).toBeVisible();
+  await expect(soonRow).toBeVisible();
+
+  // A list, not a table that scrolls sideways.
+  await expect(main(page).getByRole("table")).toHaveCount(0);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+
+  for (const [row, who, label, day, amount] of [
+    [lateRow, late, "Overdue", "2020-01-15", "$15.00"],
+    [soonRow, soon, "Due soon", soonDay, "$22.00"],
+  ] as const) {
+    await expect(row).toContainText(label);
+    await expect(row).toContainText(dayDate(day));
+    const name = row.getByText(who.lastName).first();
+    expect(await lineCount(name), "the name wraps").toBe(1);
+    const nameBox = (await name.boundingBox())!;
+    const labelBox = (await row
+      .getByText(label, { exact: true })
+      .first()
+      .boundingBox())!;
+    const dateBox = (await row.getByText(dayDate(day)).first().boundingBox())!;
+    const amountBox = (await row
+      .getByText(amount, { exact: true })
+      .first()
+      .boundingBox())!;
+    const rowBox = (await row.boundingBox())!;
+    expect(labelBox.y, `${label} is under the name`).toBeGreaterThan(
+      nameBox.y + nameBox.height - 2,
+    );
+    expect(dateBox.y, "the date is under the name").toBeGreaterThan(
+      nameBox.y + nameBox.height - 2,
+    );
+    expect(amountBox.x, "the amount is on the right").toBeGreaterThan(
+      rowBox.x + rowBox.width / 2,
+    );
+    // Nothing is cut off.
+    expect(amountBox.x + amountBox.width).toBeLessThanOrEqual(
+      rowBox.x + rowBox.width + 1,
+    );
+    expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(
+      rowBox.x + rowBox.width + 1,
+    );
+  }
+
+  // The total stays as the last row of the list.
+  const list = lateRow.locator("xpath=ancestor::ul[1]");
+  await expect(list.getByRole("listitem").last()).toContainText(/^Total/);
+  await shot(page, testInfo, "who owes what list view");
+
+  // Tapping the row, not only the name, opens the member's account.
+  await click(lateRow);
+  await expect(page).toHaveURL(new RegExp(`/money/members/${late.id}$`));
+});
+
+test("Confirm on a tablet or computer Who owes what has one Description column naming each thing owed with its amount, in place of Dues, Fees and Store, a Balance due column instead of Owes, and the table fits beside the totals without scrolling sideways", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(isPhone(page), "The table is for a tablet or computer.");
+  const t = tag();
+  const type = await makeAccountType(`Describe type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({
+    firstName: "Alexandria",
+    lastName: `Describe-Montgomery${t}`,
+    typeId: type.id,
+  });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await arrangeFee(treasurer, {
+    name: `Spring formal ticket ${t}`,
+    amount: "15.00",
+    dueOn: "2099-04-01",
+    memberIds: [member.id],
+  });
+  await arrangeFee(treasurer, {
+    name: `Retreat bus fee ${t}`,
+    amount: "40.00",
+    dueOn: "2099-04-02",
+    memberIds: [member.id],
+  });
+  await arrangeLateFee(member.id);
+  await orderUnpaid(member.id, `Hoodie ${t}`);
+  const single = await makeMember({ lastName: `Single${t}` });
+  await arrangeFee(treasurer, {
+    name: `Raffle ticket ${t}`,
+    amount: "6.00",
+    dueOn: "2099-04-01",
+    memberIds: [single.id],
+  });
+
+  await signIn(context, treasurer.email);
+  const columnHeader = (name: string) =>
+    main(page).getByRole("columnheader", { name, exact: true });
+  for (const width of [1280, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/money");
+    await searchBox(page).fill(t);
+    const table = main(page).getByRole("table");
+    await expect(table.getByRole("link")).toHaveCount(2);
+
+    await expect(columnHeader("Description")).toBeVisible();
+    await expect(columnHeader("Balance due")).toBeVisible();
+    for (const gone of ["Dues", "Fees", "Store", "Owes"]) {
+      await expect(columnHeader(gone), `${gone} at ${width}`).toHaveCount(0);
+    }
+
+    const row = owesRow(page, new RegExp(member.lastName));
+    for (const thing of [
+      `${seedTerms.fall2026.name} dues`,
+      `Spring formal ticket ${t}`,
+      `Retreat bus fee ${t}`,
+      `Late fee for ${seedTerms.fall2026.name} dues`,
+      "Store order",
+      `Hoodie ${t}`,
+    ]) {
+      await expect(row, thing).toContainText(thing);
+    }
+    // More than one thing, so each comes with its amount.
+    for (const amount of ["$85.00", "$15.00", "$40.00", "$10.00", "$35.00"]) {
+      await expect(row).toContainText(amount);
+    }
+    await expect(row).toContainText("$185.00");
+    await expect(owesRow(page, new RegExp(single.lastName))).toContainText(
+      `Raffle ticket ${t}`,
+    );
+
+    expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+    expect(
+      await overflowOfBoxes(table),
+      `the table at ${width}`,
+    ).toBeLessThanOrEqual(0);
+    if (width >= 1024) {
+      const at = (await table.boundingBox())!;
+      const aside = (await totalsColumn(page).boundingBox())!;
+      expect(aside.x, "the totals are beside the table").toBeGreaterThanOrEqual(
+        at.x + at.width - 1,
+      );
+    }
+    await shot(page, testInfo, `who owes what description ${width}`);
+  }
+});
+
+test("Confirm on a phone each row names what is owed under the member's name, the first two when there are more than two with how many more, and a late fee and a store order read by name", async ({
+  context,
+  page,
+}, testInfo) => {
+  test.skip(!isPhone(page), "The row's line is for a phone.");
+  const t = tag();
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const fees = async (who: { id: string }, names: string[]) => {
+    for (const [i, name] of names.entries()) {
+      await arrangeFee(treasurer, {
+        name: `${name} ${t}`,
+        amount: "10.00",
+        dueOn: `2099-04-0${i + 1}`,
+        memberIds: [who.id],
+      });
+    }
+  };
+  const two = await makeMember({ lastName: `Two${t}` });
+  const four = await makeMember({ lastName: `Four${t}` });
+  const lateOnly = await makeMember({ lastName: `Latefee${t}` });
+  const ordered = await makeMember({ lastName: `Ordered${t}` });
+  await fees(two, ["Alpha fee", "Bravo fee"]);
+  await fees(four, ["Charlie fee", "Delta fee", "Echo fee", "Foxtrot fee"]);
+  await arrangeLateFee(lateOnly.id);
+  await orderUnpaid(ordered.id, `Hoodie ${t}`);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  const rowOf = (m: { lastName: string }) =>
+    owesRow(page, new RegExp(m.lastName));
+  await expect(rowOf(four)).toBeVisible();
+
+  await expect(rowOf(two)).toContainText(`Alpha fee ${t}`);
+  await expect(rowOf(two)).toContainText(`Bravo fee ${t}`);
+  await expect(rowOf(two)).not.toContainText(/\bmore\b/);
+
+  await expect(rowOf(four)).toContainText(`Charlie fee ${t}`);
+  await expect(rowOf(four)).toContainText(`Delta fee ${t}`);
+  await expect(rowOf(four)).toContainText(/\b2 more/);
+  await expect(rowOf(four)).not.toContainText(`Echo fee ${t}`);
+  await expect(rowOf(four)).not.toContainText(`Foxtrot fee ${t}`);
+
+  await expect(rowOf(lateOnly)).toContainText(
+    `Late fee for ${seedTerms.fall2026.name} dues`,
+  );
+  await expect(rowOf(ordered)).toContainText("Store order");
+  await expect(rowOf(ordered)).toContainText(`Hoodie ${t}`);
+  expect(await sidewaysScroll(page)).toBeLessThanOrEqual(0);
+  await shot(page, testInfo, "who owes what row descriptions");
+});
+
+test("Confirm Download CSV names the amount column Balance due and keeps its separate Dues, Fees, Late fees and Store columns", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const treasurer = await makeDownloadingTreasurer(t);
+  const member = await makeMember({ lastName: `Csv${t}` });
+  await addFeeFor(treasurer, [member.id], `Formal ${t}`, "15.00");
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  await expect(owesRow(page, new RegExp(member.lastName))).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    click(downloadButton(page)),
+  ]);
+  const f = await readCsv(download);
+  expect(f.header).toContain("Balance due");
+  expect(f.header).not.toContain("Owes");
+  for (const column of ["Dues", "Fees", "Late fees", "Store"]) {
+    expect(f.header).toContain(column);
+  }
+  expect(f.header).not.toContain("Description");
+  expect(f.row(member.lastName)).toMatchObject({
+    "Balance due": "15.00",
+    Fees: "15.00",
+  });
+  await shot(page, testInfo, "csv balance due");
+});
