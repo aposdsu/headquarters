@@ -6,7 +6,7 @@ import {
   addSignedUpEvents,
   disconnectGoogleCalendar,
   setAddSignedUpEvents,
-  setGoogleCalendarShown,
+  setGoogleCalendarBusy,
 } from "@/server/actions/google-calendar";
 import { getAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
@@ -47,8 +47,8 @@ export async function connectGoogleCalendar(): Promise<void> {
   redirect(url ?? `${PAGE}?error=unable_to_link_account`);
 }
 
-export async function showGoogleCalendar(input: unknown) {
-  return setGoogleCalendarShown(getDb(), await getRequestActor(), input);
+export async function countGoogleCalendarAsBusy(input: unknown) {
+  return setGoogleCalendarBusy(getDb(), await getRequestActor(), input);
 }
 
 export async function disconnect() {

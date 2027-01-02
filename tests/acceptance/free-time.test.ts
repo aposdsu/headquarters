@@ -6,7 +6,7 @@
 // The interface these tests build to:
 //   server/google/busy-times.ts
 //     refreshBusyTimes(db, memberId, deps) -> { status: "ok" | "not-connected" | "failed" | "access-ended" }
-//       Reads the member's shown calendars from Google (same deps as loadOwnEvents)
+//       Reads the member's Count as busy calendars from Google (same deps as loadOwnEvents)
 //       for now .. now + 8 weeks and keeps each busy time as start and
 //       end only. Never keeps a title or description.
 //   server/free-time.ts
@@ -528,7 +528,7 @@ describe("Counts only, and how many connected", () => {
   });
 });
 
-describe("Hidden calendars", () => {
+describe("Count as busy", () => {
   const twoCalendars = (): FakeCalendar[] => [
     busy("2027-02-10T18:00:00Z", "2027-02-10T19:00:00Z"),
     {
@@ -543,38 +543,112 @@ describe("Hidden calendars", () => {
       ],
     },
   ];
-  const hide = async (
+  const actions = async () => load("@root/server/actions/google-calendar.ts");
+  const notBusy = async (
     w: Awaited<ReturnType<typeof world>>,
     m: { memberId: string },
   ) =>
-    (
-      await load("@root/server/actions/google-calendar.ts")
-    ).setGoogleCalendarShown(
+    (await actions()).setGoogleCalendarBusy(
+      w.db,
+      { memberId: m.memberId },
+      { calendarId: CS, busy: false },
+    );
+  const hideInFilter = async (
+    w: Awaited<ReturnType<typeof world>>,
+    m: { memberId: string },
+  ) =>
+    (await actions()).setGoogleCalendarShown(
       w.db,
       { memberId: m.memberId },
       { calendarId: CS, shown: false },
     );
 
-  it("Confirm a calendar hidden before HQ reads Google adds no busy times", async () => {
+  it("Confirm a calendar that doesn't count as busy before HQ reads Google adds no busy times", async () => {
     const w = await world();
     const m = await w.connected(twoCalendars());
-    await hide(w, m);
+    expect(await notBusy(w, m)).toMatchObject({ ok: true });
     await w.refresh(m.memberId);
     const result = await w.free(await w.officer());
     expect(w.at(result.data.cells, "18:00:00", "20:00:00")).toEqual([0, 1]);
   });
 
-  it("Confirm hiding a calendar after its busy times were kept leaves them out of the counts at once", async () => {
+  it("Confirm turning Count as busy off after the busy times were kept leaves them out of the counts at once, and on brings them back", async () => {
     const w = await world();
     const m = await w.connected(twoCalendars());
     await w.refresh(m.memberId);
     const officer = await w.officer();
     expect(w.at((await w.free(officer)).data.cells, "20:00:00")).toEqual([0]);
 
-    await hide(w, m);
+    expect(await notBusy(w, m)).toMatchObject({ ok: true });
     const after = await w.free(officer);
     expect(w.at(after.data.cells, "18:00:00", "20:00:00")).toEqual([0, 1]);
     expect(after.data.connected).toBe(1);
+
+    await (
+      await actions()
+    ).setGoogleCalendarBusy(
+      w.db,
+      { memberId: m.memberId },
+      { calendarId: CS, busy: true },
+    );
+    expect(w.at((await w.free(officer)).data.cells, "20:00:00")).toEqual([0]);
+  });
+
+  it("Confirm hiding a calendar in the Events filter leaves its busy times in the counts, before and after they were kept", async () => {
+    const w = await world();
+    const m = await w.connected(twoCalendars());
+    expect(await hideInFilter(w, m)).toMatchObject({ ok: true });
+    await w.refresh(m.memberId);
+    const officer = await w.officer();
+    expect(
+      w.at((await w.free(officer)).data.cells, "18:00:00", "20:00:00"),
+    ).toEqual([0, 0]);
+
+    // Showing it again changes nothing either.
+    await (
+      await actions()
+    ).setGoogleCalendarShown(
+      w.db,
+      { memberId: m.memberId },
+      { calendarId: CS, shown: true },
+    );
+    expect(
+      w.at((await w.free(officer)).data.cells, "18:00:00", "20:00:00"),
+    ).toEqual([0, 0]);
+  });
+
+  it("Confirm an event Google shows as Free, and one the member declined, never count as busy", async () => {
+    const w = await world();
+    const m = await w.connected([
+      {
+        id: "personal",
+        name: "Personal",
+        events: [
+          {
+            title: "Birthday",
+            start: "2027-02-10T18:00:00Z",
+            end: "2027-02-10T19:00:00Z",
+            free: true,
+          },
+          {
+            title: "Declined meeting",
+            start: "2027-02-10T20:00:00Z",
+            end: "2027-02-10T21:00:00Z",
+            declined: true,
+          },
+          {
+            title: "Dentist",
+            start: "2027-02-10T22:00:00Z",
+            end: "2027-02-10T23:00:00Z",
+          },
+        ],
+      },
+    ]);
+    await w.refresh(m.memberId);
+    const result = await w.free(await w.officer());
+    expect(w.at(result.data.cells, "18:00:00", "20:00:00", "22:00:00")).toEqual(
+      [1, 1, 0],
+    );
   });
 });
 

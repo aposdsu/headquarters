@@ -833,7 +833,7 @@ export async function loadCalendarView(
     const last = Math.max(...candidates.map((e) => e.endsAt.getTime()), 0);
     const busy: OwnEvents =
       candidates.length === 0
-        ? { ...own, events: [] }
+        ? { ...own, events: [], busyEvents: [] }
         : await loadOwnEvents(
             db,
             memberId,
@@ -844,7 +844,7 @@ export async function loadCalendarView(
       ({ fits, leadsWith: fitsFirst } = await byNeed(
         db,
         memberId,
-        fitting(couldFit, access, memberId, mine.has, busy.events, at),
+        fitting(couldFit, access, memberId, mine.has, busy.busyEvents, at),
       ));
     } else {
       // Without every busy time nothing can be said to fit, so Google counts
@@ -853,6 +853,8 @@ export async function loadCalendarView(
     }
   }
   const googleEvents = own.status === "ok" ? own.events : [];
+  // Clashes come from the calendars counted as busy, whether or not they're hidden in the Filter; hidden ones just aren't listed.
+  const busyGoogleEvents = own.status === "ok" ? own.busyEvents : [];
 
   const copies = new Set<GoogleEvent>();
   const toEntry = (e: EventRow): ChapterEntry => {
@@ -873,7 +875,7 @@ export async function loadCalendarView(
     const clashing =
       e.cancelledAt || e.suggestionState
         ? undefined
-        : firstClash(googleEvents, span(e), memberId);
+        : firstClash(busyGoogleEvents, span(e), memberId);
     return {
       kind: "chapter",
       eventId: e.id,

@@ -14,6 +14,7 @@ import {
   auditLog,
   chapterSettings,
   hiddenGoogleCalendars,
+  notBusyGoogleCalendars,
   memberEventCopies,
   members,
   outbox,
@@ -179,6 +180,10 @@ async function hasCalendar(p: { id: string; accountId: string }) {
     updatedAt: new Date(),
   });
   await t.db.insert(hiddenGoogleCalendars).values({
+    memberId: p.id,
+    calendarId: "classes@group.calendar.google.com",
+  });
+  await t.db.insert(notBusyGoogleCalendars).values({
     memberId: p.id,
     calendarId: "classes@group.calendar.google.com",
   });
@@ -394,6 +399,12 @@ describe("On the test database", () => {
           .select()
           .from(hiddenGoogleCalendars)
           .where(eq(hiddenGoogleCalendars.memberId, member.id)),
+      ).toEqual([]);
+      expect(
+        await t.db
+          .select()
+          .from(notBusyGoogleCalendars)
+          .where(eq(notBusyGoogleCalendars.memberId, member.id)),
       ).toEqual([]);
       expect(
         await t.db

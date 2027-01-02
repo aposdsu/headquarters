@@ -12,6 +12,7 @@ erDiagram
     calendars |o--o{ events : ""
     events ||--o| google_event_copies : "copy in Google"
     members ||--o{ hidden_calendars : ""
+    members ||--o{ not_busy_calendars : ""
     members ||--o| member_calendar_adding : ""
     members ||--o{ member_event_copies : ""
     members ||--o| member_busy_sync : ""
@@ -32,7 +33,9 @@ erDiagram
 
 **`google_calendars_missing`**: the calendars HQ made that Google can't find: `google_calendar_id` (primary key), `since`, `days` (on how many days Google said so) and `last_on` (the last of them). A 404 adds or counts one, and the daily check takes it away once Google finds the calendar again. After three days of it, or on a 410 at once, the calendar counts as deleted: it's made again and the members who manage calendars are told. The three days count only while HQ's account is the one that made it (`calendars.google_made_by`, null for the older ones, which go together) and is shown another chapter calendar it made as its owner, so a calendar made in another account proves nothing. The daily check keeps the connected address as the maker of the calendars it owns, which fills in the older ones and covers handing them over to a new account; the older ones wait while another of them is missing. A calendar deleted in HQ while Google can't find it follows the same rule: its `google-calendar-delete` row waits for each daily sweep until then. Otherwise nothing is made, and they're asked to check the account. A copy that may still be on a missing calendar keeps its `google_copy_writes` note until the calendar is found.
 
-**`hidden_calendars`** (code: `hiddenGoogleCalendars`): a member's own Google calendars they hid in HQ. Only Google's calendar id, never a name or event. Disconnecting deletes them.
+**`hidden_calendars`** (code: `hiddenGoogleCalendars`): a member's own Google calendars they hid in the Events filter (what shows, never busy times). Only Google's calendar id, never a name or event. Disconnecting deletes them.
+
+**`not_busy_calendars`** (code: `notBusyGoogleCalendars`): a member's own Google calendars they don't count as busy (Settings › Google Calendar, "Count as busy"). No row means it counts. Only Google's calendar id. Disconnecting deletes them.
 
 **`member_calendar_adding`**: a member's choice to add the events they sign up for to their Google Calendar, and which calendar. No row: on, to their main one. `stopped_at` when their access ended.
 

@@ -1266,6 +1266,21 @@ export const hiddenGoogleCalendars = pgTable(
   (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
 );
 
+// Google calendars a member doesn't count as busy. No row means it counts.
+// Only the choice is kept, never the calendar's name or events.
+// Disconnecting deletes them.
+export const notBusyGoogleCalendars = pgTable(
+  "not_busy_calendars",
+  {
+    memberId: uuid("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    // Google's id for the calendar, such as "abc123@group.calendar.google.com".
+    calendarId: text("calendar_id").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.calendarId] })],
+);
+
 /**
  * A member's choices for adding the events they sign up for to their own
  * Google Calendar. No row means the defaults: adding on, to their main

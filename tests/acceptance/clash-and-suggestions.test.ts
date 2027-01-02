@@ -688,7 +688,7 @@ describe("What a clash is with", () => {
     }
   });
 
-  it("Confirm a Google calendar the member hides, an event that only touches the event, and not being connected never make a clash", async () => {
+  it("Confirm a Google calendar that doesn't count as busy, an event that only touches the event, and not being connected never make a clash", async () => {
     const w = await world();
     const service = await w.requirement("Service");
     const id = await w.event("Beach cleanup", 12, service);
@@ -719,7 +719,7 @@ describe("What a clash is with", () => {
         ],
       },
     ]);
-    await w.insert(w.s.hiddenGoogleCalendars, {
+    await w.insert(w.s.notBusyGoogleCalendars, {
       memberId: m.id,
       calendarId: "classes@group.calendar.google.com",
     });
@@ -730,6 +730,66 @@ describe("What a clash is with", () => {
       clashWith: null,
     });
     expect(await w.clashWith(stranger, id)).toBeNull();
+  });
+
+  it("Confirm a Google calendar hidden in the Events filter still makes a clash and still takes an event off Fits your free time, because only Count as busy decides", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const id = await w.event("Beach cleanup", 12, service);
+    const m = await w.member();
+    await w.connect(m, [
+      {
+        id: "classes@group.calendar.google.com",
+        name: "CS classes",
+        events: [
+          {
+            title: "CS 210 lab",
+            start: "2027-02-12T22:30:00Z",
+            end: "2027-02-12T23:50:00Z",
+          },
+        ],
+      },
+    ]);
+    await w.insert(w.s.hiddenGoogleCalendars, {
+      memberId: m.id,
+      calendarId: "classes@group.calendar.google.com",
+    });
+    expect(await w.clashWith(m, id)).toMatchObject({ title: "CS 210 lab" });
+    const r = await w.look(m);
+    expect(r.entries.find((e) => e.title === "Beach cleanup")).toMatchObject({
+      clash: true,
+    });
+    expect(w.fitsTitles(r)).not.toContain("Beach cleanup");
+    // The hidden calendar's own events are not drawn on Events.
+    expect(r.entries.map((e) => e.title)).not.toContain("CS 210 lab");
+  });
+
+  it("Confirm an event Google shows as Free, or that the member declined, never makes a clash", async () => {
+    const w = await world();
+    const service = await w.requirement("Service");
+    const id = await w.event("Beach cleanup", 12, service);
+    const m = await w.member();
+    await w.connect(m, [
+      {
+        id: "me@example.com",
+        name: "Personal",
+        events: [
+          {
+            title: "Birthday",
+            start: "2027-02-12T22:30:00Z",
+            end: "2027-02-12T23:50:00Z",
+            free: true,
+          },
+          {
+            title: "Declined",
+            start: "2027-02-12T22:30:00Z",
+            end: "2027-02-12T23:50:00Z",
+            declined: true,
+          },
+        ],
+      },
+    ]);
+    expect(await w.clashWith(m, id)).toBeNull();
   });
 });
 

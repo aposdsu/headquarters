@@ -18,6 +18,10 @@ export type FakeEvent = {
   id?: string;
   iCalUID?: string;
   description?: string;
+  /** Google's "Show as: Free" (transparency transparent). */
+  free?: boolean;
+  /** The member declined it (their own attendee entry answers declined). */
+  declined?: boolean;
 };
 export type FakeCalendar = { id: string; name: string; events: FakeEvent[] };
 export type Call = {
@@ -125,6 +129,12 @@ export function createFakeGoogleCalendar() {
             summary: e.title,
             start: dateField(e.start),
             end: dateField(e.end),
+            ...(e.free ? { transparency: "transparent" } : {}),
+            ...(e.declined
+              ? {
+                  attendees: [{ self: true, responseStatus: "declined" }],
+                }
+              : {}),
           })),
         });
       }

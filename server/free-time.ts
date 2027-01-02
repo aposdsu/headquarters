@@ -13,7 +13,7 @@ import type { Database } from "./db/index.ts";
 import {
   accountTypes,
   groups,
-  hiddenGoogleCalendars,
+  notBusyGoogleCalendars,
   memberBusyTimes,
   members,
   positions,
@@ -256,19 +256,19 @@ export async function countFree(
             inArray(memberBusyTimes.memberId, connectedIds),
             lt(memberBusyTimes.startsAt, weekEnd),
             gt(memberBusyTimes.endsAt, base),
-            // A calendar the member hid doesn't count.
+            // A calendar the member doesn't count as busy.
             notExists(
               db
-                .select({ one: hiddenGoogleCalendars.calendarId })
-                .from(hiddenGoogleCalendars)
+                .select({ one: notBusyGoogleCalendars.calendarId })
+                .from(notBusyGoogleCalendars)
                 .where(
                   and(
                     eq(
-                      hiddenGoogleCalendars.memberId,
+                      notBusyGoogleCalendars.memberId,
                       memberBusyTimes.memberId,
                     ),
                     eq(
-                      hiddenGoogleCalendars.calendarId,
+                      notBusyGoogleCalendars.calendarId,
                       memberBusyTimes.calendarId,
                     ),
                   ),
@@ -338,7 +338,9 @@ export async function clashWith(
     deps,
   );
   const clash =
-    own.status === "ok" ? firstClash(own.events, event, memberId) : undefined;
+    own.status === "ok"
+      ? firstClash(own.busyEvents, event, memberId)
+      : undefined;
   return clash
     ? {
         title: clash.title,

@@ -3,7 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
-import { hiddenGoogleCalendars, members, signInMethods } from "../db/schema.ts";
+import {
+  hiddenGoogleCalendars,
+  members,
+  notBusyGoogleCalendars,
+  signInMethods,
+} from "../db/schema.ts";
 import { googleUrl } from "./urls.ts";
 import { outsideFetch } from "../mocks/outside.ts";
 
@@ -39,7 +44,14 @@ export type MemberGoogleDeps = {
   timeoutMs?: number;
 };
 
-export type GoogleCalendar = { id: string; name: string; shown: boolean };
+export type GoogleCalendar = {
+  id: string;
+  name: string;
+  /** Whether its events show on Events (the Filter's choice). */
+  shown: boolean;
+  /** Whether its events make the member busy (Google Calendar settings). */
+  countsAsBusy: boolean;
+};
 
 export type GoogleEvent = {
   calendarId: string;
@@ -65,7 +77,17 @@ export type GoogleEvent = {
 
 export type OwnEvents =
   | { status: "not-connected" }
-  | { status: "ok"; calendars: GoogleCalendar[]; events: GoogleEvent[] }
+  | {
+      status: "ok";
+      calendars: GoogleCalendar[];
+      /** The events of the calendars the member shows, for listing on Events. */
+      events: GoogleEvent[];
+      /**
+       * The events of the calendars that count as busy, shown or not: what
+       * clashes, Fits your free time and the free-time map go by.
+       */
+      busyEvents: GoogleEvent[];
+    }
   /** Google was slow, down or answered something unexpected. */
   | { status: "failed" }
   /** Google revoked HQ's access, or the member didn't grant all of it. */
@@ -158,7 +180,8 @@ async function isUnreadable(response: Response): Promise<boolean> {
 }
 
 /**
- * The member's Google calendars and, from the ones they show, their events
+ * The member's Google calendars and, from the ones they show or count as busy,
+ * their events
  * between `from` and `to`, read from Google now. Never throws for Google's
  * sake: a slow or failing Google is `failed`, so the page still works.
  */
@@ -200,6 +223,14 @@ export async function loadOwnEvents(
           .where(eq(hiddenGoogleCalendars.memberId, memberId))
       ).map((h) => h.id),
     );
+    const notBusy = new Set(
+      (
+        await db
+          .select({ id: notBusyGoogleCalendars.calendarId })
+          .from(notBusyGoogleCalendars)
+          .where(eq(notBusyGoogleCalendars.memberId, memberId))
+      ).map((h) => h.id),
+    );
     const list = await everyPage((next) =>
       get(`${CALENDAR_LIST_URL}?maxResults=250${next}`, token, CalendarList),
     );
@@ -208,8 +239,9 @@ export async function loadOwnEvents(
       id: c.id,
       name: c.summaryOverride ?? c.summary ?? c.id,
       shown: !hidden.has(c.id),
+      countsAsBusy: !notBusy.has(c.id),
     }));
-    if (!range) return { status: "ok", calendars, events: [] };
+    if (!range) return { status: "ok", calendars, events: [], busyEvents: [] };
     const query = new URLSearchParams({
       singleEvents: "true",
       orderBy: "startTime",
@@ -219,7 +251,7 @@ export async function loadOwnEvents(
     });
     const perCalendar = await Promise.all(
       calendars
-        .filter((c) => c.shown)
+        .filter((c) => c.shown || c.countsAsBusy)
         .map(async (c) => {
           const found = await everyPage((next) =>
             get(
@@ -234,13 +266,23 @@ export async function loadOwnEvents(
             if (error instanceof Unreadable && c.id !== own) return [];
             throw error;
           });
-          return found.flatMap((e) => toEvent(e, c));
+          return found
+            .flatMap((e) => toEvent(e, c))
+            .map((event) => ({ c, event }));
         }),
     );
-    const events = perCalendar
-      .flat()
-      .sort((a, b) => a.start.getTime() - b.start.getTime());
-    return { status: "ok", calendars, events };
+    const byStart = (a: GoogleEvent, b: GoogleEvent) =>
+      a.start.getTime() - b.start.getTime();
+    const all = perCalendar.flat();
+    const events = all
+      .filter(({ c }) => c.shown)
+      .map(({ event }) => event)
+      .sort(byStart);
+    const busyEvents = all
+      .filter(({ c }) => c.countsAsBusy)
+      .map(({ event }) => event)
+      .sort(byStart);
+    return { status: "ok", calendars, events, busyEvents };
   } catch (error) {
     if (error instanceof AccessEnded) return { status: "access-ended" };
     // Slow, down or an unexpected answer. Not reported: Google's being down
@@ -365,6 +407,7 @@ function toEvent(
       end,
       allDay,
       busy:
+        calendar.countsAsBusy &&
         e.transparency !== "transparent" &&
         !e.attendees?.some((a) => a.self && a.responseStatus === "declined"),
       ...(e.id ? { id: e.id } : {}),

@@ -202,7 +202,7 @@ test("Confirm a connected member's own events show in the Events list as muted G
     expect(kept, `the database keeps "${title}"`).not.toContain(title);
 });
 
-test("Confirm hiding a calendar with its Show in the app switch stops its events showing", async ({
+test("Confirm Settings has one Count as busy switch per Google calendar, on by default and with no show or hide, and turning it off keeps the events showing", async ({
   page,
   context,
 }, info) => {
@@ -218,20 +218,33 @@ test("Confirm hiding a calendar with its Show in the app switch stops its events
   await signIn(context, m.email);
 
   await page.goto(SETTINGS);
+  await expect(page.getByText("Count as busy", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Show in /)).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "A calendar you don't count still shows on Events, but it won't mark clashes or change Fits your free time.",
+    ),
+  ).toBeVisible();
   const classes = page.getByRole("switch", { name: "CS classes" });
   await expect(classes).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Personal" })).toBeChecked();
   await click(classes);
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(classes).not.toBeChecked();
   await expect(page.getByRole("switch", { name: "Personal" })).toBeChecked();
+  await page.reload();
+  await expect(
+    page.getByRole("switch", { name: "CS classes" }),
+  ).not.toBeChecked();
 
+  // Not counting as busy is not hiding: both calendars' events still show.
   await page.goto("/events?view=list");
   await expect(eventRow(page, "Dentist visit")).toBeVisible();
-  await expect(page.getByText("CS 210 lab")).toHaveCount(0);
+  await expect(eventRow(page, "CS 210 lab")).toBeVisible();
   await shot(page, info);
 });
 
-test("Confirm hiding a calendar in the Events filter stops its events showing, and the settings agree", async ({
+test("Confirm every Google calendar shows on Events by default, and unticking one in the Filter hides its events, is remembered, and leaves Settings' Count as busy on", async ({
   page,
   context,
 }, info) => {
@@ -247,11 +260,18 @@ test("Confirm hiding a calendar in the Events filter stops its events showing, a
   await signIn(context, m.email);
 
   await page.goto("/events?view=list");
+  await expect(eventRow(page, "Dentist visit")).toBeVisible();
   await expect(eventRow(page, "CS 210 lab")).toBeVisible();
   const panel = await openFilter(page);
   await expect(
-    panel.getByText("Hidden calendars don't count toward your free time."),
+    panel.getByText(
+      "Hiding only changes what's shown. Busy times are set in Google Calendar settings.",
+    ),
   ).toBeVisible();
+  await expect(
+    panel.getByText("Hidden calendars don't count toward your free time."),
+  ).toHaveCount(0);
+  await expect(calendarBox(panel, "Personal")).toBeChecked();
   await click(calendarBox(panel, "CS classes"));
   await page.keyboard.press("Escape");
   // Saving and redrawing the list is a round trip to the server.
@@ -261,13 +281,12 @@ test("Confirm hiding a calendar in the Events filter stops its events showing, a
   await expect(eventRow(page, "Dentist visit")).toBeVisible();
   await shot(page, info);
 
-  // Still hidden after a reload, and the settings page shows it off.
+  // Still hidden after a reload; Settings still counts it as busy.
   await page.reload();
   await expect(page.getByText("CS 210 lab")).toHaveCount(0);
   await page.goto(SETTINGS);
-  await expect(
-    page.getByRole("switch", { name: "CS classes" }),
-  ).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "CS classes" })).toBeChecked();
+  await expect(page.getByText(/Hidden calendars/)).toHaveCount(0);
 });
 
 test("Confirm disconnecting deletes the connection HQ kept and stops HQ reading the calendar", async ({

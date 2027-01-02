@@ -1284,7 +1284,8 @@ function FilterBody({
                   </label>
                 ))}
                 <p className={cn(SMALL, "px-2 pt-2 text-fg-muted")}>
-                  Hidden calendars don&apos;t count toward your free time.
+                  Hiding only changes what&apos;s shown. Busy times are set in
+                  Google Calendar settings.
                 </p>
                 <Link
                   href={SETTINGS}

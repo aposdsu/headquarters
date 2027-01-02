@@ -24,7 +24,7 @@ import {
   connectGoogleCalendar,
   disconnect,
   setAdding,
-  showGoogleCalendar,
+  countGoogleCalendarAsBusy,
 } from "./actions";
 
 // Google Calendar settings: not connected, coming back from
@@ -169,17 +169,21 @@ function Connected({
 }) {
   const router = useRouter();
   const list = calendars?.status === "ok" ? calendars.list : [];
-  const [shown, setShown] = useOptimistic(
+  const [counted, setCounted] = useOptimistic(
     list,
-    (all, change: { id: string; shown: boolean }) =>
-      all.map((c) => (c.id === change.id ? { ...c, shown: change.shown } : c)),
+    (all, change: { id: string; busy: boolean }) =>
+      all.map((c) =>
+        c.id === change.id ? { ...c, countsAsBusy: change.busy } : c,
+      ),
   );
   const [, startSaving] = useTransition();
   const [reloading, startReload] = useTransition();
   const change = (id: string, value: boolean) =>
     startSaving(async () => {
-      setShown({ id, shown: value });
-      if (await saved(showGoogleCalendar({ calendarId: id, shown: value })))
+      setCounted({ id, busy: value });
+      if (
+        await saved(countGoogleCalendarAsBusy({ calendarId: id, busy: value }))
+      )
         toast.success("Saved.");
       else toast.error("Couldn't save. Try again.");
       router.refresh();
@@ -217,14 +221,14 @@ function Connected({
 
       <div>
         <section
-          aria-labelledby="show-in-app"
+          aria-labelledby="count-as-busy"
           className="overflow-hidden rounded-md border border-border-default bg-canvas"
         >
           <h3
-            id="show-in-app"
+            id="count-as-busy"
             className="border-b border-border-default bg-canvas-subtle px-4 py-3 text-base leading-6 font-semibold"
           >
-            Show in the app
+            Count as busy
           </h3>
           {calendars?.status === "failed" ? (
             <Flash
@@ -244,7 +248,7 @@ function Connected({
             </Flash>
           ) : (
             <ul>
-              {shown.map((c) => (
+              {counted.map((c) => (
                 <li
                   key={c.id}
                   className="border-b border-border-muted last:border-b-0"
@@ -252,7 +256,7 @@ function Connected({
                   <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 px-4 py-3">
                     <span className="min-w-0 truncate">{c.name}</span>
                     <Switch
-                      checked={c.shown}
+                      checked={c.countsAsBusy}
                       onCheckedChange={(value) => change(c.id, value)}
                     />
                   </label>
@@ -262,8 +266,8 @@ function Connected({
           )}
         </section>
         <p className={cn(SMALL, "mt-2 text-fg-muted")}>
-          Hidden calendars don&apos;t show in the app and don&apos;t count
-          toward your free time.
+          A calendar you don&apos;t count still shows on Events, but it
+          won&apos;t mark clashes or change Fits your free time.
         </p>
       </div>
 
