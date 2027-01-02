@@ -148,7 +148,7 @@ export function NewMessage() {
       {!group && failed && (
         <div
           ref={problemAbove}
-          className="sticky top-0 z-10 flow-root bg-canvas before:absolute before:inset-x-0 before:bottom-full before:h-2 before:bg-canvas"
+          className="sticky top-0 z-10 flow-root bg-canvas before:absolute before:-inset-x-4 before:bottom-full before:h-2 before:bg-canvas"
         >
           {problem}
         </div>
