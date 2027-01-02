@@ -141,8 +141,8 @@ function PopupWindow({
             title.current?.focus();
           }}
           className={cn(
-            "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)))] flex-col rounded-t-lg border border-border-default bg-canvas pb-[env(safe-area-inset-bottom)] text-[0.9375rem] leading-5.5 shadow-overlay motion-coming-and-going data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom motion-reduce:animate-none",
-            "md:inset-x-auto md:pb-0 md:top-[calc(50%-var(--toast-room,0px)/2)] md:bottom-auto md:left-1/2 md:max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(560px,calc(100vw-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[560px] lg:text-sm lg:leading-5",
+            "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)))] motion-coming-and-going flex-col rounded-t-lg border border-border-default bg-canvas pb-[env(safe-area-inset-bottom)] text-[0.9375rem] leading-5.5 shadow-overlay data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom motion-reduce:animate-none",
+            "md:inset-x-auto md:top-[calc(50%-var(--toast-room,0px)/2)] md:bottom-auto md:left-1/2 md:max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(560px,calc(100vw-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:pb-0 md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[560px] lg:text-sm lg:leading-5",
           )}
         >
           <PopupHeader

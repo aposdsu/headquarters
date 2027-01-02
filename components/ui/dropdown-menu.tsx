@@ -69,7 +69,7 @@ export function DropdownMenuContent({
         className={cn(
           // A long menu (every account type, say) scrolls instead of running
           // off the screen.
-          "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-60 overflow-y-auto rounded-lg border border-border-default bg-popover p-2 text-popover-foreground shadow-overlay motion-coming-and-going data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+          "z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-60 motion-coming-and-going overflow-y-auto rounded-lg border border-border-default bg-popover p-2 text-popover-foreground shadow-overlay data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
           className,
         )}
         {...props}

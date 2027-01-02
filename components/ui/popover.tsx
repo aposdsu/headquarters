@@ -25,7 +25,7 @@ export function PopoverContent({
         align={align}
         onCloseAutoFocus={returnFocusIfNone(onCloseAutoFocus)}
         className={cn(
-          "z-50 rounded-lg border border-border-default bg-popover p-4 text-popover-foreground shadow-overlay motion-coming-and-going data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+          "z-50 motion-coming-and-going rounded-lg border border-border-default bg-popover p-4 text-popover-foreground shadow-overlay data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
           className,
         )}
         {...props}

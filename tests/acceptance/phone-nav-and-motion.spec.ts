@@ -350,9 +350,7 @@ test.describe("tablet width", () => {
       "12px above the bottom",
     ).toBeCloseTo(12, 0);
     await expect(page.locator("nav[data-rail]")).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Open menu" }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
     await shot(page, testInfo, "tablet-tab-bar");
   });
 
@@ -373,8 +371,9 @@ test.describe("tablet width", () => {
       page.viewportSize()!.width,
       0,
     );
-    expect(a.y + a.height, "bottom at the tab bar's top or above").toBeLessThanOrEqual(
-      nav.y + 1,
-    );
+    expect(
+      a.y + a.height,
+      "bottom at the tab bar's top or above",
+    ).toBeLessThanOrEqual(nav.y + 1);
   });
 });
