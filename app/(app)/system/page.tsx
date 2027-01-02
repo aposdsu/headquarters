@@ -129,9 +129,19 @@ function LimitsBox({ children }: { children: ReactNode }) {
  */
 async function ReadLimits({ readings }: { readings: Readings }) {
   const last = await readings.last;
+  // With no earlier numbers to show while the new ones are read, the box waits
+  // and arrives whole, so it has its content without JavaScript.
+  if (!last) {
+    const reading = await readings.all;
+    return (
+      <LimitsBox>
+        <Limits reading={reading} />
+      </LimitsBox>
+    );
+  }
   return (
     <LimitsBox>
-      <Suspense fallback={last ? <Limits reading={last} /> : <Loading bare />}>
+      <Suspense fallback={<Limits reading={last} />}>
         <FreshLimits readings={readings} />
       </Suspense>
     </LimitsBox>
