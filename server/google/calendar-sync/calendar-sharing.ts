@@ -1,3 +1,4 @@
+import { everyPage } from "../member-calendar.ts";
 import { and, eq, gt, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -58,22 +59,15 @@ export async function isPublicInGoogle(
   deps: Deps,
   googleCalendarId: string,
 ): Promise<boolean> {
-  let pageToken: string | undefined;
-  do {
-    const query = new URLSearchParams({
-      maxResults: "250",
-      ...(pageToken ? { pageToken } : {}),
-    });
-    const page = await request(
+  const rules = await everyPage((next) =>
+    request(
       db,
       deps,
-      calendarUrl(googleCalendarId, `/acl?${query}`),
+      calendarUrl(googleCalendarId, `/acl?maxResults=250${next}`),
       AclPage,
-    );
-    if (page.items.some((rule) => rule.scope.type === "default")) return true;
-    pageToken = page.nextPageToken;
-  } while (pageToken);
-  return false;
+    ),
+  );
+  return rules.some((rule) => rule.scope.type === "default");
 }
 
 /**

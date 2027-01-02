@@ -80,6 +80,22 @@ export async function setNeon(state: Neon) {
   );
 }
 
+/** Changes what the fake Neon says while keeping the app's last kept answer. */
+export async function changeFakeNeonOnly(state: Neon) {
+  const res = await fetch(`${neonURL}/__fake/set`, {
+    method: "POST",
+    body: JSON.stringify(state),
+  });
+  expect(res.ok).toBe(true);
+}
+
+/** Makes the kept Neon answer a minute old, so opening System asks again. */
+export async function ageKeptNeonAnswer() {
+  await getDb().$client.query(
+    "update service_readings set read_at = now() - interval '1 minute' where service = 'neon-usage'",
+  );
+}
+
 export async function neonReads(): Promise<number> {
   return (
     (await (await fetch(`${neonURL}/__fake/reads`)).json()) as { reads: number }

@@ -1,3 +1,4 @@
+import { everyPage } from "./google/member-calendar.ts";
 import {
   and,
   eq,
@@ -232,32 +233,26 @@ export async function peopleInGoogle(
   googleCalendarId: string,
   deps: GoogleDeps,
 ): Promise<{ email: string; role: string }[]> {
-  const people: { email: string; role: string }[] = [];
-  let pageToken: string | undefined;
-  do {
-    const query = new URLSearchParams({
-      maxResults: "250",
-      ...(pageToken ? { pageToken } : {}),
-    });
-    const page = await googleRequest(
+  const rules = await everyPage((next) =>
+    googleRequest(
       {
         db,
         account: "calendar",
         url: googleUrl(
-          `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(googleCalendarId)}/acl?${query}`,
+          `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(googleCalendarId)}/acl?maxResults=250${next}`,
           deps.env,
         ),
         schema: AclPage,
       },
       deps,
-    );
-    for (const { role, scope } of page.items) {
-      if (scope.type === "user" && scope.value) {
-        people.push({ email: scope.value.toLowerCase(), role });
-      }
+    ),
+  );
+  const people: { email: string; role: string }[] = [];
+  for (const { role, scope } of rules) {
+    if (scope.type === "user" && scope.value) {
+      people.push({ email: scope.value.toLowerCase(), role });
     }
-    pageToken = page.nextPageToken;
-  } while (pageToken);
+  }
   return people;
 }
 
