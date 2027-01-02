@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/uuid";
+import { isUuid } from "../lib/uuid.ts";
 import { and, eq, inArray } from "drizzle-orm";
 import {
   audienceOf,

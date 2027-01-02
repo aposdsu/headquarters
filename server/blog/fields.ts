@@ -1,4 +1,4 @@
-import { UUID_SOURCE } from "@/lib/uuid";
+import { UUID_SOURCE } from "../../lib/uuid.ts";
 import { eq } from "drizzle-orm";
 import { richTextFileIds } from "../../lib/rich-text.ts";
 import type { BlogFields } from "../../lib/blog.ts";

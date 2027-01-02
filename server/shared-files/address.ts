@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/uuid";
+import { isUuid } from "../../lib/uuid.ts";
 import { isFileKind, type FileKind } from "./kinds.ts";
 
 // What the Shared files page's address says about the list: the search, the

@@ -1,4 +1,4 @@
-import { UUID_SOURCE } from "@/lib/uuid";
+import { UUID_SOURCE } from "../lib/uuid.ts";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { isEventReminder, reminderTime } from "../lib/event-reminder.ts";

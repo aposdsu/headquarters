@@ -1,4 +1,4 @@
-import { UUID_SOURCE } from "@/lib/uuid";
+import { UUID_SOURCE } from "./uuid.ts";
 
 // Rich text (an event's description) is kept as HTML with only the editor's
 // elements. Sanitising rebuilds the HTML from scratch: every tag written out is

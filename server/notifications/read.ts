@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/uuid";
+import { isUuid } from "../../lib/uuid.ts";
 import { TZDate } from "@date-fns/tz";
 import { addDays } from "date-fns";
 import {

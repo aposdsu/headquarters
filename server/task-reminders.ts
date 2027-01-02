@@ -1,4 +1,4 @@
-import { UUID_SOURCE } from "@/lib/uuid";
+import { UUID_SOURCE } from "../lib/uuid.ts";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { dayDate, daysBetween } from "../lib/term-dates.ts";

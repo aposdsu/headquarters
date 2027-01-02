@@ -1,4 +1,4 @@
-import { UUID_SOURCE } from "@/lib/uuid";
+import { UUID_SOURCE } from "../../lib/uuid.ts";
 import { InvalidInput } from "../actions/define.ts";
 import { tickTaskDone } from "../actions/tasks.ts";
 import type { Database } from "../db/index.ts";

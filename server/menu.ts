@@ -1,4 +1,4 @@
-import { UUID_SOURCE } from "@/lib/uuid";
+import { UUID_SOURCE } from "../lib/uuid.ts";
 import type { Feature } from "./features/list.ts";
 import type { Permission } from "./permissions/list.ts";
 import menuEntries from "./menu-entries/index.generated.ts";

@@ -1,4 +1,4 @@
-import { UUID_SOURCE } from "@/lib/uuid";
+import { UUID_SOURCE } from "../lib/uuid.ts";
 import { getSessionCookie } from "better-auth/cookies";
 import { getActor } from "./actions/actor.ts";
 import { getDb } from "./db/index.ts";

@@ -1,4 +1,4 @@
-import { isUuid } from "@/lib/uuid";
+import { isUuid } from "../../lib/uuid.ts";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { forgetImages } from "../blog/remove.ts";
