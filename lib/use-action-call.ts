@@ -6,7 +6,7 @@ import { within15s } from "./within-15s.ts";
 type Answer = { ok: boolean };
 
 /** How one call to an action is told to the member. */
-type CallOptions = {
+type CallOptions<T> = {
   /** What couldn't be done, as a sentence: "Couldn't save the report." Nothing is said without it. */
   failed?: string;
   /** Say `failed` too when the action answers that it refused. */
@@ -15,21 +15,25 @@ type CallOptions = {
   background?: boolean;
   /** A request that doesn't save the form, so what was typed stays unsaved. */
   read?: boolean;
+  /** Uses the answer; an error it throws counts as the call failing. */
+  after?: (answer: T) => void;
 };
 
 /**
  * Waits up to 15 seconds for an action and gives back its answer. When the
  * request fails or is too slow, it says `failed` in a toast, with "Try again."
- * or to check the connection, and gives back null. A refusal is an answer: the
+ * or to check the connection, and gives back null. The same goes for an error
+ * thrown by `after`. A refusal is an answer: the
  * caller reads it, and it's said only with `toastRefusal`.
  */
 export async function callAction<T extends Answer>(
   action: Promise<T>,
-  { failed, toastRefusal, ...kind }: CallOptions,
+  { failed, toastRefusal, after, ...kind }: CallOptions<T>,
 ): Promise<T | null> {
   let answer: T;
   try {
     answer = await within15s(action, kind);
+    after?.(answer);
   } catch (error) {
     if (failed) toast.error(failedText(error, failed));
     return null;

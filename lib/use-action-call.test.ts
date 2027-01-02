@@ -65,6 +65,28 @@ describe("callAction", () => {
   });
 });
 
+describe("callAction's after", () => {
+  it("treats an error thrown while using the answer as a failed call", async () => {
+    const call = callAction(Promise.resolve({ ok: true }), {
+      failed: "Couldn't save the report.",
+      after: () => {
+        throw new Error("boom");
+      },
+    });
+    expect(await call).toBeNull();
+    expect(toastError).toHaveBeenCalledWith(
+      "Couldn't save the report. Try again.",
+    );
+  });
+
+  it("runs with the answer, and gives it back", async () => {
+    const answer = { ok: true };
+    const after = vi.fn();
+    expect(await callAction(Promise.resolve(answer), { after })).toBe(answer);
+    expect(after).toHaveBeenCalledWith(answer);
+  });
+});
+
 describe("refusedWords", () => {
   it("is the first sentence the action refused with", () => {
     expect(
