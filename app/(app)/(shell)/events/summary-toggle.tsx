@@ -165,10 +165,10 @@ export function SummaryProvider({
     setSummaryOpen(false);
   };
   /**
-   * The widths kept are the widths drawn. With both columns shown, widening
-   * one squeezes the other, so both are kept as drawn; kept as asked they
-   * would be drawn narrower than saved, and the next key press could do
-   * nothing on screen.
+   * The widths kept are the widths drawn. With both columns shown, the one
+   * being resized takes what it needs from the other, down to the least; kept
+   * as asked, the two would be drawn narrower than saved and a key press could
+   * do nothing on screen.
    */
   const settled = (side: Side, width: number): Record<Side, number> => {
     const asked = { ...widths, [side]: width };
@@ -177,6 +177,14 @@ export function SummaryProvider({
       filters: hidden.filters ? null : asked.filters,
       summary: hidden.summary ? null : asked.summary,
     });
+    const other = side === "filters" ? "summary" : "filters";
+    const mine = drawn[side];
+    const theirs = drawn[other];
+    if (mine !== null && theirs !== null && width > mine) {
+      const total = mine + theirs;
+      const taken = Math.min(width, total - COLUMN_MIN);
+      return { ...asked, [side]: taken, [other]: total - taken };
+    }
     return {
       filters: drawn.filters ?? asked.filters,
       summary: drawn.summary ?? asked.summary,
