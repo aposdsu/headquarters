@@ -170,9 +170,7 @@ export class Limits {
       soFar >= day || (kind === "searches" && !this.maySearch(counts))
         ? new Refused(
             why,
-            why === "too-fast" && kind !== "looks"
-              ? undefined
-              : nextReset(now),
+            why === "too-fast" && kind !== "looks" ? undefined : nextReset(now),
           )
         : now - from < MINUTE && inMinute >= minute
           ? new Refused("too-fast")
