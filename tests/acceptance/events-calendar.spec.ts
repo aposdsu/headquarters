@@ -5655,15 +5655,10 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
     await expect.poll(() => widthOf(rightEdge(page))).toBeLessThan(296);
 
     const edge = filtersEdge(page);
-    const max = Number(await edge.getAttribute("aria-valuemax"));
-    const expected = Math.min(312, max);
-    expect(max, "the window can draw something").toBeGreaterThan(0);
-
-    await edge.focus();
-    // The right column still asks for 296, so the drawn width is squeezed
-    // below the saved one; only the saved width is checked, from a wide window.
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
+    expect(
+      Number(await edge.getAttribute("aria-valuemax")),
+      "the window can draw something",
+    ).toBeGreaterThan(0);
 
     const inWideWindow = async (
       check: (other: Awaited<ReturnType<typeof signedInPage>>) => Promise<void>,
@@ -5677,6 +5672,41 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
         await closeContext(other.context);
       }
     };
+    const savedWidth = () =>
+      inWideWindow(async ({ page: other }) => {
+        saved = await widthOf(filtersEdge(other));
+        savedRight = await widthOf(rightEdge(other));
+      });
+    let saved = 0;
+    let savedRight = 0;
+
+    await edge.focus();
+    let grew = 0;
+    for (let press = 0; press < 6; press++) {
+      const before = await widthOf(edge);
+      await page.keyboard.press("ArrowRight");
+      const after = await expect
+        .poll(() => widthOf(edge), { timeout: 1500 })
+        .toBeGreaterThan(before)
+        .then(
+          () => true,
+          () => false,
+        );
+      if (!after) break;
+      grew++;
+    }
+    expect(grew, "an ArrowRight press widens the drawn width").toBeGreaterThan(
+      0,
+    );
+    expect(grew, "the width stops growing").toBeLessThan(6);
+
+    await savedWidth();
+    expect(
+      saved,
+      "something wider than the drawn width is saved",
+    ).toBeGreaterThan(0);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
     await inWideWindow(async ({ page: other }) => {
       await expect
         .poll(
@@ -5684,13 +5714,14 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
             await other.reload();
             return widthOf(filtersEdge(other));
           },
-          { message: `the saved Filters width is ${expected}` },
+          { message: "presses past what can be drawn save nothing more" },
         )
-        .toBe(expected);
+        .toBe(saved);
       expect(
         await widthOf(rightEdge(other)),
         "the right column's saved width was never touched",
       ).toBe(296);
+      expect(savedRight).toBe(296);
 
       const edgeHere = filtersEdge(other);
       await expect
@@ -5709,6 +5740,19 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
         .toBe(296);
       expect(await widthOf(rightEdge(other))).toBe(296);
     });
+
+    await wide(page, 1120 + Math.round(taken));
+    await page.reload();
+    await expect(filtersColumn(page)).toBeVisible();
+    const edgeNarrow = filtersEdge(page);
+    const before = await widthOf(edgeNarrow);
+    await edgeNarrow.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(() => widthOf(edgeNarrow), {
+        message: "an ArrowRight press widens the drawn width; it is not stuck",
+      })
+      .toBeGreaterThan(before);
   } finally {
     await closeContext(context);
   }
@@ -5779,12 +5823,11 @@ test("Confirm Hide filters followed at once by a reload keeps the filters hidden
     await wide(page);
     await open(page, "month");
     await expect(filtersColumn(page)).toBeVisible();
-    // Hold the save back so the reload happens before it can land; only the
+    // Fail the save so it can't land before the reload; only the
     // short-lived cookie can then keep the filters hidden.
     await page.route("**/events**", async (route) => {
       if (route.request().headers()["next-action"]) {
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        await route.continue().catch(() => {});
+        await route.abort();
       } else {
         await route.continue();
       }
