@@ -46,6 +46,7 @@ import {
   CHAT_WIDTHS,
   ConnectionBand,
   CouldNotLoad,
+  OpenedTooMany,
   Nothing,
   SkeletonChats,
   StillLoading,
@@ -73,6 +74,7 @@ export function ChatList({
   const { load, only, many, archived, archivedUnread } = useModel(
     (state) => state.list,
   );
+  const looksUntil = useModel((state) => state.looksUntil);
   /** Muted ones included, which the count on the menu leaves out. */
   const unread = useModel(({ chats }) =>
     Object.values(chats).some(
@@ -203,7 +205,9 @@ export function ChatList({
             />
           </>
         ) : load === "failed" ? (
-          <CouldNotLoad what="your messages" onRetry={model.retryList} />
+          (looksUntil !== null && <OpenedTooMany over="list" />) || (
+            <CouldNotLoad what="your messages" onRetry={model.retryList} />
+          )
         ) : (
           <Rows search={search} />
         )}
