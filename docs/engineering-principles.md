@@ -48,6 +48,7 @@ Stack-neutral rules every role follows. Stack packs add language and framework r
 ## Tests
 
 - Unit tests for logic, integration tests for anything touching the database or a service, end-to-end tests for each acceptance criterion.
+- Each kind of test lives where it's easiest to keep right: unit tests, component behaviour tests included, next to the code they test (`month-view.tsx` and `month-view.test.tsx`), so they move, split and are deleted with it; integration tests in `tests/integration/`, browser tests in `tests/acceptance/` and component screenshot tests in `tests/screenshots/`, each in subfolders by area. Snapshot tests (`toMatchSnapshot`) aren't used. `tests/README.md` has the details.
 - Don't mock what you own. Mock only the edges you don't control.
 - A test that passes by luck (timing, order, shared state) is a broken test.
 - A test that changes state other tests read (a chapter-wide setting, a feature switch) uses data no other test file reads, or runs apart, one at a time, after the rest: a lock only protects the tests that remember to take it.

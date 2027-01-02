@@ -56,6 +56,8 @@ const FILES: Record<string, string> = {
   "tests/support/test.ts": "",
   "tests/support/db.ts": "",
   "tests/unit/tasks.test.ts": `import { list } from "@/server/tasks.ts";`,
+  "server/tasks.test.ts": `import { list } from "./tasks.ts";`,
+  "app/(app)/(shell)/tasks/list.test.tsx": `import { list } from "@/server/tasks.ts";`,
   "tests/acceptance/tasks.test.ts": "",
   "tests/acceptance/event-helpers.ts":
     "export const open = (id) => page.goto(`/events/${id}`);",
@@ -110,9 +112,12 @@ describe("which browser specs can notice a change", () => {
     ["another workflow", ".github/workflows/backup.yml"],
     ["a test without a browser", "tests/unit/tasks.test.ts"],
     ["one in the acceptance folder", "tests/acceptance/tasks.test.ts"],
+    ["one beside the server code", "server/tasks.test.ts"],
+    ["one beside a page", "app/(app)/(shell)/tasks/list.test.tsx"],
     ["a helper only those use", "tests/support/db.ts"],
     ["a server file nothing uses", "server/unused.ts"],
     ["the docs", "docs/brief.md"],
+    ["an area's design doc", "design/events.md"],
     ["a spec that's gone", "tests/acceptance/old.spec.ts"],
     ["a server file that's gone", "server/old.ts"],
   ])("is none for %s", (_what, file) => {

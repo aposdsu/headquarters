@@ -7,7 +7,11 @@ import { buttonClass } from "@/components/ui/button";
 import { isCalendarDate } from "@/lib/calendar-steps";
 import { saysPhone } from "@/lib/device";
 import { wallInstant } from "@/lib/event-reminder";
-import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
+import {
+  FILTERS_COOKIE,
+  SHOW_COOKIE,
+  SUMMARY_COOKIE,
+} from "@/lib/events-cookies";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { getPreference, preferenceFrom } from "@/server/preferences";
 import { getCalendarView } from "@/server/actions/calendar-view";
@@ -93,7 +97,11 @@ export default async function EventsPage({ searchParams }: Props) {
   return (
     <SummaryProvider
       hidden={jar.get(SUMMARY_COOKIE)?.value === "hidden"}
-      filtersHidden={sidebars.filtersHidden}
+      filtersHidden={
+        jar.has(FILTERS_COOKIE)
+          ? jar.get(FILTERS_COOKIE)?.value === "hidden"
+          : sidebars.filtersHidden
+      }
       widths={{
         summary: sidebars.summaryWidth,
         filters: sidebars.filtersWidth,

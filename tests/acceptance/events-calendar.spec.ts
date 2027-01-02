@@ -1127,10 +1127,12 @@ test("Confirm every view marks a cancelled event and offers no sign-up for it", 
         name: named(mine.title),
       });
       await expect(entry, view).toBeVisible();
-      expect(
-        await struckThrough(entry.getByText(mine.title, { exact: true })),
-        `struck through in ${view}`,
-      ).toBe(true);
+      await expect
+        .poll(
+          () => struckThrough(entry.getByText(mine.title, { exact: true })),
+          { message: `struck through in ${view}` },
+        )
+        .toBe(true);
       await shot(page, testInfo, `cancelled-${view}`);
     }
 
@@ -1141,7 +1143,11 @@ test("Confirm every view marks a cancelled event and offers no sign-up for it", 
       const grid = page.getByRole("grid");
       const title = (t: string) => grid.getByText(t, { exact: true });
       await expect(title(mine.title)).toBeVisible();
-      expect(await struckThrough(title(mine.title))).toBe(true);
+      await expect
+        .poll(() => struckThrough(title(mine.title)), {
+          message: "struck through in month",
+        })
+        .toBe(true);
       expect(await struckThrough(title(on.title))).toBe(false);
       await shot(page, testInfo, "cancelled-month");
       return;
@@ -5613,7 +5619,7 @@ test("Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-
   }
 });
 
-test("Confirm in a window too narrow for both columns at their asked widths, the arrow keys move from the asked width, not the drawn one, and that is what is saved", async ({
+test("Confirm in a window too narrow for both columns at their asked widths, the arrow keys move from the width drawn, and that is what is saved", async ({
   browser,
 }) => {
   test.skip(onPhone(), "Computers only");
@@ -5624,7 +5630,7 @@ test("Confirm in a window too narrow for both columns at their asked widths, the
     // columns are drawn at 296, so the rest of the row is the calendar.
     const calendarAt1700 = (await main(page).boundingBox())!.width;
     const taken = 1700 - (2 * (296 + 24) + calendarAt1700);
-    await wide(page, 1150 + Math.round(taken));
+    await wide(page, 1160 + Math.round(taken));
     await expect(filtersColumn(page)).toBeVisible();
     await expect(rightColumn(page)).toBeVisible();
     await expect
@@ -5633,10 +5639,22 @@ test("Confirm in a window too narrow for both columns at their asked widths, the
       })
       .toBeLessThan(296);
 
-    await filtersEdge(page).focus();
-    await page.keyboard.press("ArrowRight");
+    const edge = filtersEdge(page);
+    const drawn = await widthOf(edge);
+    expect(
+      Number(await edge.getAttribute("aria-valuemax")),
+      "the window can draw two arrow presses wider than it does now",
+    ).toBeGreaterThanOrEqual(drawn + 32);
 
-    const seenWide = async (asked: number) => {
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "one arrow widens it by 16px from the width drawn",
+      })
+      .toBe(drawn + 16);
+
+    const seenWide = async (saved: number) => {
       const other = await signedInPage(browser, member.email);
       try {
         await wide(other.page);
@@ -5647,18 +5665,112 @@ test("Confirm in a window too narrow for both columns at their asked widths, the
               await other.page.reload();
               return widthOf(filtersEdge(other.page));
             },
-            { message: `the saved width is ${asked}` },
+            { message: `the saved width is ${saved}` },
           )
-          .toBe(asked);
+          .toBe(saved);
       } finally {
         await closeContext(other.context);
       }
     };
-    await seenWide(312);
+    await seenWide(drawn + 16);
 
-    await filtersEdge(page).focus();
+    await edge.focus();
     await page.keyboard.press("ArrowRight");
-    await seenWide(328);
+    await expect.poll(() => widthOf(edge)).toBe(drawn + 32);
+    await seenWide(drawn + 32);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in a window where the Filters column can't be drawn at its widest, End and the arrow keys change the width on screen at once, from the width drawn", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page } = await bothColumns(browser, "Capped");
+  try {
+    // A row that holds the filters and the calendar's 560px but no more than
+    // 296px of column, so the right column has given way and the most the
+    // filters can be drawn at is well under 360.
+    const calendarAt1700 = (await main(page).boundingBox())!.width;
+    const taken = 1700 - (2 * (296 + 24) + calendarAt1700);
+    await wide(page, 880 + Math.round(taken));
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect(rightColumn(page)).toHaveCount(0);
+    const edge = filtersEdge(page);
+    await expect
+      .poll(async () => Number(await edge.getAttribute("aria-valuemax")), {
+        message: "the most the window can draw is under 360",
+      })
+      .toBeLessThan(360);
+    const drawn = await widthOf(edge);
+    expect(drawn).toBeLessThanOrEqual(
+      Number(await edge.getAttribute("aria-valuemax")),
+    );
+
+    await edge.focus();
+    await page.keyboard.press("End");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    expect(await widthOf(edge), "nothing wider can be drawn").toBe(drawn);
+
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "one arrow narrows it by 16px from the width drawn",
+      })
+      .toBe(drawn - 16);
+    expect((await filtersColumn(page).boundingBox())!.width).toBeCloseTo(
+      drawn - 16,
+      0,
+    );
+
+    await wide(page, 1700);
+    await expect(filtersColumn(page)).toBeVisible();
+    expect(
+      await widthOf(edge),
+      "a wider window doesn't draw wider than was last shown",
+    ).toBe(drawn - 16);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm Hide filters followed at once by a reload keeps the filters hidden, here and in another browser signed in as the member", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page, member } = await asNewMember(browser, "Quick");
+  try {
+    await wide(page);
+    await open(page, "month");
+    await expect(filtersColumn(page)).toBeVisible();
+    await clickReady(page.getByRole("button", { name: "Hide filters" }));
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Show filters" }),
+    ).toBeVisible();
+    await expect(filtersColumn(page)).toHaveCount(0);
+
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect
+        .poll(
+          async () => {
+            await other.page.reload();
+            return other.page
+              .getByRole("button", { name: "Show filters" })
+              .isVisible();
+          },
+          { message: "the choice was saved before the page went away" },
+        )
+        .toBe(true);
+    } finally {
+      await closeContext(other.context);
+    }
   } finally {
     await closeContext(context);
   }
