@@ -56,7 +56,6 @@ const EMPTY: Record<TabValue, string> = {
   closed: "No closed tasks.",
 };
 
-
 function what(done: boolean) {
   return done ? "mark the task done" : "mark the task not done";
 }

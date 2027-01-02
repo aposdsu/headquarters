@@ -12,7 +12,6 @@ import { CLOSED } from "../words";
 // A task's primary action for the member it's for: green "Mark as done", or
 // once done, "Mark as not done".
 
-
 export function MarkDone({ id, done }: { id: string; done: boolean }) {
   const [busy, setBusy] = useState(false);
 
