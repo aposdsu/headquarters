@@ -302,9 +302,9 @@ test("Confirm opening an event from the Events list shows no Events list title o
   await expect(page.locator("[aria-busy]").first()).toBeVisible({
     timeout: 1000,
   });
-  await expect(page.getByRole("heading", { level: 1, name: "Events" })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Events" }),
+  ).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/events/${id}$`), {
     timeout: 10_000,
   });
