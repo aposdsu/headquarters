@@ -6018,10 +6018,29 @@ test("Confirm quick repeated Hide filters and Show filters clicks followed at on
     await p.reload();
     return button(p).isVisible();
   };
+  // Keeps the first save in flight until the page goes away, so the clicks
+  // after it find a save in flight and are queued behind it.
+  const holdFirstSave = async (p: Page) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    await p.route("**/api/events/sidebars", async (route) => {
+      if (first) {
+        first = false;
+        await held;
+        await route.abort().catch(() => undefined);
+        return;
+      }
+      await route.continue();
+    });
+    return () => p.once("framenavigated", () => release());
+  };
   try {
+    const releaseOnReload = await holdFirstSave(page);
     await hide(page).click();
     await show(page).click();
     await hide(page).click();
+    releaseOnReload();
     await expect
       .poll(shownOnReload(page, show), {
         message: "the last click, Hide filters, is what shows after the reload",
@@ -6042,9 +6061,12 @@ test("Confirm quick repeated Hide filters and Show filters clicks followed at on
       await expect(filtersColumn(other.page)).toHaveCount(0);
 
       await hydrated(show(page));
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      const releaseAgain = await holdFirstSave(page);
       await show(page).click();
       await hide(page).click();
       await show(page).click();
+      releaseAgain();
       await expect
         .poll(shownOnReload(page, hide), {
           message:

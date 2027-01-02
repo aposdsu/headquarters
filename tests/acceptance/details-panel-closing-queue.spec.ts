@@ -25,6 +25,18 @@ needsDatabase();
 const main = (page: Page) => page.getByRole("main");
 const DIALOG = (page: Page) => page.getByRole("dialog");
 
+/** Click a row, pressing again if the page had not finished loading and ignored it. */
+async function openRow(page: Page, title: string, landed: RegExp) {
+  await expect(async () => {
+    if (!landed.test(page.url())) {
+      await main(page)
+        .getByRole("link", { name: new RegExp(title) })
+        .click({ timeout: 2000 });
+    }
+    await expect(page).toHaveURL(landed, { timeout: 2000 });
+  }).toPass();
+}
+
 /** The Events to close region (named "Events to close <n>"), never all of Requirements. */
 const section = (page: Page) =>
   page.getByRole("region", { name: /^Events to close/ });
@@ -168,26 +180,41 @@ test.describe(
       ];
       await signIn(context, editor.email);
       await page.goto("/approvals");
-      // The only kind this member can approve: one box, in row order.
-      const links = main(page).getByRole("link");
-      const hrefs = await links.evaluateAll((els) =>
-        els.map((el) => el.getAttribute("href") ?? ""),
+      // The only kind this member can approve, so the page has one box of rows.
+      const rowHrefs = async () =>
+        // A CSS locator: an open panel hides the list from the role tree.
+        (
+          await page
+            .locator("main a[href]")
+            .evaluateAll((els) =>
+              els.map((el) => el.getAttribute("href") ?? ""),
+            )
+        ).filter((h) => /^\/events\/[0-9a-f-]+$/.test(h));
+      await openRow(
+        page,
+        mine[0]!.title,
+        new RegExp(`open=[^&]*${mine[0]!.id}`),
       );
-      const index = hrefs.findIndex((h) => h.includes(mine[0]!.id));
-      expect(index).toBeGreaterThanOrEqual(0);
-      await main(page)
-        .getByRole("link", { name: new RegExp(mine[0]!.title) })
-        .click();
-
-      await expect(page).toHaveURL(new RegExp(`open=[^&]*${mine[0]!.id}`));
       const panel = DIALOG(page);
       await expect(panel).toBeVisible();
       await expect(
         panel.getByRole("link", { name: "Open full page" }),
       ).toHaveAttribute("href", `/events/${mine[0]!.id}`);
-      await expect(
-        panel.getByText(`${index + 1} of ${hrefs.length}`, { exact: true }),
-      ).toBeVisible();
+      // Other specs add and decide rows meanwhile, so compare the panel's count
+      // with the list as it is now, not with a list read earlier.
+      await expect
+        .poll(async () => {
+          const text = (
+            await panel
+              .getByText(/^\d+ of \d+$/)
+              .first()
+              .textContent()
+          )?.trim();
+          const hrefs = await rowHrefs();
+          const index = hrefs.findIndex((h) => h.includes(mine[0]!.id));
+          return index >= 0 && text === `${index + 1} of ${hrefs.length}`;
+        })
+        .toBe(true);
       await expect(
         panel.getByRole("button", { name: "Approve" }),
       ).toBeVisible();
@@ -253,10 +280,7 @@ test("Confirm on a phone an Approvals row opens the full page with no panel", as
   const id = await suggestedEvent(suggester.id, `Trivia ${t} phone`);
   await signIn(context, editor.email);
   await page.goto("/approvals");
-  await main(page)
-    .getByRole("link", { name: new RegExp(`Trivia ${t} phone`) })
-    .click();
-  await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+  await openRow(page, `Trivia ${t} phone`, new RegExp(`/events/${id}$`));
   await expect(DIALOG(page)).toHaveCount(0);
 });
 
