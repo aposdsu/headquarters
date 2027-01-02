@@ -25,11 +25,9 @@ type Target = {
 };
 
 export type ViewportWindow = Target & {
-  visualViewport: (Target & {
-    height: number;
-    offsetTop: number;
-    scale: number;
-  }) | null;
+  visualViewport:
+    | (Target & { height: number; offsetTop: number; scale: number })
+    | null;
   scrollX: number;
   scrollY: number;
   scrollTo(x: number, y: number): void;
