@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
@@ -333,10 +334,21 @@ function Details({
             <Button
               variant="invisible"
               size="small"
-              aria-label={`Edit the account for ${service.name}`}
+              aria-label={
+                account?.account
+                  ? `Edit the account for ${service.name}`
+                  : `Add account for ${service.name}`
+              }
               onClick={() => setEditing(true)}
             >
-              Edit
+              {account?.account ? (
+                "Edit"
+              ) : (
+                <>
+                  <Plus aria-hidden className="size-4" />
+                  Add account
+                </>
+              )}
             </Button>
           </span>
           <span className={cn("block text-fg-muted", TYPE.small)}>
