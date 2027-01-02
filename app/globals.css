@@ -164,6 +164,8 @@
   --danger-border: #ff818266;
   --avatar-bg: #ebeef1;
   --tab-indicator: #e16f24;
+  --tab-pill: #eaeef2;
+  --tab-bar: rgba(255, 255, 255, 0.92);
   --focus-ring: #0969da;
   --chapter: #003087;
   --on-chapter: #ffffff;
@@ -290,6 +292,8 @@
     --danger-border: #f8514966;
     --avatar-bg: #212830;
     --tab-indicator: #f78166;
+    --tab-pill: #2d333b;
+    --tab-bar: rgba(13, 17, 23, 0.92);
     --focus-ring: #1f6feb;
     --logo-outline: rgba(255, 255, 255, 0.15);
     --button-primary: #238636;
@@ -408,6 +412,8 @@
   --color-danger-border: var(--danger-border);
   --color-avatar-bg: var(--avatar-bg);
   --color-tab-indicator: var(--tab-indicator);
+  --color-tab-pill: var(--tab-pill);
+  --color-tab-bar: var(--tab-bar);
   --color-backdrop: var(--backdrop);
   --color-button-primary: var(--button-primary);
   --color-button-primary-hover: var(--button-primary-hover);
@@ -730,6 +736,21 @@ body {
   }
 }
 
+/* The floating phone tab bar: its bottom edge sits 14px above the home
+   indicator's top (12px at least), and a tab is 48px (56px with names) inside
+   6px of padding and a 1px border. What sits above it, or scrolls clear of it,
+   reads the room it takes. */
+:root {
+  --bottom-nav-offset: max(12px, calc(env(safe-area-inset-bottom) - 14px));
+  --bottom-nav-room: calc(var(--bottom-nav-offset) + 62px);
+  @media (min-width: 30rem) {
+    --bottom-nav-room: calc(var(--bottom-nav-offset) + 70px);
+  }
+  @media (min-width: 48rem) {
+    --bottom-nav-room: 0px;
+  }
+}
+
 /* A tap acts at once: no double-tap-zoom wait. */
 html {
   touch-action: manipulation;
@@ -828,16 +849,13 @@ html {
 @media (scripting: none) {
   /* <main> is left empty, so it mustn't fill the screen above the content. */
   body:has(> div[id^="S:"]) {
-    padding-bottom: calc(3rem + env(safe-area-inset-bottom));
+    padding-bottom: var(--bottom-nav-room);
 
     > main {
       flex: none;
       padding-bottom: 0;
     }
 
-    @media (min-width: 30rem) {
-      padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
-    }
     @media (min-width: 48rem) {
       padding-bottom: 24px;
     }

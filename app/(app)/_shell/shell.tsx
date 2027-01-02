@@ -117,7 +117,7 @@ export function AppShell({
                   <main
                     data-collapsed={collapsed || undefined}
                     className={cn(
-                      "flex-1 px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] text-[0.9375rem] leading-5.5 min-[30rem]:pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                      "flex-1 px-4 pb-(--bottom-nav-room) text-[0.9375rem] leading-5.5 md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
                       collapsed
                         ? "lg:pl-18"
                         : "lg:pl-[calc(var(--sidebar-width)+1rem)]",
@@ -1079,10 +1079,10 @@ function TabBar() {
     <nav
       aria-label="Main pages"
       data-bottom-bar
-      // Side padding keeps the first and last tabs clear of the screen's
-      // rounded corners (and of the notch when turned sideways); the bottom
-      // padding keeps the icons above the home indicator.
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border-default bg-canvas pr-[max(0.75rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
+      // Floats 16px in from the sides, which keeps the first and last tabs
+      // clear of the screen's rounded corners (and of the notch when turned
+      // sideways), and above the home indicator.
+      className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-(--bottom-nav-offset) left-[max(1rem,env(safe-area-inset-left))] z-30 flex gap-0 rounded-full border border-border-default bg-tab-bar p-1.5 shadow-overlay backdrop-blur-md md:hidden"
     >
       {top.map((item) => (
         <TabLink
@@ -1116,16 +1116,16 @@ function TabLink({
       }
       aria-current={isCurrent ? "page" : undefined}
       className={cn(
-        "relative flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-[10px] text-fg-muted min-[30rem]:min-h-14",
-        // In far enough to clear the current one's line. Corners tighten on the
-        // way in, so 10px here draws 6px.
-        "focus-visible:-outline-offset-6",
-        isCurrent &&
-          "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
+        "relative flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-3xl text-fg-muted min-[30rem]:min-h-14",
+        isCurrent && "bg-tab-pill text-fg-default",
       )}
     >
       <span className="relative">
-        <Icon aria-hidden className="size-6 min-[30rem]:size-5" />
+        <Icon
+          aria-hidden
+          strokeWidth={isCurrent ? 2.25 : 1.75}
+          className="size-6 min-[30rem]:size-5"
+        />
         <MessagesBadge href={item.href} />
       </span>
       <span
