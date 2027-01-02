@@ -557,7 +557,10 @@ export function createModel({
     if (requestId === null) return;
     if (why === "too-fast" && until !== undefined) {
       set({ looksUntil: until });
-      after("looks", [[Math.max(until - now(), 0) + 1_000, openedAgain]]);
+      // Never sooner than a minute: a member's clock can be ahead of the
+      // service's, and asking again at once would be refused the same way.
+      const wait = Math.max(until - now() + 1_000, ASK_AGAIN_MS);
+      after("looks", [[wait, openedAgain]]);
     }
     if (requestId === listing.id) {
       clearTimers("list");
