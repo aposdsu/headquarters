@@ -425,6 +425,15 @@ HQ measures how Messages works, never what was said or by whom ([0015](0015-reco
 - **Errors and speed:** messages not sent, by reason; time from Send to delivered, in bands; lost connections; failed uploads by kind and size band; link cards that failed, by reason and with no site; pushes that failed; the Worker's own crashes.
 - **Use,** one summary for each visit: opened Messages, opened a chat, started writing, sent, and which features were used. Group size is a band. Members who turned off "Record my visits" send none of this.
 - The Worker isn't Next.js, so it has its own small sender to PostHog with the same rules. A chat's id is taken out of page addresses before they're sent.
+- **Rehearsal usage** (December 30, 2026, `pnpm --dir workers/messages load --part week --seed 7`, on one computer with `wrangler dev`, nothing counted against Cloudflare): 150 made-up members, a week squeezed into a short run. On the busiest day, with every member active, it used 25.9% of rows read, 25.7% of rows written and 2.2% of Worker requests. Against the free plan's daily limits that is about 1.3 million of 5 million rows read, about 25,700 of 100,000 rows written and about 2,200 of 100,000 requests.
+
+  | Busiest day | Estimate (100 members) | Rehearsal (150 members) | Free daily limit |
+  |---|---|---|---|
+  | Rows read | about half (the 18% above for lists, plus seen, typing and who's online) | 25.9% | 5 million |
+  | Rows written | about 21% | 25.7% | 100,000 |
+  | Requests | about 5% | 2.2% | 100,000 |
+
+  Rows written came out a little above the estimate, with 50% more members, and rows read and requests came out well under it. Every one is under 60% of its limit.
 
 ### Running it
 
