@@ -18,6 +18,7 @@ import { flushSync } from "react-dom";
 import { buttonClass } from "@/components/ui/button";
 import { isDialogChanged } from "@/components/signed-out/fields";
 import { askOnBack } from "@/lib/leaving-page";
+import { useVisualViewportRoom } from "@/lib/use-visual-viewport-room";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { ButtonGroup, plainCancel, type ButtonWeight } from "./button-group";
@@ -86,6 +87,7 @@ export function DialogContent({
   const [asking, setAsking] = useState(false);
   const id = useId();
   const inside = use(Inside);
+  useVisualViewportRoom(!inside);
   const content = useRef<HTMLDivElement>(null);
   /** The control last used, to go back to after "Keep editing". */
   const lastUsed = useRef<HTMLElement>(null);
@@ -151,7 +153,7 @@ export function DialogContent({
         ref={content}
         {...(description || asking ? {} : { "aria-describedby": undefined })}
         className={cn(
-          "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)))] flex-col overflow-y-auto rounded-t-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom motion-reduce:animate-none",
+          "fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex max-h-[min(90dvh,calc(var(--visual-viewport-height,100dvh)-var(--toast-room,0px)))] flex-col overflow-y-auto rounded-t-lg border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom motion-reduce:animate-none",
           !inside &&
             "md:inset-x-auto md:top-[calc(50%-var(--toast-room,0px)/2)] md:bottom-auto md:left-[calc(50%+48px)] md:max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(480px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:overflow-visible md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
           !asking && className,
