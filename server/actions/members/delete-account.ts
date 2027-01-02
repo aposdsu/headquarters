@@ -14,7 +14,11 @@ import {
 } from "../../db/schema.ts";
 import { forgetStoppedDriver } from "../../carpools.ts";
 import { holdDues } from "../../dues.ts";
-import { memberName, shownFirstName } from "../../members/name.ts";
+import {
+  memberName,
+  memberNameColumns,
+  shownFirstName,
+} from "../../members/name.ts";
 import { forgetMember } from "../../members/forget.ts";
 import { accountDeleted } from "../../messages/access.ts";
 import { removeFromChapter, unendedTermIds } from "../../members/removal.ts";

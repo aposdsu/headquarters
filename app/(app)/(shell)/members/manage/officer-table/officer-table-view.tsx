@@ -49,7 +49,7 @@ import { ColumnsPanel } from "../columns-panel";
 import { FilterPanel } from "../filter-panel";
 import { MembersGrid } from "../grid";
 import { TablePanel } from "../table-panel";
-import { chipList } from "./filter-chips";
+import { chipList, linkChips } from "./filter-chips";
 import { MemberRowMenu } from "./member-row-menu";
 import { SaveFilterDialog } from "./save-filter-dialog";
 

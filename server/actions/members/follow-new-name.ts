@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { queueRebuild } from "../../blog/rebuild.ts";
 import type { Database } from "../../db/index.ts";
 import { accounts, blogPosts, members } from "../../db/schema.ts";
-import { memberName } from "../../members/name.ts";
+import { memberName, memberNameColumns } from "../../members/name.ts";
 
 /**
  * What keeps a copy of the name the app shows for a member: their sign-in account,
