@@ -134,12 +134,35 @@ test("Confirm each service says Working, Problem or Didn't answer", async ({
   }
 });
 
+async function recordNeonAccount(account: string, others = "") {
+  const db = getDb().$client;
+  const { rows } = await db.query(
+    "select account, others from service_accounts where service = 'neon'",
+  );
+  await db.query("delete from service_accounts where service = 'neon'");
+  await db.query(
+    "insert into service_accounts (service, account, others) values ('neon', $1, $2)",
+    [account, others],
+  );
+  return async () => {
+    await db.query("delete from service_accounts where service = 'neon'");
+    if (rows[0])
+      await db.query(
+        "insert into service_accounts (service, account, others) values ('neon', $1, $2)",
+        [rows[0].account, rows[0].others],
+      );
+  };
+}
+
 test("Confirm a service's page shows its numbers against their limits, what it did lately, what stops without it, its account and who else has access, and links to its dashboard, status page and guide", async ({
   page,
   shared,
 }, testInfo) => {
   void shared;
   test.skip(isPhone(page), "Two columns on a computer");
+  const restoreAccount = await recordNeonAccount(
+    `ops-${Date.now()}@example.test`,
+  );
   try {
     await setNeon({ hours: 71.3 });
     await asSystemAdmin(page, async () => {
@@ -171,6 +194,7 @@ test("Confirm a service's page shows its numbers against their limits, what it d
       await shot(page, testInfo, "service-page");
     });
   } finally {
+    await restoreAccount();
     await putBack();
   }
 });
@@ -448,6 +472,9 @@ test("Confirm editing a service's account saves it and records the change in the
   const account = `ops-${Date.now()}@example.test`;
   const others = `second-${Date.now()}@example.test`;
   const startedAt = new Date();
+  const restoreAccount = await recordNeonAccount(
+    `first-${Date.now()}@example.test`,
+  );
   await asSystemAdmin(page, async (admin) => {
     await page.goto("/system/services/neon");
     await page.getByRole("button", { name: "Edit" }).click();
@@ -486,6 +513,143 @@ test("Confirm editing a service's account saves it and records the change in the
       await again.getByLabel("Others with access").fill(was.others);
       await again.getByRole("button", { name: "Save" }).click();
       await expect(again).toBeHidden();
+      await restoreAccount();
     }
   });
+});
+
+test("Confirm a service with no account recorded says Not recorded on its page and in the list, and Add account records it", async ({
+  page,
+  shared,
+}, testInfo) => {
+  void shared;
+  const account = `ops-${Date.now()}@example.test`;
+  const db = getDb().$client;
+  const { rows: was } = await db.query(
+    "select account, others from service_accounts where service = 'neon'",
+  );
+  try {
+    await db.query("delete from service_accounts where service = 'neon'");
+    await asSystemAdmin(page, async () => {
+      await page.goto("/system/services");
+      await refresh(page);
+      if (isPhone(page))
+        await expect(lineOf(page, /Neon/)).toContainText(
+          "Account not recorded",
+        );
+      else await expect(lineOf(page, /Neon/)).toContainText("Not recorded");
+
+      await page.goto("/system/services/neon");
+      await expect(page.getByText("Not recorded").first()).toBeVisible();
+      await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+      await shot(page, testInfo, "account-not-recorded");
+      await page.getByRole("button", { name: "Add account" }).click();
+      const form = page.getByRole("dialog", { name: /Account for Neon/ });
+      await expect(form).toBeVisible();
+      await form.getByLabel("Account").fill(account);
+      await form.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Account saved.")).toBeVisible();
+      await expect(form).toBeHidden();
+      await expect(page.getByText(account)).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Add account" }),
+      ).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
+
+      await page.goto("/system/services");
+      await refresh(page);
+      await expect(lineOf(page, /Neon/)).not.toContainText("not recorded");
+    });
+  } finally {
+    await db.query("delete from service_accounts where service = 'neon'");
+    if (was[0])
+      await db.query(
+        "insert into service_accounts (service, account, others) values ('neon', $1, $2)",
+        [was[0].account, was[0].others],
+      );
+    await putBack();
+  }
+});
+
+// A service's own page follows the same rules as Services: it reads that service
+// when it's opened and when someone comes back after more than a minute, shows
+// the last numbers with "Checking now." until the new ones arrive, and reads
+// nothing on a timer.
+
+test("Confirm opening a service's page reads that service again by itself and shows the last numbers with Checking now. until the new ones arrive", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(180_000);
+  try {
+    await setNeon({ hours: 71.3 });
+    await asSystemAdmin(page, async () => {
+      await page.goto("/system/services/neon");
+      await refresh(page);
+      await expect(page.getByText("71.3 of 100 hours")).toBeVisible();
+
+      await setNeon({ mode: "hang", hours: 80 });
+      const before = await neonReads();
+      await expect(async () => {
+        await page.goto("/system");
+        await page.goto("/system/services/neon");
+        await expect(page.getByText("Checking now.")).toBeVisible({
+          timeout: 3_000,
+        });
+      }).toPass({ timeout: 60_000, intervals: [2_000] });
+      expect(await neonReads()).toBeGreaterThan(before);
+      await expect(page.getByText("71.3 of 100 hours")).toBeVisible();
+
+      await setNeon({ mode: "ok" });
+      await page.goto("/system/services/neon");
+      await expect(page.getByText("Checking now.")).toHaveCount(0, {
+        timeout: 30_000,
+      });
+      await expect(page.getByText("80 of 100 hours")).toBeVisible();
+    });
+  } finally {
+    await putBack();
+  }
+});
+
+test("Confirm coming back to a service's page after more than a minute away reads that service again, and it is never read on a timer", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(180_000);
+  try {
+    await page.clock.install();
+    await asSystemAdmin(page, async () => {
+      await page.goto("/system/services/neon");
+      await refresh(page);
+      const before = await neonReads();
+
+      await page.clock.runFor(10 * 60_000);
+      await page.waitForLoadState("load");
+      expect(await neonReads(), "left open, nothing is read").toBe(before);
+
+      await expect(async () => {
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "hidden",
+            configurable: true,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await page.clock.fastForward(61_000);
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "visible",
+            configurable: true,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        expect(await neonReads()).toBeGreaterThan(before);
+      }).toPass({ timeout: 90_000, intervals: [3_000] });
+    });
+  } finally {
+    await putBack();
+  }
 });

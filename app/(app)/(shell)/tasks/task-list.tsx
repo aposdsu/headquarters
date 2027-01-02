@@ -21,6 +21,7 @@ import { cn, within15s, couldnt } from "@/lib/utils";
 import type { TaskState } from "@/server/tasks";
 import { tick, untick } from "./actions";
 import { ANSWERS_LABEL, STATE_LABEL } from "./state-label";
+import { CLOSED } from "./words";
 
 // The Tasks section of Requirements: To do, Done and Closed, each a box of
 // task rows. A row's checkbox ticks the task off at once, with Undo; the rest
@@ -54,8 +55,6 @@ const EMPTY: Record<TabValue, string> = {
   done: "No completed tasks this term.",
   closed: "No closed tasks.",
 };
-
-const CLOSED = "This task has closed, so it can't be changed.";
 
 function what(done: boolean) {
   return done ? "mark the task done" : "mark the task not done";

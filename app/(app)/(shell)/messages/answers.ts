@@ -1,4 +1,4 @@
-import { within15s } from "@/lib/utils";
+import { callAction, refusedWords } from "@/lib/use-action-call";
 import type { ActionResult } from "@/server/actions/define";
 import type { Changed } from "./service";
 
@@ -11,13 +11,10 @@ import type { Changed } from "./service";
  */
 export const answered = <T>(
   action: Promise<ActionResult<T>>,
-): Promise<ActionResult<T> | null> => within15s(action).catch(() => null);
+): Promise<ActionResult<T> | null> => callAction(action, {});
 
 /** Why an action said no, in its own words, or null for one with none to show. */
-export function wordsOf(result: ActionResult<unknown> | null): string | null {
-  if (!result || result.ok || result.error !== "invalid-input") return null;
-  return Object.values(result.fieldErrors)[0]?.[0] ?? null;
-}
+export const wordsOf = refusedWords;
 
 /** What to tell the page about a change that wasn't saved. */
 export const notSaved = (

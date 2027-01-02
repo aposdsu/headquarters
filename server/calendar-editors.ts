@@ -12,6 +12,7 @@ import {
 import { loadMemberNames } from "./members/name.ts";
 import type { Access } from "./permissions/check.ts";
 import { loadPositionNames } from "./position-names.ts";
+import { plural } from "../lib/counted-words.ts";
 
 export type EditorKind = "position" | "group" | "role" | "member";
 
@@ -30,8 +31,6 @@ export type CalendarEditor = {
 };
 
 const ORDER: EditorKind[] = ["position", "group", "role", "member"];
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
 
 /**
  * A calendar's editors as Who can edit lists them: positions, then groups,

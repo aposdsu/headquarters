@@ -11,10 +11,10 @@ import {
   familyName,
   lineName,
   NOT_IN_CHAPTER,
-  plural,
   type TreeIndex,
   type TreePerson,
 } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { cn } from "@/lib/utils";
 
 // What HQ says about the chosen person: their card with View profile inside

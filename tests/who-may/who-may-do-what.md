@@ -111,6 +111,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/event-minutes/check | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see |
 | POST /api/events/draft | The calendar's editors and Edit all calendars, and whoever can suggest on the calendar |
 | POST /api/events/sidebars | Everyone signed in |
+| POST /api/events/view | Everyone signed in |
 | POST /api/jobs/deliver | HQ's own schedule, by its signature; no sign-in |
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |

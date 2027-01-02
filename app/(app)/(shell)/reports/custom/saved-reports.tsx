@@ -3,7 +3,7 @@
 import { Ellipsis, Lock, Pencil, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { withUndo } from "@/components/ui/undo";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,8 @@ import { fieldClass } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
 import { SUBJECT_LABELS } from "@/lib/report-builder";
 import { shortDate } from "@/lib/term-dates";
-import { cn, failedText, within15s } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { useActionCall } from "@/lib/use-action-call";
 import type { SavedReport } from "@/server/report-builder";
 import { remove, rename, save } from "../_builder/actions";
 
@@ -34,22 +35,21 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
     error?: string;
   } | null>(null);
   const [deleting, setDeleting] = useState<SavedReport | null>(null);
-  const [busy, startBusy] = useTransition();
+  const { pending: busy, start: startBusy, call } = useActionCall();
 
   /** Runs a change and reads the list again; false when it was refused. */
   async function change(
     action: () => Promise<{ ok: boolean }>,
     failed: string,
   ) {
-    try {
-      const result = await within15s(action());
-      if (!result.ok) throw new Error("refused");
-      router.refresh();
-      return true;
-    } catch (error) {
-      toast.error(failedText(error, failed));
-      return false;
-    }
+    const result = await call(action(), {
+      failed,
+      toastRefusal: true,
+      after: (answer) => {
+        if (answer.ok) router.refresh();
+      },
+    });
+    return result?.ok === true;
   }
 
   const share = (r: SavedReport, shared: boolean) =>

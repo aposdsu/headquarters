@@ -9,12 +9,7 @@ import { cn } from "@/lib/utils";
 export const PRONOUNS = ["he/him", "she/her", "they/them"];
 export const OTHER_PRONOUNS = "other";
 
-export const MONTHS = Array.from({ length: 12 }, (_, i) =>
-  new Date(Date.UTC(2000, i, 1)).toLocaleDateString("en-US", {
-    month: "long",
-    timeZone: "UTC",
-  }),
-);
+export { MONTH_NAMES as MONTHS } from "@/lib/month-names";
 export const daysIn = (month: string) =>
   month ? new Date(Date.UTC(2000, Number(month), 0)).getUTCDate() : 31;
 

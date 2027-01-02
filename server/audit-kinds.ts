@@ -38,7 +38,11 @@ export const AUDIT_TYPES: readonly AuditType[] = [
     recordTypes: ["report"],
     feature: "reports",
   },
-  { value: "stored_file", label: "Stored file", recordTypes: ["stored_file"] },
+  {
+    value: "stored_file",
+    label: "Stored file",
+    recordTypes: ["stored_file", "unrecorded_file"],
+  },
   {
     value: "system-admin",
     label: "System admin",
@@ -240,6 +244,18 @@ export const AUDIT_TYPES: readonly AuditType[] = [
     value: "account-type",
     label: "Account type",
     recordTypes: ["account-type"],
+  },
+  {
+    value: "service-account",
+    label: "Service account",
+    recordTypes: ["service-account"],
+  },
+  { value: "bug report", label: "Bug report", recordTypes: ["bug report"] },
+  {
+    value: "event_draft",
+    label: "Event draft",
+    recordTypes: ["event_draft"],
+    feature: "events",
   },
 ];
 

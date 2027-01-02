@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   CATEGORY_NAME_MAX,
@@ -1020,23 +1020,24 @@ export const moveBlogCategory = defineAction({
   input: categoryId.extend({ direction: z.enum(["up", "down"]) }),
   run: async ({ tx, input }) => {
     const found = await category(tx, input.categoryId);
-    const up = input.direction === "up";
-    const [beside] = await tx
+    // Two can share a place (one put back where a deleted one was), so the
+    // whole order is written out afresh, in the order the list shows.
+    const all = await tx
       .select()
       .from(blogCategories)
-      .where((up ? lt : gt)(blogCategories.sortOrder, found.sortOrder))
-      .orderBy(up ? desc(blogCategories.sortOrder) : blogCategories.sortOrder)
-      .limit(1);
+      .orderBy(asc(blogCategories.sortOrder), asc(blogCategories.name))
+      .for("update");
+    const at = all.findIndex((c) => c.id === found.id);
+    const to = at + (input.direction === "up" ? -1 : 1);
     // Already at that end, moved there in another tab.
-    if (!beside) return { ...found, moved: false };
-    for (const [id, sortOrder] of [
-      [found.id, beside.sortOrder],
-      [beside.id, found.sortOrder],
-    ] as const) {
+    if (to < 0 || to >= all.length) return { ...found, moved: false };
+    all.splice(to, 0, ...all.splice(at, 1));
+    for (const [place, c] of all.entries()) {
+      if (c.sortOrder === place) continue;
       await tx
         .update(blogCategories)
-        .set({ sortOrder })
-        .where(eq(blogCategories.id, id));
+        .set({ sortOrder: place })
+        .where(eq(blogCategories.id, c.id));
     }
     return { ...found, moved: true };
   },

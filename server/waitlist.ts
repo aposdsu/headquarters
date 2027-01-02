@@ -1,3 +1,4 @@
+import { UUID_SOURCE } from "../lib/uuid.ts";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { z } from "zod";
 import { durationInWords } from "../lib/duration.ts";
@@ -792,7 +793,9 @@ export async function giveUpPlace(
 
 /** The event a spot notification is about, from its link. */
 export function eventOfOffer(href: string | null): string | null {
-  return /^\/events\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1] ?? null;
+  return (
+    new RegExp(`^/events/(${UUID_SOURCE})$`, "i").exec(href ?? "")?.[1] ?? null
+  );
 }
 
 /**

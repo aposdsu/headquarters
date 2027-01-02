@@ -292,12 +292,12 @@ export function dayLabel(month: string, day: number) {
 
 /** The view switch: radios on tablet and desktop, menu radio items in the phone sheet. */
 export async function chooseView(page: Page, view: string) {
-  // Picking a view saves it with a Server Action; leaving before it lands loses the choice.
+  // Picking a view saves it with a POST to /api/events/view; leaving before it lands loses the choice.
   const saved = () =>
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        "next-action" in response.request().headers(),
+        new URL(response.url()).pathname === "/api/events/view",
     );
   if (isPhone(page)) {
     const panel = await openFilter(page);

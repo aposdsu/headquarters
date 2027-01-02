@@ -210,6 +210,20 @@ describe("Adding credit by hand", () => {
     expect(await w.rowsFor(service.id)).toEqual([]);
   });
 
+  it("Confirm a count requirement takes 100000 but refuses 200000, 0, -1 and 1.5 with 'Enter a whole number, like 6.'", async () => {
+    const w = await world();
+    const drive = await w.requirement({ name: "Pledges", kind: "count" });
+    for (const typed of ["200000", "0", "-1", "1.5"]) {
+      const r = await w.add(drive.id, { amount: typed });
+      expect(r.ok).toBe(false);
+      expect(r.fieldErrors.amount).toContain("Enter a whole number, like 6.");
+    }
+    expect(await w.rowsFor(drive.id)).toEqual([]);
+    const ok = await w.add(drive.id, { amount: "100000" });
+    expect(ok.ok).toBe(true);
+    expect(await w.progress(drive.id)).toBe(100000);
+  });
+
   it("Confirm a requirement with hand entry blocked refuses credit, even from an admin", async () => {
     const w = await world();
     const meetings = await w.requirement({

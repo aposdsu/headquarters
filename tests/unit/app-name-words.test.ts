@@ -32,7 +32,7 @@ const files = (path: string): string[] =>
     ? []
     : statSync(path).isDirectory()
       ? readdirSync(path).flatMap((name) => files(`${path}/${name}`))
-      : /\.tsx?$/.test(path)
+      : /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path)
         ? [path]
         : [];
 

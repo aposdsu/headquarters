@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { Pencil, ListChecks, Users } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -56,7 +57,7 @@ export async function taskPage(
     getRequestActor(),
     getRequestAccess(),
   ]);
-  if (!actor || !access || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!actor || !access || !isUuid(id)) return null;
   const db = getDb();
   const task = await getTask(db, id);
   if (!task) return null;

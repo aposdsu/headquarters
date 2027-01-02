@@ -8,7 +8,7 @@ import { RICH_TEXT } from "@/components/rich-text-style";
 import { buttonClass, INVISIBLE_ON_DESKTOP } from "@/components/ui/button";
 import { TYPE } from "@/components/ui/type";
 import { formatDuration } from "@/lib/duration";
-import { plural } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { linkHref } from "@/lib/locations";
 import { repeatWords } from "@/lib/repeat";
 import { splitAtPreviews } from "@/lib/rich-text";

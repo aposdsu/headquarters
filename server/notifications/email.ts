@@ -13,6 +13,7 @@ import { settingFor } from "./kinds.ts";
 import { wordsNow } from "./late.ts";
 import { plainText, type TextPart } from "./model.ts";
 import { wants } from "./preferences.ts";
+import { stillTrue } from "./still-true.ts";
 import { unsubscribeUrls } from "./unsubscribe.ts";
 
 // The email for a notification, queued by sendNotification as a "notification-email" outbox row.
@@ -38,6 +39,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
         kind: notifications.kind,
         parts: notifications.parts,
         href: notifications.href,
+        actionDone: notifications.actionDone,
         firstName: members.firstName,
         preferredFirstName: members.preferredFirstName,
         lastName: members.lastName,
@@ -48,6 +50,8 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
       .where(eq(notifications.id, notificationId));
     // Deleted since, or a member with no email yet: nothing to send.
     if (!row?.address) return;
+    // Answered in HQ since.
+    if (row.actionDone) return;
     if (!(await wants(db, row.memberId, row.kind, "email"))) return;
     // The email's link opens the notifications page, so while the switch is
     // off for this member nothing is sent.
@@ -74,6 +78,7 @@ export function createNotificationEmailHandler(deps?: GoogleDeps): Handler {
       },
     );
     if (!words) return;
+    if (!(await stillTrue(db, row))) return;
 
     await sendEmails(
       {

@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { notFound } from "next/navigation";
 import { Page } from "@/app/(app)/_shell/page-frame";
 import { viewProgressReport } from "@/server/actions/reports";
@@ -40,9 +41,7 @@ export default async function MemberProgressPage({ searchParams }: Props) {
   const { term: asked, show: askedShow, sort: askedSort } = await searchParams;
   const { terms, term } = await reportTerm(db, asked);
   const show = askedShow === "behind" ? "behind" : "everyone";
-  const sortBy = /^[0-9a-f-]{36}$/i.test(askedSort ?? "")
-    ? askedSort
-    : undefined;
+  const sortBy = isUuid(askedSort ?? "") ? askedSort : undefined;
   if (!term) {
     return (
       <Page title="Reports" width="full">

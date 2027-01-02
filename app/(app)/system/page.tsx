@@ -123,25 +123,32 @@ function LimitsBox({ children }: { children: ReactNode }) {
 }
 
 /**
- * The meters wait for every reading, since they're sorted by how close each is.
- * The box comes whole once they're read: with its header drawn first, the
- * header would be sent ahead and the meters after it, and without JavaScript
- * nothing puts them back together.
+ * The meters are sorted by how close each is, so they wait for every reading.
+ * Until then the last numbers stand in their place, or a skeleton when there
+ * are none yet, and the new ones replace them whole.
  */
 async function ReadLimits({ readings }: { readings: Readings }) {
-  const reading = await readings.all;
+  const last = await readings.last;
   return (
     <LimitsBox>
-      <Limits reading={reading} />
+      <Suspense fallback={last ? <Limits reading={last} /> : <Loading bare />}>
+        <FreshLimits readings={readings} />
+      </Suspense>
     </LimitsBox>
   );
 }
 
+async function FreshLimits({ readings }: { readings: Readings }) {
+  return <Limits reading={await readings.all} />;
+}
+
 /** "Checked at 9:41 AM." and what it says of the last backup. */
 async function Checked({ readings }: { readings: Readings }) {
+  // Waits for every reading, so "Checking now." stands here until they're in.
   const [timeZone, backups] = await Promise.all([
     readings.timeZone,
     readings.backups,
+    readings.all,
   ]);
   const at = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
   // The day the first backup runs, in the chapter's time zone.

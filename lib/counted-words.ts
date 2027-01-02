@@ -1,6 +1,8 @@
-import { plural } from "./family-tree.ts";
-
 // Counts that several screens say the same way.
+
+/** "1 file", "2 files", "2 people": a count with its noun, the noun plural unless it is one. */
+export const plural = (n: number, one: string, many = `${one}s`) =>
+  `${n} ${n === 1 ? one : many}`;
 
 /** "14 of 20 spots": how many of an event's spots are taken. */
 export const spotsOf = (taken: number, limit: number) =>

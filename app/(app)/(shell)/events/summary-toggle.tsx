@@ -47,7 +47,12 @@ type Columns = {
   room: Record<Side, boolean>;
   /** The row that holds the columns and the calendar, measured by the calendar. */
   setRoom: (room: number) => void;
-  setWidth: (side: Side, width: number, keep: boolean) => void;
+  setWidth: (
+    side: Side,
+    width: number,
+    keep: boolean,
+    settle?: boolean,
+  ) => void;
   /** How many filters are on, for the button that brings the column back. */
   filtersOn: number;
   setFiltersOn: (count: number) => void;
@@ -159,8 +164,42 @@ export function SummaryProvider({
     setHidden(next);
     setSummaryOpen(false);
   };
-  const setWidth = (side: Side, width: number, keep: boolean) => {
-    const next = { ...widths, [side]: Math.round(width) };
+  /**
+   * The widths kept are the widths drawn. With both columns shown, the one
+   * being resized takes what it needs from the other, down to the least; kept
+   * as asked, the two would be drawn narrower than saved and a key press could
+   * do nothing on screen.
+   */
+  const settled = (side: Side, width: number): Record<Side, number> => {
+    const asked = { ...widths, [side]: width };
+    const drawn = fitColumns({
+      room,
+      filters: hidden.filters ? null : asked.filters,
+      summary: hidden.summary ? null : asked.summary,
+    });
+    const other = side === "filters" ? "summary" : "filters";
+    const mine = drawn[side];
+    const theirs = drawn[other];
+    if (mine !== null && theirs !== null && width > mine) {
+      const total = mine + theirs;
+      const taken = Math.min(width, total - COLUMN_MIN);
+      return { ...asked, [side]: taken, [other]: total - taken };
+    }
+    return {
+      filters: drawn.filters ?? asked.filters,
+      summary: drawn.summary ?? asked.summary,
+    };
+  };
+  const setWidth = (
+    side: Side,
+    width: number,
+    keep: boolean,
+    settle = false,
+  ) => {
+    const rounded = Math.round(width);
+    const next = settle
+      ? settled(side, rounded)
+      : { ...widths, [side]: rounded };
     setWidths(next);
     if (!keep) return;
     // Held arrow keys save once they stop, not on every press.
@@ -291,10 +330,9 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
   if (width === null) return null;
   // The filters' edge is on their right, so moving it right widens them.
   const sign = side === "filters" ? 1 : -1;
-  // What's kept is the width asked for: a window too narrow only draws it
-  // narrower (fitColumns). Widening stops once the window can't draw it any
-  // wider, so the next narrowing moves what is on screen at once, and never
-  // lowers the width already asked for.
+  // The widths kept are the widths drawn (see settled), so a key press always
+  // moves what is on screen. Widening stops once the window can't draw the
+  // column any wider; narrowing starts from what is drawn.
   const asked = widths[side];
   const squeezed = width < asked;
   /** `reset` puts the normal width back, whatever the window can draw. */
@@ -306,15 +344,17 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
       widening && !squeezed ? Math.max(asked, Math.min(next, most)) : next;
     const clamped = Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, limited));
     if (drag.current) drag.current.last = clamped;
-    setWidth(side, clamped, save);
+    setWidth(side, clamped, save, !reset);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
     const step = e.shiftKey ? BIG_STEP : STEP;
-    if (e.key === "ArrowRight") set(asked + sign * step);
-    else if (e.key === "ArrowLeft") set(asked - sign * step);
+    // Narrowing starts from what is drawn, so it moves the column at once.
+    const by = (delta: number) => (delta < 0 ? width : asked) + delta;
+    if (e.key === "ArrowRight") set(by(sign * step));
+    else if (e.key === "ArrowLeft") set(by(-sign * step));
     else if (e.key === "Home") set(COLUMN_MIN);
-    else if (e.key === "End") set(COLUMN_MAX);
+    else if (e.key === "End") set(squeezed ? most : COLUMN_MAX);
     else if (e.key === "Enter") set(COLUMN_NORMAL, true, true);
     else return;
     e.preventDefault();
