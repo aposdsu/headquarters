@@ -18,7 +18,6 @@ const ADDRESSES = [
   `/requirements/${NO_ID}`,
   `/money/budgets/${NO_ID}`,
   `/money/members/${NO_ID}`,
-  `/groups?position=${NO_ID}`,
 ];
 
 test("Confirm an address with an id that holds no record shows the Not found page, not the error page", async ({
@@ -32,12 +31,27 @@ test("Confirm an address with an id that holds no record shows the Not found pag
       page.getByRole("heading", { name: "This is no longer available" }),
       address,
     ).toBeVisible();
-    await expect(
-      page.getByText("Something went wrong"),
-      address,
-    ).toHaveCount(0);
+    await expect(page.getByText("Something went wrong"), address).toHaveCount(
+      0,
+    );
   }
   await shot(page, testInfo, "not-found-address");
+});
+
+test("Confirm a Groups address with an id that holds no position ignores it and shows the Groups list", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto(`/groups?position=${NO_ID}`);
+  await expect(
+    page.getByRole("heading", { name: "Groups and positions" }).first(),
+  ).toBeVisible();
+  await expect(page.getByText("Something went wrong")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "This is no longer available" }),
+  ).toHaveCount(0);
+  await shot(page, testInfo, "groups-unknown-position");
 });
 
 test("Confirm an event that exists still shows its page", async ({
@@ -56,7 +70,9 @@ test("Confirm an event that exists still shows its page", async ({
     .returning({ id: events.id });
   await signIn(context, SEEDED.admin);
   await page.goto(`/events/${event!.id}`);
-  await expect(page.getByRole("heading", { name: title }).first()).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: title }).first(),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "This is no longer available" }),
   ).toHaveCount(0);
