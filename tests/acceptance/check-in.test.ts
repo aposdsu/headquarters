@@ -571,7 +571,10 @@ describe("Scanning the current code", () => {
       { cancelAfterStart: true },
     );
     expect(late.ok, messages(late)).toBe(true);
-    const cancelled = await w.actions.cancelEvent(w.db, w.actor, { id: w.id });
+    const cancelled = await w.actions.cancelEvent(w.db, w.actor, {
+      id: w.id,
+      message: "Rain.",
+    });
     expect(cancelled.ok, messages(cancelled)).toBe(true);
 
     for (const m of [going, walkIn]) {

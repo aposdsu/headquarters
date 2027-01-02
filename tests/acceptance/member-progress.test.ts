@@ -479,7 +479,7 @@ describe("Events a member is signed up for", () => {
     const cancelled = await events.cancelEvent(
       w.db,
       { memberId: organiser.id },
-      { id: called },
+      { id: called, message: "Rain." },
     );
     expect(cancelled.ok, JSON.stringify(cancelled)).toBe(true);
     // Only the event still on counts, and nothing was counted as credit.

@@ -1,3 +1,4 @@
+import { inArray } from "drizzle-orm";
 import type { Area, Line, Try } from "../line.ts";
 import type { World } from "../world.ts";
 
@@ -325,8 +326,20 @@ export default {
         ),
     },
   ),
-  "events.cancelEvent": edits((which) => onId(which)),
-  "events.deleteEvent": edits((which) => onId(which)),
+  // Someone is on each event, so cancelling needs a reason, and deleting one
+  // that isn't cancelled is refused, whoever asks.
+  "events.cancelEvent": edits((which) =>
+    onId(which, { message: "Called off" }),
+  ),
+  "events.deleteEvent": edits((which) => onId(which), {
+    given: (w) =>
+      w.db
+        .update(w.tables.events)
+        .set({ cancelledAt: new Date() })
+        .where(
+          inArray(w.tables.events.id, [w.events.coming, w.events.otherComing]),
+        ),
+  }),
   "events.describeEventCancel": edits((which) => onId(which)),
   "events.describeEventDelete": edits((which) => onId(which)),
   "events.linkEvents": edits((which) => (w) => ({

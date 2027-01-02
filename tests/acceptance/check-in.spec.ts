@@ -20,7 +20,11 @@ import {
   storedFiles,
 } from "../../server/db/schema.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
-import { createEvent, deleteEvent } from "../../server/actions/events.ts";
+import {
+  cancelEvent,
+  createEvent,
+  deleteEvent,
+} from "../../server/actions/events.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { formatChapterTime } from "../../server/chapter-time.ts";
 import {
@@ -1984,6 +1988,12 @@ test("Confirm following Send a photo instead after the event was deleted leaves 
     const link = control(m.page, "Send a photo instead");
     await expect(link).toBeVisible();
     await expectOnlyTitle(m.page, "Check in");
+    const called = await cancelEvent(
+      getDb(),
+      { memberId: await execId() },
+      { id: ev.id, message: "Rain." },
+    );
+    expect(called.ok, JSON.stringify(called)).toBe(true);
     const deleted = await deleteEvent(
       getDb(),
       { memberId: await execId() },

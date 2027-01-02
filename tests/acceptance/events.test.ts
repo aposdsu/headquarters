@@ -2180,8 +2180,13 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
       )[0] as any;
 
     const as = (m: { id: string }) => ({ memberId: m.id });
+    // An event with participants needs a reason to be cancelled; tests that
+    // aren't about the reason get one, unless they pass the message themselves.
     const cancel = (who: { id: string } | null, input: object) =>
-      w.actions.cancelEvent(db, who && as(who), input);
+      w.actions.cancelEvent(db, who && as(who), {
+        message: "Called off",
+        ...input,
+      });
     const remove = (who: { id: string } | null, input: object) =>
       w.actions.deleteEvent(db, who && as(who), input);
     const describe_ = (who: { id: string } | null, input: object) =>
@@ -2376,7 +2381,9 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     const w = await lifeWorld();
     const first = (await w.create()).data.id as string;
     const second = (await w.create()).data.id as string;
-    expect((await w.cancel(w.creator, { id: first })).ok).toBe(true);
+    expect(
+      (await w.cancel(w.creator, { id: first, message: undefined })).ok,
+    ).toBe(true);
     expect((await w.cancel(w.creator, { id: second, message: "   " })).ok).toBe(
       true,
     );
@@ -2691,7 +2698,14 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     const r = await w.describe_(w.creator, { id });
     expect(r).toEqual({
       ok: true,
-      data: { events: 1, members: 2, files: 2, googleCalendars: [] },
+      data: {
+        events: 1,
+        members: 2,
+        files: 2,
+        googleCalendars: [],
+        refusal:
+          "This event has participants, so it can't be deleted. Cancel it first.",
+      },
     });
     expect(await w.describe_(stranger, { id })).toEqual({
       ok: false,
@@ -2750,7 +2764,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
         .set({ closedAt: w.at("2027-03-03T13:00") })
         .where(eq(w.s.events.id, id));
     const credit = async (id: string) => {
-      const { events, members, files, googleCalendars, ...rest } = (
+      const { events, members, files, googleCalendars, refusal, ...rest } = (
         await w.describe_(w.creator, { id })
       ).data;
       expect({ events, members, files, googleCalendars }).toEqual({
@@ -2759,6 +2773,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
         files: 0,
         googleCalendars: [],
       });
+      void refusal;
       return rest;
     };
     const attend = [
@@ -2797,8 +2812,14 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     await w.signUp(ids[2]!, [a.id, b.id]);
     await w.addFile(ids[2]!);
 
-    const read = async (applyTo?: string) =>
-      (await w.describe_(w.creator, { id: ids[1], applyTo })).data;
+    const read = async (applyTo?: string) => {
+      const {
+        refusal: _refusal,
+        credit: _credit,
+        ...counts
+      } = (await w.describe_(w.creator, { id: ids[1], applyTo })).data;
+      return counts;
+    };
     expect(await read()).toEqual({
       events: 1,
       members: 2,
@@ -2905,6 +2926,8 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     const f1 = await w.addFile(id, { kind: "description-image" });
     const f2 = await w.addFile(id);
     const f3 = await w.addFile(other);
+    // People are on it, so it is cancelled before it can be deleted.
+    expect((await w.cancel(w.creator, { id })).ok).toBe(true);
     const queuedFor = (await w.syncRows(id)).length;
     const queuedForOther = (await w.syncRows(other)).length;
 
@@ -2951,78 +2974,85 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect((await w.remove(w.creator, { id })).error).toBe("not-found");
   });
 
-  it("Confirm each member who was signed up gets an in-app notification that the event was deleted, and members who weren't signed up or had cancelled get nothing", async () => {
+  it("Confirm deleting a cancelled event with people signed up tells nobody a second time: no deleted notification and no deleted email is made", async () => {
     const w = await lifeWorld();
     await w.calendarsOff();
-    const [a, b, left, outsider] = [
-      await w.person(),
-      await w.person(),
-      await w.person(),
-      await w.person(),
-    ];
+    const [a, b] = [await w.person(), await w.person()];
     const id = (await w.create()).data.id as string;
-    await w.signUp(id, [a.id, b.id, left.id]);
-    await w.dropSignUp(id, left.id);
+    await w.signUp(id, [a.id, b.id]);
+    expect((await w.cancel(w.creator, { id })).ok).toBe(true);
+    const before = (await w.notifications()).length;
 
     expect((await w.remove(w.creator, { id })).ok).toBe(true);
-    // With Google's calendars off nothing is queued for Google.
     expect(await w.syncRows(id)).toHaveLength(0);
     const notes = await w.notifications();
-    expect(notes.map((n) => n.memberId).sort()).toEqual([a.id, b.id].sort());
-    expect(notes.some((n) => [left.id, outsider.id].includes(n.memberId))).toBe(
-      false,
-    );
-    for (const n of notes) {
-      expect(n).toMatchObject({
-        category: "events",
-        kind: "event-deleted",
-        icon: "trash-2",
-        href: null,
-        key: `event-deleted:${id}:${n.memberId}`,
-      });
-      expect(n.parts.map((p: { text: string }) => p.text).join("")).toBe(
-        "Beach cleanup on Tue, Mar 2 was deleted. You're no longer signed up.",
-      );
-      expect(
-        n.parts.some(
-          (p: { text: string; bold?: boolean }) =>
-            p.bold && p.text === "Beach cleanup",
-        ),
-      ).toBe(true);
-    }
+    expect(notes.filter((n) => n.kind === "event-deleted")).toHaveLength(0);
+    expect(notes).toHaveLength(before);
+    expect(
+      (await w.allOutboxRows()).filter((r) => r.kind === "notification-email"),
+    ).toHaveLength(0);
   });
 
-  it("Confirm a member who has email turned on for deleted events gets an email queued through the outbox with the notification, and a member who turned it off gets only the notification", async () => {
+  it("Confirm deleting an event with participants that isn't cancelled is refused for each kind of person: a sign-up, a waiting list entry, a guest, a check-in and credit given, and nothing is deleted or sent", async () => {
     const w = await lifeWorld();
-    const [wants, declines] = [await w.person(), await w.person()];
-    const { setNotificationChoice } = await load(
-      "@root/server/actions/notification-settings.ts",
-    );
-    for (const [m, on] of [
-      [wants, true],
-      [declines, false],
-    ] as const) {
-      const r = await setNotificationChoice(w.db, w.as(m), {
-        kind: "event-deleted",
-        channel: "email",
-        on,
-      });
-      expect(r.ok, JSON.stringify(r)).toBe(true);
+    const kinds = {
+      signUp: (id: string, m: { id: string }) =>
+        w.db.insert(w.s.eventSignUps).values({ eventId: id, memberId: m.id }),
+      waitlist: (id: string, m: { id: string }) =>
+        w.db.insert(w.s.eventWaitlist).values({ eventId: id, memberId: m.id }),
+      guest: (id: string) =>
+        w.db
+          .insert(w.s.eventGuests)
+          .values({ eventId: id, name: "Sam Rivera", email: null }),
+      checkIn: (id: string, m: { id: string }) =>
+        w.db
+          .insert(w.s.eventCheckIns)
+          .values({ eventId: id, memberId: m.id, method: "hand" }),
+    };
+    for (const add of Object.values(kinds)) {
+      const id = (await w.create()).data.id as string;
+      await add(id, await w.person());
+      const refused = await w.remove(w.creator, { id });
+      expect(refused.ok, JSON.stringify(refused)).toBe(false);
+      expect(await w.eventRows([id])).toHaveLength(1);
     }
+    expect(
+      (await w.notifications()).filter((n) => n.kind === "event-deleted"),
+    ).toHaveLength(0);
+  });
+
+  it("Confirm cancelling an event with someone on it is refused without a reason, or with only spaces, and nothing is cancelled", async () => {
+    const w = await lifeWorld();
+    const a = await w.person();
     const id = (await w.create()).data.id as string;
-    await w.signUp(id, [wants.id, declines.id]);
+    await w.signUp(id, [a.id]);
+    for (const message of [undefined, "", "   "]) {
+      const refused = await w.cancel(w.creator, { id, message });
+      expect(refused.ok, JSON.stringify(refused)).toBe(false);
+    }
+    expect((await w.get(id)).cancelled).toBeNull();
+    expect((await w.outboxRows()).length).toBe(0);
+    expect((await w.cancel(w.creator, { id, message: "Rain" })).ok).toBe(true);
+  });
 
-    expect((await w.remove(w.creator, { id })).ok).toBe(true);
-
-    const notes = await w.notifications();
-    expect(notes.map((n) => n.memberId).sort()).toEqual(
-      [wants.id, declines.id].sort(),
+  it("Confirm cancelling a started event with participants, with the chapter allowing it, still needs a reason, and nothing is cancelled without one", async () => {
+    const w = await lifeWorld();
+    const a = await w.person();
+    const id = (await w.create()).data.id as string;
+    await w.signUp(id, [a.id]);
+    await w.db
+      .insert(w.s.chapterSettings)
+      .values({ name: "cancelAfterStart", value: "true" });
+    (await load("@root/server/clock.ts")).pinClock(
+      new Date("2027-03-03T12:00:00Z"),
     );
-    const mine = notes.find((n) => n.memberId === wants.id);
-    const emails = (await w.allOutboxRows()).filter(
-      (r) => r.kind === "notification-email",
-    );
-    expect(emails.map((r) => r.key)).toEqual([`notification-email:${mine.id}`]);
+    for (const message of [undefined, "", "   "]) {
+      const refused = await w.cancel(w.creator, { id, message });
+      expect(refused.ok, JSON.stringify(refused)).toBe(false);
+    }
+    expect((await w.get(id)).cancelled).toBeNull();
+    expect((await w.cancel(w.creator, { id, message: "Rain" })).ok).toBe(true);
+    expect((await w.get(id)).cancelled).not.toBeNull();
   });
 
   it("Confirm, with the chapter allowing it, the organiser, an event's chair and anyone with Edit all calendars may delete it, and everyone else is refused with nothing changed", async () => {
@@ -3071,7 +3101,7 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect(await w.get(id)).toBeNull();
   });
 
-  it("Confirm deleting This event or This and following events removes only those dates of a series, each member is told once for each date they were signed up for, and permission is needed on every date", async () => {
+  it("Confirm deleting This event or This and following events removes only those dates of a series, nobody is told again, and permission is needed on every date", async () => {
     const w = await lifeWorld();
     const [a, b, c] = [await w.person(), await w.person(), await w.person()];
     const chair = await w.person();
@@ -3084,6 +3114,10 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
       .values({ eventId: ids[1], memberId: chair.id });
     const queued = async () =>
       Promise.all(ids.map(async (d) => (await w.syncRows(d!)).length));
+    // The dates have participants, so they are cancelled before deleting.
+    expect((await w.cancel(w.creator, { id: ids[0], applyTo: "all" })).ok).toBe(
+      true,
+    );
     const queuedBefore = await queued();
 
     // A chair of one date can't take a wider scope; nothing is lost or sent.
@@ -3094,7 +3128,6 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
       });
     }
     expect(await w.eventRows(ids)).toHaveLength(3);
-    expect(await w.notifications()).toHaveLength(0);
     expect(await queued()).toEqual(queuedBefore);
 
     const one = await w.remove(w.creator, { id: ids[0] });
@@ -3112,18 +3145,10 @@ describe("Cancelling and deleting an event", { timeout: 120_000 }, () => {
     expect(await w.eventRows(ids)).toHaveLength(0);
     // One more Google row for each date deleted, whatever the scope.
     expect(await queued()).toEqual(queuedBefore.map((n) => n + 1));
-    expect((await w.notifications()).map((n) => n.key).sort()).toEqual(
-      [
-        `${ids[0]}:${a.id}`,
-        `${ids[0]}:${b.id}`,
-        `${ids[1]}:${b.id}`,
-        `${ids[1]}:${c.id}`,
-        `${ids[2]}:${a.id}`,
-        `${ids[2]}:${b.id}`,
-      ]
-        .map((k) => `event-deleted:${k}`)
-        .sort(),
-    );
+    // Cancelled first, so nobody is told about the deletion.
+    expect(
+      (await w.notifications()).filter((n) => n.kind === "event-deleted"),
+    ).toHaveLength(0);
 
     // With the chapter setting on, the chair can delete the one date they chair.
     await w.allowChairs();
