@@ -281,7 +281,10 @@ export async function readProfileFields(
     value: string | null;
   }[]
 > {
-  const viewer = await profileViewer(db, await loadAccessForRender(db, viewerId));
+  const viewer = await profileViewer(
+    db,
+    await loadAccessForRender(db, viewerId),
+  );
   const shown = onProfile(
     (await loadShownFields(db, viewer, memberId)) ?? [],
     viewerId === memberId,
