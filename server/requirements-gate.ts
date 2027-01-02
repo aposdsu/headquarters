@@ -2,7 +2,8 @@ import { UUID_SOURCE } from "../lib/uuid.ts";
 import { getSessionCookie } from "better-auth/cookies";
 import { getActor } from "./actions/actor.ts";
 import { getDb } from "./db/index.ts";
-import { can, loadAccess } from "./permissions/check.ts";
+import { can } from "./permissions/check.ts";
+import { loadAccessForRender } from "./permissions/render-access.ts";
 
 // A requirement's pages are for officers: its own page (/requirements/{id})
 // for those who can set requirements or add credit by hand, and everything
@@ -24,7 +25,7 @@ export async function requirementsGate(
   const actor = await getActor(headers, db);
   // No member behind the cookie: the page sends them to sign in.
   if (!actor) return "pass";
-  const access = await loadAccess(db, actor.memberId);
+  const access = await loadAccessForRender(db, actor.memberId);
   const below = /^\/requirements\/[^/]+\/./.test(pathname);
   const allowed =
     can(access, "set-requirements") ||

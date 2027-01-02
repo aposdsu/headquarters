@@ -1,5 +1,5 @@
 import { hashPassword } from "better-auth/crypto";
-import { isEmailAddress } from "../lib/email-address.ts";
+import { isEmailAddress } from "../lib/email-check.ts";
 import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./auth.ts";
 import { now } from "./clock.ts";
 import type { Database } from "./db/index.ts";

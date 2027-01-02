@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { isUuid, UUID_SOURCE } from "@/lib/uuid";
 
 describe("isUuid", () => {
@@ -15,6 +16,22 @@ describe("isUuid", () => {
     expect(isUuid("")).toBe(false);
     expect(isUuid("new")).toBe(false);
     expect(isUuid(`${crypto.randomUUID()}x`)).toBe(false);
+  });
+});
+
+describe("isUuid against the schema the server uses", () => {
+  it.each([
+    crypto.randomUUID(),
+    crypto.randomUUID().toUpperCase(),
+    "00000000-0000-0000-0000-000000000000",
+    "ffffffff-ffff-ffff-ffff-ffffffffffff",
+    "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF",
+    "12345678-1234-0234-8234-123456789012",
+    "12345678-1234-1234-c234-123456789012",
+    "-".repeat(36),
+    "",
+  ])("agrees on %j", (text) => {
+    expect(isUuid(text)).toBe(z.uuid().safeParse(text).success);
   });
 });
 

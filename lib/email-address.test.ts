@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { chapterSettingsSchema } from "@/server/chapter-settings";
-import { isEmailAddress } from "@/lib/email-address";
+import { emailAddress } from "@/lib/email-address";
+import { isEmailAddress } from "@/lib/email-check";
 
 const REFUSED = [
   "",
@@ -28,6 +29,14 @@ describe("isEmailAddress", () => {
     for (const address of [...REFUSED, ...ACCEPTED]) {
       if (address === "") continue;
       expect(reply.safeParse(address).success).toBe(isEmailAddress(address));
+    }
+  });
+
+  it("agrees with the server's schema on every address here", () => {
+    for (const address of [...REFUSED, ...ACCEPTED, "  name@example.com  "]) {
+      expect(emailAddress.safeParse(address).success).toBe(
+        isEmailAddress(address),
+      );
     }
   });
 });

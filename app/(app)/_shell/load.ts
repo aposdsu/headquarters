@@ -40,6 +40,7 @@ import { newCount } from "@/server/notifications/read";
 import { can, editsACalendar } from "@/server/permissions/check";
 import { preferenceFrom } from "@/server/preferences";
 import { setupFinished } from "@/server/setup";
+import { perRequest } from "@/server/per-request";
 import { getRequestAccess, getRequestActor } from "@/server/request";
 import { signDownload } from "@/server/storage/client";
 import type { MessagesBarSetup } from "./messages-bar";
@@ -111,7 +112,7 @@ const shellColor = (color: string) =>
   /^#[0-9a-f]{6}$/i.test(color) ? color : CHAPTER_SETTING_DEFAULTS.color;
 
 /** What the shell shows the signed-in member, or null when nobody is. */
-export async function loadShell(): Promise<Shell | null> {
+export const loadShell = perRequest(async (): Promise<Shell | null> => {
   const actor = await getRequestActor();
   if (!actor) return null;
   const db = getDb();
@@ -214,7 +215,7 @@ export async function loadShell(): Promise<Shell | null> {
     banners,
     popups,
   };
-}
+});
 
 /** The system admin's shell, for its pages under /system. */
 export async function loadSystemShell(who: {

@@ -19,7 +19,8 @@ import {
 import { takeRead } from "./links/previews.ts";
 import { readableUrl } from "../lib/links/address.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
-import { can, loadAccess, type Access } from "./permissions/check.ts";
+import { can, type Access } from "./permissions/check.ts";
+import { loadAccessForRender } from "./permissions/render-access.ts";
 import { refusePicker } from "./shared-files/check.ts";
 import { driveFileId } from "./shared-files/drive.ts";
 import { mapIn } from "./in-turn.ts";
@@ -134,7 +135,7 @@ export async function hearsOfMinutes(
   event: EventDetail,
   memberId: string,
 ): Promise<boolean> {
-  const access = await loadAccess(db, memberId);
+  const access = await loadAccessForRender(db, memberId);
   return canSeeEvent(access, event) && (await hasMinutesOn(db, access));
 }
 

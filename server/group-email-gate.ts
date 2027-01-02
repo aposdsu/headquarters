@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { getActor } from "./actions/actor.ts";
 import { getDb } from "./db/index.ts";
 import { groupEmails } from "./db/schema.ts";
-import { can, loadAccess } from "./permissions/check.ts";
+import { can } from "./permissions/check.ts";
+import { loadAccessForRender } from "./permissions/render-access.ts";
 
 // An email's page (/group-email/{id}) answers a real 404 to a member who
 // can't email a group, as for an email that doesn't exist or an address that
@@ -25,7 +26,7 @@ export async function groupEmailGate(
   const actor = await getActor(headers, db);
   // No member behind the cookie: the page sends them to sign in.
   if (!actor) return "pass";
-  if (!can(await loadAccess(db, actor.memberId), "email-a-group")) {
+  if (!can(await loadAccessForRender(db, actor.memberId), "email-a-group")) {
     return "not-found";
   }
   const [email] = await db
