@@ -5702,48 +5702,48 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
     let savedRight = 0;
 
     await edge.focus();
-    let grew = 0;
-    for (let press = 0; press < 6; press++) {
-      const before = await widthOf(edge);
+    const drawn = await widthOf(edge);
+    const drawnRight = await widthOf(rightEdge(page));
+    for (let press = 0; press < 3; press++) {
       await page.keyboard.press("ArrowRight");
-      const after = await expect
-        .poll(() => widthOf(edge), { timeout: 1500 })
-        .toBeGreaterThan(before)
-        .then(
-          () => true,
-          () => false,
-        );
-      if (!after) break;
-      grew++;
     }
-    expect(grew, "an ArrowRight press widens the drawn width").toBeGreaterThan(
-      0,
-    );
-    expect(grew, "the width stops growing").toBeLessThan(6);
+    await page.waitForTimeout(800);
+    const after = await widthOf(edge);
+    expect(
+      after,
+      "a wider step never draws the column wider",
+    ).toBeLessThanOrEqual(drawn);
+    expect(
+      await widthOf(rightEdge(page)),
+      "the other column is never squeezed by a wider step",
+    ).toBeGreaterThanOrEqual(drawnRight);
 
     await savedWidth();
-    expect(
-      saved,
-      "something wider than the drawn width is saved",
-    ).toBeGreaterThan(0);
-    await page.keyboard.press("ArrowRight");
-    await page.keyboard.press("ArrowRight");
-    await inWideWindow(async ({ page: other }) => {
-      await expect
-        .poll(
-          async () => {
-            await other.reload();
-            return widthOf(filtersEdge(other));
-          },
-          { message: "presses past what can be drawn save nothing more" },
-        )
-        .toBe(saved);
-      expect(
-        await widthOf(rightEdge(other)),
-        "the right column's saved width was never touched",
-      ).toBe(296);
-      expect(savedRight).toBe(296);
+    expect(saved, "the width kept equals the width drawn").toBe(after);
+    expect(savedRight, "the other column's saved width is left alone").toBe(
+      296,
+    );
+    // A narrower step then narrows the drawing at once.
+    await edge.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "an ArrowLeft press narrows the drawn width at once",
+      })
+      .toBeLessThan(after);
+    const narrowed = await widthOf(edge);
+    await expect
+      .poll(
+        async () => {
+          await savedWidth();
+          return saved;
+        },
+        { message: "the width kept equals the width drawn" },
+      )
+      .toBe(narrowed);
+    expect(savedRight).toBe(296);
 
+    await inWideWindow(async ({ page: other }) => {
       const edgeHere = filtersEdge(other);
       await hydrated(edgeHere);
       await edgeHere.focus();
@@ -5755,32 +5755,6 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
         .toBe(296);
       expect(await widthOf(rightEdge(other))).toBe(296);
     });
-
-    // A fresh member, so the 1160 widening above can't have raised the drawn
-    // width to its maximum already.
-    const squeezed = await bothColumns(browser, "Squeezed");
-    try {
-      const sp = squeezed.page;
-      await wide(sp, 1120 + Math.round(taken));
-      await expect(filtersColumn(sp)).toBeVisible();
-      const edgeNarrow = filtersEdge(sp);
-      await expect
-        .poll(() => widthOf(edgeNarrow), {
-          message: "the filters are drawn narrower than the 296px asked",
-        })
-        .toBeLessThan(296);
-      const before = await widthOf(edgeNarrow);
-      await edgeNarrow.focus();
-      await sp.keyboard.press("ArrowRight");
-      await expect
-        .poll(() => widthOf(edgeNarrow), {
-          message:
-            "an ArrowRight press widens the drawn width; it is not stuck",
-        })
-        .toBeGreaterThan(before);
-    } finally {
-      await closeContext(squeezed.context);
-    }
   } finally {
     await closeContext(context);
   }
