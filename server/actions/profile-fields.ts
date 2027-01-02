@@ -201,6 +201,12 @@ export const moveProfileField = defineAction({
   permission: "change-chapter-settings",
   feature: "roster",
   run: async ({ tx, input }) => {
+    // Two moves at once would each write an order built from the same read.
+    await tx
+      .select({ id: profileFields.id })
+      .from(profileFields)
+      .orderBy(profileFields.id)
+      .for("update");
     // The ones kept without showing still take their place in the order.
     const all = await listProfileFields(tx, { imported: true });
     const own = all.filter((f) => !f.builtIn);
@@ -215,8 +221,9 @@ export const moveProfileField = defineAction({
       throw new NotFound("That field");
     }
     const to = input.direction === "up" ? at - 1 : at + 1;
-    if (to < 0 || to >= own.length) {
-      throw new InvalidInput("direction", "It can't move any further.");
+    if (to < 0) throw new InvalidInput("direction", "It's already first.");
+    if (to >= own.length) {
+      throw new InvalidInput("direction", "It's already last.");
     }
     [own[at], own[to]] = [own[to]!, own[at]!];
     const builtIns = all.length - own.length;

@@ -6,8 +6,8 @@
 import type { Kind } from "../server/requirements.ts";
 import { parseDuration } from "./duration.ts";
 
-const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
-const COUNT_ERROR = "Enter a whole number, like 6.";
+export const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
+export const COUNT_ERROR = "Enter a whole number, like 6.";
 const PERCENT_ERROR = "Enter a percentage from 0 to 100.";
 const NOTHING_REQUIRED =
   "This is a counter-only requirement now, so it has no required amount. Reload the page.";
@@ -83,4 +83,17 @@ export function readAmount(
   }
   if (n > MAX_COUNT) return { error: COUNT_ERROR };
   return n;
+}
+
+/**
+ * The credit typed for a member, in the kind's unit: above zero, and a count
+ * no higher than the most a count can be. Null when it can't be read. The
+ * form and the action read it the same way.
+ */
+export function readCredit(kind: Kind, typed: string): number | null {
+  const text = typed.trim();
+  if (kind === "hours") return parseDuration(text) || null;
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  return n > 0 && n <= MAX_COUNT ? n : null;
 }
