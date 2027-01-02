@@ -13,7 +13,7 @@ import {
   writePositions,
   type Column,
   type TableMember,
-} from "../../server/members/table-view.ts";
+} from "./table-view.ts";
 
 const columns: Column[] = [
   {
