@@ -65,3 +65,18 @@ it("Confirm a newer term keeps its address when the older term of the same name 
 
   expect(await addressOf(newer)).toBe(before);
 });
+
+it("Confirm a term with no stored address keeps its plain one when a newer term with a similar name is made", async () => {
+  const [older] = await t.db
+    .insert(terms)
+    .values({
+      name: "Spring 2027",
+      startsOn: "2027-01-19",
+      endsOn: "2027-05-14",
+    })
+    .returning();
+  const newer = await make("Spring-2027", "2027-08-23", "2027-12-17");
+
+  expect(await addressOf(older!.id)).toBe("spring-2027");
+  expect(await addressOf(newer)).not.toBe("spring-2027");
+});

@@ -31,7 +31,7 @@ import { unpaidOrderTotals } from "./store.ts";
 import { dayThatCounts, termForToday } from "./terms.ts";
 import { chargeLabel, dueDay } from "../lib/due-label.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
-import { dayDate } from "../lib/term-dates.ts";
+import { dayDate, termSlug } from "../lib/term-dates.ts";
 import { allIn } from "./in-turn.ts";
 
 export { addLateFees, getLateFees } from "./late-fees.ts";
@@ -584,12 +584,7 @@ export const payableCharges = (a: Account): PayableCharge[] =>
     }),
   );
 
-/** "spring-2027": a term's name in an address. */
-export const termSlug = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
+export { termSlug };
 
 /** Every term, oldest first, with its address slug. */
 export async function listMoneyTerms(db: Database) {
@@ -638,14 +633,13 @@ export function freeSlug(
   return slug;
 }
 
-/** The address a new term gets: its name's slug, unless another term has it. */
+/**
+ * The address a new term gets: its name's slug, unless another term has it,
+ * counting the address each term with none stored yet would be given.
+ */
 export async function newTermSlug(db: Database, name: string, id: string) {
-  const rows = await db.select({ slug: terms.slug }).from(terms);
-  return freeSlug(
-    termSlug(name),
-    id,
-    new Set(rows.flatMap((r) => (r.slug ? [r.slug] : []))),
-  );
+  const all = await listMoneyTerms(db);
+  return freeSlug(termSlug(name), id, new Set(all.map((t) => t.slug)));
 }
 
 export type MoneyTerm = Awaited<ReturnType<typeof listMoneyTerms>>[number];
