@@ -9,10 +9,10 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { toast } from "sonner";
 import { NeedsJavaScriptNote } from "@/components/needs-javascript-note";
+import { useVisualViewportRoom } from "@/lib/use-visual-viewport-room";
 import { cn } from "@/lib/utils";
 import { useTwoPanes } from "../../_shell/side-column-room";
 import builtParts from "./_parts/index.generated";
@@ -229,7 +229,7 @@ const pane =
 // finger going sideways over it is ours (use-drag.ts); up, down and pinching
 // stay the browser's.
 const slides =
-  "one-pane:fixed one-pane:inset-x-0 one-pane:top-0 one-pane:z-40 one-pane:h-dvh one-pane:touch-pan-y one-pane:touch-pinch-zoom one-pane:ease-[cubic-bezier(0.32,0.72,0,1)] one-pane:motion-safe:duration-300";
+  "one-pane:fixed one-pane:inset-x-0 one-pane:top-(--visual-viewport-top,0px) one-pane:z-40 one-pane:h-(--visual-viewport-height,100dvh) one-pane:touch-pan-y one-pane:touch-pinch-zoom one-pane:ease-[cubic-bezier(0.32,0.72,0,1)] one-pane:motion-safe:duration-300";
 // A pane coming in shows at once, or nothing in it could take focus yet. One
 // going away hides only after it has slid.
 const showing = "one-pane:motion-safe:transition-transform";
@@ -269,7 +269,7 @@ function Panes() {
     onSwiping: setAboutSwiping,
     onTimes: () => {},
   });
-  useKeyboardRoom(chatPane, !wide && chatId !== null);
+  useVisualViewportRoom(!wide && chatId !== null, { resetScroll: true });
 
   // On a phone an open chat covers HQ's own bars (app/globals.css). Next keeps
   // this page in the document, hidden, after a link in it is followed, so this
@@ -350,34 +350,4 @@ function Panes() {
       </section>
     </div>
   );
-}
-
-/**
- * Keeps a chat in the part of a phone's screen its keyboard leaves free. Some
- * phones lay the page out behind the keyboard and say so only here.
- */
-function useKeyboardRoom(
-  pane: RefObject<HTMLElement | null>,
-  enabled: boolean,
-) {
-  useEffect(() => {
-    const el = pane.current;
-    const view = window.visualViewport;
-    if (!el || !view || !enabled) return;
-    const fit = () => {
-      // Zoomed in, the page is meant to be bigger than what's in sight.
-      if (view.scale > 1.01) return;
-      el.style.setProperty("height", `${view.height}px`);
-      el.style.setProperty("top", `${view.offsetTop}px`);
-    };
-    fit();
-    view.addEventListener("resize", fit);
-    view.addEventListener("scroll", fit);
-    return () => {
-      view.removeEventListener("resize", fit);
-      view.removeEventListener("scroll", fit);
-      el.style.removeProperty("height");
-      el.style.removeProperty("top");
-    };
-  }, [pane, enabled]);
 }

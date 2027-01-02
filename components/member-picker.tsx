@@ -37,6 +37,7 @@ import { useReturnFocus } from "@/components/ui/return-focus";
 import { TYPE } from "@/components/ui/type";
 import { SearchField } from "@/components/ui/search-field";
 import { showOption } from "@/lib/show-option";
+import { useVisualViewportRoom } from "@/lib/use-visual-viewport-room";
 import { cn } from "@/lib/utils";
 
 // Picker (choosing several members) and its Chosen list. A combobox field: on
@@ -890,6 +891,7 @@ export function PickFromButton({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState<"popover" | "sheet" | null>(null);
+  useVisualViewportRoom(open === "sheet");
   const { noteOpener, onCloseAutoFocus } = useReturnFocus();
   const pick = (id: string) => {
     onPick(id);
@@ -942,7 +944,7 @@ export function PickFromButton({
           <SheetPrimitive.Content
             aria-describedby={undefined}
             onCloseAutoFocus={onCloseAutoFocus}
-            className="fixed inset-x-0 bottom-0 z-50 flex h-[min(90dvh,calc(100dvh-var(--toast-room,0px)))] flex-col rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-overlay"
+            className="fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex h-[min(90dvh,calc(var(--visual-viewport-height,100dvh)-var(--toast-room,0px)))] flex-col rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-overlay"
           >
             {noteOpener}
             <span
