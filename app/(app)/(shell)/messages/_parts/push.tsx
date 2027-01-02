@@ -55,7 +55,9 @@ function QuietButtons({ box }: { box: Box }) {
   const { nav } = useMessages();
   return (
     <>
-      <Button onClick={() => nav.closeSheet()}>Cancel</Button>
+      <Button variant="invisible" onClick={() => nav.closeSheet()}>
+        Cancel
+      </Button>
       <Button
         variant="primary"
         onClick={() => {

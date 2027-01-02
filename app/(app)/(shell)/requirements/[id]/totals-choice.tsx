@@ -57,5 +57,5 @@ export function ChosenTotalsGrid(props: {
   children: ReactNode;
 }) {
   const { hidden } = useTotalsChoice();
-  return <TotalsGrid hidden={hidden} {...props} />;
+  return <TotalsGrid hidden={hidden} listFirst {...props} />;
 }
