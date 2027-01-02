@@ -3,6 +3,7 @@ import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { makeMember, tag } from "./roster-helpers";
 import {
+  SEEDED,
   click,
   control,
   isPhone,
@@ -98,34 +99,128 @@ test("Confirm the page asks the phone to draw under its rounded corners and home
   );
 });
 
-test("Confirm the phone's tab bar keeps every tab at least 44px square and clear of the screen's rounded corners", async ({
+test("Confirm the phone's tab bar floats 16px in from each side with rounded ends, a 1px border and 6px of padding, 12px above the bottom", async ({
   context,
   page,
 }, testInfo) => {
   await signedIn(page, context);
   await page.goto("/");
   await expect(bar(page)).toBeVisible();
+  await expect(bar(page)).toHaveCSS("position", "fixed");
+  await expect(bar(page)).toHaveCSS("border-top-width", "1px");
+  await expect(bar(page)).toHaveCSS("padding-top", "6px");
+  await expect(bar(page)).toHaveCSS("padding-left", "6px");
   const box = (await bar(page).boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(box.x, "16px in from the left").toBeCloseTo(16, 0);
+  expect(
+    view.width - (box.x + box.width),
+    "16px in from the right",
+  ).toBeCloseTo(16, 0);
+  // No safe area in a desktop-size browser, so the offset is its 12px floor.
+  expect(
+    view.height - (box.y + box.height),
+    "12px above the bottom",
+  ).toBeCloseTo(12, 0);
+  const radius = parseFloat(
+    await bar(page).evaluate((el) => getComputedStyle(el).borderTopLeftRadius),
+  );
+  expect(radius, "ends are rounded").toBeGreaterThanOrEqual(box.height / 2);
+  await shot(page, testInfo, "tab-bar-floating");
+});
+
+test("Confirm every tab in the phone's tab bar is at least 48px tall and 44px wide, with a 24px radius", async ({
+  context,
+  page,
+}) => {
+  await signedIn(page, context);
+  await page.goto("/");
+  await expect(bar(page)).toBeVisible();
   const links = bar(page).getByRole("link");
   const count = await links.count();
   expect(count).toBeGreaterThanOrEqual(2);
   for (let i = 0; i < count; i++) {
     const b = (await links.nth(i).boundingBox())!;
     expect(b.width, `tab ${i} is 44px wide`).toBeGreaterThanOrEqual(44);
-    expect(b.height, `tab ${i} is 44px tall`).toBeGreaterThanOrEqual(44);
+    expect(b.height, `tab ${i} is 48px tall`).toBeGreaterThanOrEqual(48);
+    await expect(links.nth(i)).toHaveCSS("border-top-left-radius", "24px");
   }
-  const first = (await links.first().boundingBox())!;
-  const last = (await links.nth(count - 1).boundingBox())!;
-  expect(
-    first.x - box.x,
-    "first tab starts in from the left edge",
-  ).toBeGreaterThanOrEqual(12);
-  expect(
-    box.x + box.width - (last.x + last.width),
-    "last tab ends in from the right edge",
-  ).toBeGreaterThanOrEqual(12);
-  await shot(page, testInfo, "tab-bar-corners");
 });
+
+test("Confirm the current tab has a soft grey pill and a bolder icon, and no orange line", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signedIn(page, context);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await expect(bar(page)).toBeVisible();
+  const current = bar(page).locator('a[aria-current="page"]');
+  await expect(current).toHaveCount(1);
+  await expect(current).toHaveCSS("background-color", "rgb(234, 238, 242)");
+  await expect(current).toHaveCSS("border-top-left-radius", "24px");
+  const stroke = (l: Locator) =>
+    l
+      .locator("svg")
+      .first()
+      .evaluate((el) => getComputedStyle(el).strokeWidth);
+  expect(parseFloat(await stroke(current))).toBeCloseTo(2.25, 2);
+  const others = bar(page).locator("a:not([aria-current])");
+  expect(await others.count()).toBeGreaterThanOrEqual(1);
+  for (let i = 0; i < (await others.count()); i++) {
+    expect(parseFloat(await stroke(others.nth(i)))).toBeCloseTo(1.75, 2);
+    await expect(others.nth(i)).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
+  }
+  const line = await current.evaluate(
+    (el) => getComputedStyle(el, "::before").content,
+  );
+  expect(["none", "normal"], "no line above the current tab").toContain(line);
+  await shot(page, testInfo, "tab-bar-current-pill");
+});
+
+test("Confirm the page keeps room at its end for the floating tab bar, and a form's fixed action bar sits above it", async ({
+  context,
+  page,
+}, testInfo) => {
+  await signIn(context, SEEDED.admin);
+  await page.goto("/settings/chapter/general");
+  await expect(bar(page)).toBeVisible();
+  const nav = (await bar(page).boundingBox())!;
+  const view = page.viewportSize()!;
+  const room = nav.height + (view.height - (nav.y + nav.height));
+  const padding = await page
+    .locator("main")
+    .first()
+    .evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom));
+  expect(
+    padding,
+    "main's bottom padding clears the bar",
+  ).toBeGreaterThanOrEqual(room - 1);
+  const actions = page.locator("div[data-bottom-bar]").first();
+  await expect(actions).toBeVisible();
+  await expect(actions).toHaveCSS("position", "fixed");
+  const a = (await actions.boundingBox())!;
+  expect(
+    a.y + a.height,
+    "the action bar's bottom is at the tab bar's top or above",
+  ).toBeLessThanOrEqual(nav.y + 1);
+  await shot(page, testInfo, "action-bar-above-tab-bar");
+});
+
+test(
+  "Confirm the phone's tab bar is not displayed at desktop size",
+  { tag: "@desktop" },
+  async ({ context, page }) => {
+    await signedIn(page, context);
+    await page.goto("/");
+    expect(isPhone(page)).toBe(false);
+    await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+    await expect(bar(page)).toHaveCSS("display", "none");
+  },
+);
 
 for (const name of ["Events", "Requirements"]) {
   test(`Confirm tapping the ${name} tab marks it as the current page at once, while the page is still loading, and the page then opens`, async ({
