@@ -38,7 +38,7 @@ export function AccountDialog({
         saveAccount({ service: service.slug, account: main, others }),
       );
       if (result.ok) {
-        toast.success("Saved.");
+        toast.success("Account saved.");
         onClose();
         return;
       }

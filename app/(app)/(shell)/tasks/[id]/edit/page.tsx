@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { notFound, redirect } from "next/navigation";
 import { getDb } from "@/server/db";
 import { isOn } from "@/server/features/check";
@@ -34,7 +35,7 @@ export default async function EditTaskPage({
     );
   }
   const viewer = await getRequestViewer();
-  if (!viewer || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!viewer || !isUuid(id)) notFound();
   const db = getDb();
   const task = await getTask(db, id);
   // A hand-over task is changed only through its hand-over, so it has no edit

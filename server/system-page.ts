@@ -16,7 +16,7 @@ import {
   readUsage,
   type Usage,
 } from "./database-hours.ts";
-import { neonUsage } from "./services/readings.ts";
+import { lastNeonUsage, neonUsage } from "./services/readings.ts";
 import { newestBackupAt, nextBackupAt, OVERDUE_MS } from "./backups.ts";
 import type { Database } from "./db/index.ts";
 import { failedJobs } from "./jobs/failed-jobs.ts";
@@ -260,24 +260,13 @@ export function startSystemPage(deps: Deps) {
     refusedAt: await errorsRefusedAt(db),
   })).then((r) => r ?? { read: false as const });
 
-  const all = Promise.all([
-    zoneRead,
-    timeZone,
-    database,
-    emails,
-    jobs,
-    storage,
-    unrecordedFiles,
-    google,
-    backups,
-    messages,
-    push,
-    errors,
-  ]).then((readings) => {
-    const [
+  // The page's whole reading, with the database's as given: the fresh one, or
+  // the last kept one to show while the fresh one is still being asked for.
+  const combine = (databaseReading: typeof database) =>
+    Promise.all([
       zoneRead,
       timeZone,
-      database,
+      databaseReading,
       emails,
       jobs,
       storage,
@@ -287,81 +276,110 @@ export function startSystemPage(deps: Deps) {
       messages,
       push,
       errors,
-    ] = readings;
-    // In the boxes' order, after what the whole page rests on.
-    const kinds = [
-      !zoneRead && "time-zone-unreadable",
-      !database.read
-        ? "database-unreadable"
-        : database.hours.status !== "within-limit" && "compute-runs-out",
-      database.read &&
-        (database.transfer.status === "limit-reached"
-          ? "transfer-used-up"
-          : database.transfer.status === "runs-out-early" &&
-            "transfer-runs-out"),
-      !emails.read
-        ? "emails-unreadable"
-        : emails.held
-          ? "emails-held"
-          : emails.runsOutAt && "emails-run-out",
-      !jobs.read
-        ? "jobs-unreadable"
-        : jobs.stopped
-          ? "jobs-not-working"
-          : jobs.runsOutAt && "jobs-run-out",
-      !storage.read
-        ? "storage-unreadable"
-        : storage.status === "over-limit"
-          ? "storage-over-limit"
-          : storage.status === "near-limit" && "storage-near-limit",
-      // One for all of them, since the same setting stops every account.
-      google.read &&
-        Object.values(google.accounts).some((a) => a.state === "not-working") &&
-        "google-not-working",
-      google.read && accountTrouble("sending", google.accounts.sending),
-      google.read && accountTrouble("calendar", google.accounts.calendar),
-      google.read && accountTrouble("files", google.accounts.files),
-      google.read &&
-        google.accounts.calendar.state === "paused" &&
-        "calendar-paused",
-      !google.read && "google-unreadable",
-      !backups.read
-        ? "backups-unreadable"
-        : backups.overdue && "backup-overdue",
-      messages &&
-        (messages.read
-          ? messages.limits.some((l) => l.status !== "within-limit") &&
-            "messages-near-limit"
-          : messages.why === "no-answer" && "messages-unreadable"),
-      push.read &&
-        (push.keysWrong || push.refused.length > 0) &&
-        "push-refused",
-      push.read && push.otherKey > 0 && "push-other-key",
-      !errors.read
-        ? "errors-unreadable"
-        : errors.refusedAt &&
-          readAt.getTime() - errors.refusedAt.getTime() <= REFUSED_LOOK_MS &&
-          "errors-refused",
-    ] as const;
-    const needsLook = kinds.flatMap((k) =>
-      typeof k === "string" ? [{ kind: k }] : [],
-    );
-    return {
-      readAt,
-      timeZone,
-      database,
-      emails,
-      jobs,
-      storage,
-      unrecordedFiles,
-      google,
-      backups,
-      messages,
-      push,
-      errors,
-      needsLook,
-    };
-  });
+    ]).then((readings) => {
+      const [
+        zoneRead,
+        timeZone,
+        database,
+        emails,
+        jobs,
+        storage,
+        unrecordedFiles,
+        google,
+        backups,
+        messages,
+        push,
+        errors,
+      ] = readings;
+      // In the boxes' order, after what the whole page rests on.
+      const kinds = [
+        !zoneRead && "time-zone-unreadable",
+        !database.read
+          ? "database-unreadable"
+          : database.hours.status !== "within-limit" && "compute-runs-out",
+        database.read &&
+          (database.transfer.status === "limit-reached"
+            ? "transfer-used-up"
+            : database.transfer.status === "runs-out-early" &&
+              "transfer-runs-out"),
+        !emails.read
+          ? "emails-unreadable"
+          : emails.held
+            ? "emails-held"
+            : emails.runsOutAt && "emails-run-out",
+        !jobs.read
+          ? "jobs-unreadable"
+          : jobs.stopped
+            ? "jobs-not-working"
+            : jobs.runsOutAt && "jobs-run-out",
+        !storage.read
+          ? "storage-unreadable"
+          : storage.status === "over-limit"
+            ? "storage-over-limit"
+            : storage.status === "near-limit" && "storage-near-limit",
+        // One for all of them, since the same setting stops every account.
+        google.read &&
+          Object.values(google.accounts).some(
+            (a) => a.state === "not-working",
+          ) &&
+          "google-not-working",
+        google.read && accountTrouble("sending", google.accounts.sending),
+        google.read && accountTrouble("calendar", google.accounts.calendar),
+        google.read && accountTrouble("files", google.accounts.files),
+        google.read &&
+          google.accounts.calendar.state === "paused" &&
+          "calendar-paused",
+        !google.read && "google-unreadable",
+        !backups.read
+          ? "backups-unreadable"
+          : backups.overdue && "backup-overdue",
+        messages &&
+          (messages.read
+            ? messages.limits.some((l) => l.status !== "within-limit") &&
+              "messages-near-limit"
+            : messages.why === "no-answer" && "messages-unreadable"),
+        push.read &&
+          (push.keysWrong || push.refused.length > 0) &&
+          "push-refused",
+        push.read && push.otherKey > 0 && "push-other-key",
+        !errors.read
+          ? "errors-unreadable"
+          : errors.refusedAt &&
+            readAt.getTime() - errors.refusedAt.getTime() <= REFUSED_LOOK_MS &&
+            "errors-refused",
+      ] as const;
+      const needsLook = kinds.flatMap((k) =>
+        typeof k === "string" ? [{ kind: k }] : [],
+      );
+      return {
+        readAt,
+        timeZone,
+        database,
+        emails,
+        jobs,
+        storage,
+        unrecordedFiles,
+        google,
+        backups,
+        messages,
+        push,
+        errors,
+        needsLook,
+      };
+    });
+
+  const all = combine(database);
+  // What the page showed last time, for while `all` waits on Neon. Null when
+  // Neon was never read, or when the caller brings its own fetch.
+  const last = deps.fetch
+    ? Promise.resolve(null)
+    : attempt(() => lastNeonUsage(db)).then((usage) =>
+        usage
+          ? combine(
+              readDatabase(() => Promise.resolve(usage), readAt, timeZone),
+            )
+          : null,
+      );
 
   return {
     readAt,
@@ -377,6 +395,7 @@ export function startSystemPage(deps: Deps) {
     push,
     errors,
     all,
+    last,
   };
 }
 

@@ -207,6 +207,16 @@ export function ServicesView({
                                 >
                                   {s.does}
                                 </span>
+                                {!accounts[s.slug]?.account && (
+                                  <span
+                                    className={cn(
+                                      "block text-attention-fg",
+                                      TYPE.small,
+                                    )}
+                                  >
+                                    Account not recorded
+                                  </span>
+                                )}
                               </span>
                               {row.status !== "Working" && (
                                 <StatusWord status={row.status} />

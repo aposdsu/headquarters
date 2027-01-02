@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Flash } from "@/components/ui/flash";
@@ -22,8 +23,6 @@ import { Decide, Reopen } from "./decide";
 // answers" to approve or send back: for its own page, and for the details
 // panel beside Notifications, where it's arranged as on phones.
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 /**
  * The submission's title, the task it's for, and its body; "no-permission"
  * for someone who can't approve form answers; null when it isn't there.
@@ -38,7 +37,7 @@ export async function submissionPage(
   await requireFeature("form-builder");
   const access = await getRequestAccess();
   if (!access || !can(access, "approve-form-answers")) return "no-permission";
-  if (!UUID.test(id) || !UUID.test(memberId)) return null;
+  if (!isUuid(id) || !isUuid(memberId)) return null;
   const db = getDb();
   const [task, sent] = await Promise.all([
     getTask(db, id),

@@ -1,3 +1,4 @@
+import { UUID_SOURCE } from "../lib/uuid.ts";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { dayDate, daysBetween } from "../lib/term-dates.ts";
@@ -125,7 +126,9 @@ export async function taskReminderNow(
   db: Database,
   { memberId, href }: About,
 ): Promise<Words | null> {
-  const taskId = /^\/tasks\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1];
+  const taskId = new RegExp(`^/tasks/(${UUID_SOURCE})$`, "i").exec(
+    href ?? "",
+  )?.[1];
   if (!taskId) return null;
   const [task] = await db
     .select({

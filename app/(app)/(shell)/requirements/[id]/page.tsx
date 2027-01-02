@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { Pencil } from "lucide-react";
 import { type ComponentProps, type ReactNode, Suspense } from "react";
 import Link from "next/link";
@@ -76,7 +77,7 @@ export default async function RequirementPage({ params, searchParams }: Props) {
     params,
     searchParams,
   ]);
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!isUuid(id)) notFound();
   const db = getDb();
   const [termIds, terms] = await Promise.all([
     requirementTermIds(db, id),

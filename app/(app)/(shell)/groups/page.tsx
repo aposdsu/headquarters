@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { and, eq, inArray } from "drizzle-orm";
 import { Network } from "lucide-react";
 import Link from "next/link";
@@ -25,7 +26,6 @@ import { PositionDetails } from "./position-details";
 export const instant = false;
 
 const TITLE = "Groups and positions";
-const ID = /^[0-9a-f-]{36}$/i;
 
 type Props = {
   searchParams: Promise<{
@@ -40,8 +40,8 @@ export default async function GroupsPage({ searchParams }: Props) {
   await requireFeature("groups-and-positions");
   const access = await getRequestAccess();
   const query = await searchParams;
-  const positionId = ID.test(query.position ?? "") ? query.position! : null;
-  const groupId = ID.test(query.group ?? "") ? query.group! : null;
+  const positionId = isUuid(query.position ?? "") ? query.position! : null;
+  const groupId = isUuid(query.group ?? "") ? query.group! : null;
   const db = getDb();
   const terms = await pageTerms(db);
 

@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { getDb } from "@/server/db";
 import { storedEventFile } from "@/server/event-files";
 import { canSeeEvent, getEvent } from "@/server/events";
@@ -15,8 +16,7 @@ export async function GET(
   { params }: RouteContext<"/events/[id]/files/[fileId]">,
 ) {
   const { id, fileId } = await params;
-  const uuid = /^[0-9a-f-]{36}$/i;
-  if (!uuid.test(id) || !uuid.test(fileId)) return notFound();
+  if (!isUuid(id) || !isUuid(fileId)) return notFound();
   const access = await getRequestAccess();
   const db = getDb();
   if (!access || !(await isOn(db, "events", access))) return notFound();

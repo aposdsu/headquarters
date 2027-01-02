@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import type { ReactNode } from "react";
 import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/status-label";
@@ -47,7 +48,7 @@ export async function accountPage(
   await requireFeature("dues");
   const access = await getRequestAccess();
   if (!access || !can(access, "manage-dues-and-fees")) return "no-permission";
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!isUuid(id)) return null;
   const db = getDb();
   const term = await termForToday(db);
   const [person, account, settings, from, profiles, orders, duesTasks] =
