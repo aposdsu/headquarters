@@ -638,10 +638,9 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
     await wide(page);
     await open(page, "month");
     await expect(rightColumn(page)).toBeVisible();
-    await savedSidebars(page, () =>
-      clickUntil(page.getByRole("button", { name: `Hide ${column()}` }), () =>
-        expect(rightColumn(page)).toHaveCount(0),
-      ),
+    await clickUntil(
+      page.getByRole("button", { name: `Hide ${column()}` }),
+      () => expect(rightColumn(page)).toHaveCount(0),
     );
     await expect(
       page.getByRole("button", { name: `Show ${column()}` }),
@@ -5469,10 +5468,9 @@ test("Confirm Hide filters gives the calendar the column's space, Show filters b
         expect(aside).toBeVisible(),
       ),
     );
-    await savedSidebars(page, () =>
-      clickUntil(page.getByRole("button", { name: `Hide ${column()}` }), () =>
-        expect(rightColumn(page)).toHaveCount(0),
-      ),
+    await clickUntil(
+      page.getByRole("button", { name: `Hide ${column()}` }),
+      () => expect(rightColumn(page)).toHaveCount(0),
     );
     await page.reload();
     await expect(rightColumn(page)).toHaveCount(0);
