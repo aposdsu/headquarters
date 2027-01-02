@@ -37,6 +37,8 @@ function google(
       url.searchParams.get("pageToken")?.replace("page-", "") ?? 0,
     );
     asked++;
+    // Without a limit HQ would go on asking for ever.
+    if (asked > 50) throw new Error("HQ kept asking for more pages");
     const more = pages === null || n + 1 < pages;
     return answer({
       ...page(n),
