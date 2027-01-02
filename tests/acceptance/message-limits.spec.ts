@@ -148,20 +148,29 @@ test("Confirm a one-person new message after 20 chats in an hour says so and sta
   await checkAccessibility(page);
 });
 
-test("Confirm the list and a chat refused as too fast say they couldn't load, with Try again, and not that messages are paused", { tag: "@both" }, async ({
+test("Confirm the list and a chat refused for too many opens say when more can be opened, not that they failed to load or that messages are paused", { tag: "@both" }, async ({
   page,
 }, testInfo) => {
+  // The line names a time of day: in winter the chapter is 8 hours behind the reset.
+  await page.clock.install({ time: new Date("2027-01-15T20:00:00Z") });
+  const more = "You can open more after 4:00 PM. Nothing you typed is lost.";
+  const notAFailure = async () => {
+    await expect(page.getByText(/Couldn't load|paused|limit for messages/i)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
+  };
+
   await page.goto(`${PAGE}?moment=looks-day-limit`);
-  await expect(page.getByText("Couldn't load your messages.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(page.getByText(/paused|limit for messages/i)).toHaveCount(0);
+  await expect(
+    page.getByText(`You've opened a lot of chats today. ${more}`, { exact: true }),
+  ).toBeVisible();
+  await notAFailure();
   await shot(page, testInfo, "looks-day-limit-list");
   await checkAccessibility(page);
 
   await page.goto(`${PAGE}?moment=looks-day-limit&chat=jl`);
-  await expect(page.getByText("Couldn't load this chat.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(page.getByText(/paused|limit for messages/i)).toHaveCount(0);
+  await expect(page.getByText("You can't open this chat right now.")).toBeVisible();
+  await expect(page.getByText(more, { exact: true })).toBeVisible();
+  await notAFailure();
   await shot(page, testInfo, "looks-day-limit-chat");
   await checkAccessibility(page);
 });
