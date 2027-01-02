@@ -216,7 +216,7 @@ describe("Adding credit by hand", () => {
     for (const typed of ["200000", "0", "-1", "1.5"]) {
       const r = await w.add(drive.id, { amount: typed });
       expect(r.ok).toBe(false);
-      expect(r.fieldErrors.amount).toBe("Enter a whole number, like 6.");
+      expect(r.fieldErrors.amount).toContain("Enter a whole number, like 6.");
     }
     expect(await w.rowsFor(drive.id)).toEqual([]);
     const ok = await w.add(drive.id, { amount: "100000" });

@@ -777,14 +777,12 @@ test("Confirm New term keeps the typed name and dates and shows the not-allowed 
     .insert(roles)
     .values({ name: `Terms ${tag()}` })
     .returning({ id: roles.id });
-  await db
-    .insert(rolePermissions)
-    .values(
-      ["change-chapter-settings", "change-term-dates"].map((permission) => ({
-        roleId: role!.id,
-        permission,
-      })),
-    );
+  await db.insert(rolePermissions).values(
+    ["change-chapter-settings", "change-term-dates"].map((permission) => ({
+      roleId: role!.id,
+      permission,
+    })),
+  );
   await db
     .insert(grants)
     .values({ roleId: role!.id, termId: THIS_TERM, memberId: officer.id });
