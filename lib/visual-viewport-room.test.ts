@@ -80,12 +80,14 @@ it("follows the page when the phone pans it behind the keyboard", () => {
   expect(b.styles.get("--keyboard-inset")).toBe("230px");
 });
 
-it("keeps a full-screen pane's page from scrolling behind it", () => {
+it("holds the page where it was while a full-screen pane covers it", () => {
   const b = fakeBrowser();
+  b.win.scrollY = 300;
   watchVisualViewport(b.win, { resetScroll: true });
-  b.win.scrollY = 200;
+  expect(b.win.scrollTo).not.toHaveBeenCalled();
+  b.win.scrollY = 350;
   b.fireWin("scroll");
-  expect(b.win.scrollTo).toHaveBeenCalledWith(0, 0);
+  expect(b.win.scrollTo).toHaveBeenCalledWith(0, 300);
   const other = fakeBrowser();
   watchVisualViewport(other.win);
   other.win.scrollY = 200;
