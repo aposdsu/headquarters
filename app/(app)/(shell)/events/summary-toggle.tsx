@@ -251,12 +251,16 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
   // The filters' edge is on their right, so moving it right widens them.
   const sign = side === "filters" ? 1 : -1;
   // What's kept is the width asked for: a window too narrow only draws it
-  // narrower (fitColumns). Widening stops at what the window can draw, so the
-  // next narrowing starts from what is on screen, and never lowers the width
-  // already asked for.
+  // narrower (fitColumns). Widening stops once the window can't draw it any
+  // wider, so the next narrowing moves what is on screen at once, and never
+  // lowers the width already asked for.
   const asked = widths[side];
+  const squeezed = width < asked;
   const set = (next: number, save = true) => {
-    const limited = next > asked ? Math.max(asked, Math.min(next, most)) : next;
+    // Widening more than the window can draw changes nothing on screen.
+    if (next > asked && squeezed && width >= most) return;
+    const limited =
+      next > asked && !squeezed ? Math.max(asked, Math.min(next, most)) : next;
     const clamped = Math.min(COLUMN_MAX, Math.max(COLUMN_MIN, limited));
     if (drag.current) drag.current.last = clamped;
     setWidth(side, clamped, save);
