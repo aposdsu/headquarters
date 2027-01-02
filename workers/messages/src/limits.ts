@@ -168,12 +168,7 @@ export class Limits {
     const writes = kind === "messages" || kind === "changes";
     const refusal =
       soFar >= day || (kind === "searches" && !this.maySearch(counts))
-        ? new Refused(
-            why,
-            why === "too-fast" && kind !== "looks"
-              ? undefined
-              : nextReset(now),
-          )
+        ? new Refused(why, nextReset(now))
         : now - from < MINUTE && inMinute >= minute
           ? new Refused("too-fast")
           : writes &&
