@@ -132,9 +132,10 @@ async function ReadLimits({ readings }: { readings: Readings }) {
   // With no earlier numbers to show while the new ones are read, the box waits
   // and arrives whole, so it has its content without JavaScript.
   if (!last) {
+    const reading = await readings.all;
     return (
       <LimitsBox>
-        <FreshLimits readings={readings} />
+        <Limits reading={reading} />
       </LimitsBox>
     );
   }
