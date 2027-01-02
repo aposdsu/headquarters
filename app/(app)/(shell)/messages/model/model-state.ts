@@ -67,6 +67,8 @@ export type State = {
   picked: Picked;
   /** Why the last message to a chat was refused, for the line above the box. */
   refused: Readonly<Record<string, { why: Refusal; until?: number }>>;
+  /** When opening lists and chats works again, once the day's are used up. */
+  looksUntil: number | null;
   /** What the parts keep for themselves, by the part's name (`model.keep`). */
   kept: Readonly<Record<string, unknown>>;
 };
@@ -105,6 +107,7 @@ export const START: State = {
   drafts: {},
   picked: {},
   refused: {},
+  looksUntil: null,
   kept: {},
 };
 

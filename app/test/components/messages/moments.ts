@@ -39,7 +39,9 @@ export type Moment =
   | "search-slow"
   | "change-too-fast"
   | "change-day-limit"
-  | "links-day-limit";
+  | "links-day-limit"
+  | "chats-hour-limit"
+  | "looks-day-limit";
 
 export type Staged = Connection & {
   /** Lets go of everything that was waiting for an answer. */
@@ -70,6 +72,8 @@ export function stage(
 ): Staged {
   const listeners = new Set<(event: MessagesEvent) => void>();
   let held: Command[] = [];
+  /** When the day's openings start again, from the first one refused. */
+  let looksBack: number | null = null;
 
   const tell = (event: MessagesEvent) => {
     for (const listener of listeners) listener(event);
@@ -109,7 +113,9 @@ export function stage(
   });
 
   /** Whether this command is answered as usual, refused, or not yet. */
-  function treat({ type }: Command): "refuse" | "not-found" | "hold" | null {
+  function treat({
+    type,
+  }: Command): "refuse" | "not-found" | "hold" | "too-fast" | null {
     switch (moment) {
       case "loading":
         return type === "list" ? "hold" : null;
@@ -119,6 +125,10 @@ export function stage(
         return type === "open" ? "hold" : null;
       case "chat-failed":
         return type === "open" ? "refuse" : null;
+      case "looks-day-limit":
+        if (type !== "list" && type !== "open") return null;
+        looksBack ??= nextDay();
+        return now().getTime() < looksBack ? "too-fast" : null;
       case "cannot-open":
         return type === "open" ? "not-found" : null;
       case "no-answer":
@@ -195,7 +205,8 @@ export function stage(
       if (how) {
         const why = how === "refuse" ? "failed" : how;
         const { requestId } = command;
-        setTimeout(() => tell({ type: "refused", requestId, why }));
+        const until = how === "too-fast" ? (looksBack ?? nextDay()) : undefined;
+        setTimeout(() => tell({ type: "refused", requestId, why, until }));
         return "sent";
       }
       return real.send(command);

@@ -122,7 +122,7 @@ async function save(
   ) {
     return { name, summary: null };
   }
-  const before = await stateWords(tx, name, row?.state ?? "off");
+  const before = await stateWords(tx, name, row?.state ?? defaultState());
   await storeSwitch(tx, { name, state, targets, at: now(), memberId });
   // In the same transaction, so no term can start before this is settled.
   const settled =

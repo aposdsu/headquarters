@@ -14,7 +14,7 @@ import {
   test,
 } from "./system-page-helpers";
 import { TZ } from "./announcements-helpers";
-import { click, control, isPhone, shot } from "./shell-helpers";
+import { click, control, isPhone, openMenu, shot } from "./shell-helpers";
 
 // The System page at /system, for the system admin alone: what's wrong first,
 // then every limit in one box, closest first, beside the latest changes. Neon is
@@ -25,7 +25,7 @@ import { click, control, isPhone, shot } from "./shell-helpers";
 // Assumptions the build must meet:
 // - The page's h1 is "System". Under it, one line says "Checked at 9:41 AM." and
 //   then "Last backup 6 hours ago." (Before the first backup it says "No backup
-//   yet: the first one runs tonight at <time>." in place, where <time> is the backup
+//   yet: the first one runs today at <time>." (or "tomorrow at <time>.", by the chapter's day) in place, where <time> is the backup
 //   schedule (server/backups.ts, kept equal to the workflow) in the chapter's time zone,
 //   so 3:17 AM in summer and 2:17 AM in winter, not a fixed 3:00 AM; in place of the second part;
 //   while a backup is overdue it leaves that part out, since the problem
@@ -68,6 +68,14 @@ const firstBackupTime = () =>
   })
     .format(nextBackupAt(new Date()))
     .replace(/\s/g, " ");
+
+/** "today at 3:17 AM" or "tomorrow at 3:17 AM", by the chapter's own day. */
+const firstBackupWhen = () => {
+  const day = (at: Date) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(at);
+  const next = nextBackupAt(new Date());
+  return `${day(next) === day(new Date()) ? "today" : "tomorrow"} at ${firstBackupTime()}`;
+};
 
 const refreshButton = (page: Page) =>
   page.getByRole("button", { name: "Refresh", exact: true });
@@ -368,10 +376,9 @@ test("Confirm a backup over 48 hours old is a problem the check line leaves out,
       page.getByText("Checked at", { exact: false }).first(),
     ).toBeVisible();
     await expect(
-      page.getByText(
-        `No backup yet: the first one runs tonight at ${firstBackupTime()}.`,
-      ),
+      page.getByText(`No backup yet: the first one runs ${firstBackupWhen()}.`),
     ).toBeVisible();
+    await expect(page.getByText(/runs tonight/)).toHaveCount(0);
     await expect(page.getByText("Backup overdue")).toHaveCount(0);
     await expect(page.getByText("Overdue", { exact: true })).toHaveCount(0);
     await checkAccessibility(page);
@@ -737,5 +744,83 @@ test("Confirm file storage over 80% says how full it is and is a problem with wh
     ).toBeVisible();
     await checkAccessibility(page);
     await shot(page, testInfo, "storage-near-limit");
+  });
+});
+
+/** Goes to a system page through the menu or tab bar, as a person does, so the app never reloads. */
+async function goThroughMenu(page: Page, name: string) {
+  const bar = page
+    .getByRole("navigation", { name: /^(Main pages|Menu)$/ })
+    .getByRole("link", { name, exact: true });
+  if (await bar.count()) {
+    await click(bar.first());
+    return;
+  }
+  const menu = await openMenu(page);
+  await click(menu.getByRole("link", { name, exact: true }).first());
+}
+
+test("Confirm the System page reads its services again when you come back to it from another system page", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(90_000);
+  await setNeon(withinLimit);
+  await setBackups([6]);
+  await asSystemAdmin(page, async () => {
+    await expect(meter(page, /Database hours/)).toHaveAttribute(
+      "aria-valuetext",
+      /71\.3 of 100 used/,
+    );
+    await goThroughMenu(page, "Services");
+    await expect(page).toHaveURL(/\/system\/services$/);
+    await expect(page.getByText("71.3 of 100 hours").first()).toBeVisible();
+    await expect(page.getByText("Checking now.")).toHaveCount(0);
+
+    // Neon now says something else, and nothing is cached: coming back must ask.
+    await setNeon({ hours: 80, periodDaysAgo: 10 });
+    const before = await neonReads();
+    await goThroughMenu(page, "System");
+    await expect(page).toHaveURL(/\/system$/);
+    await expect(meter(page, /Database hours/)).toHaveAttribute(
+      "aria-valuetext",
+      /80 of 100 used/,
+    );
+    expect(await neonReads()).toBeGreaterThan(before);
+  });
+});
+
+test("Confirm a system page's title shows no focus ring when focus is moved to it in code", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(60_000);
+  await asSystemAdmin(page, async () => {
+    for (const path of ["/system", "/system/admins", "/system/logs"]) {
+      await page.goto(path);
+      const title = page.getByRole("heading", { level: 1 });
+      await expect(title).toBeVisible();
+      // A key press first, so the browser treats focus as coming from the keyboard.
+      await page.keyboard.press("Shift");
+      const look = await title.evaluate((h) => {
+        if (!h.hasAttribute("tabindex")) h.setAttribute("tabindex", "-1");
+        (h as HTMLElement).focus();
+        const style = getComputedStyle(h);
+        return {
+          focused: document.activeElement === h,
+          style: style.outlineStyle,
+          width: parseFloat(style.outlineWidth),
+          shadow: style.boxShadow,
+        };
+      });
+      expect(look.focused, `${path}: the title took focus`).toBe(true);
+      expect(
+        look.style === "none" || look.width === 0,
+        `${path}: no outline on the focused title (${look.style} ${look.width}px)`,
+      ).toBe(true);
+      expect(look.shadow, `${path}: no ring drawn as a shadow`).toBe("none");
+    }
   });
 });
