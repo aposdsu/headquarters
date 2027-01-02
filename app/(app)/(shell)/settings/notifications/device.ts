@@ -47,16 +47,34 @@ export async function prepare() {
   return { pushManager, before: await pushManager.getSubscription() };
 }
 
+/**
+ * Chrome's push service answers its first request with an AbortError while it
+ * is still connecting, and the next one works. Anything else (a refused
+ * permission, a bad key) is final.
+ */
+async function subscribeWhenReady(
+  pushManager: PushManager,
+  publicKey: string,
+): Promise<PushSubscription> {
+  const options = { userVisibleOnly: true, applicationServerKey: publicKey };
+  try {
+    return await pushManager.subscribe(options);
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "AbortError")) {
+      throw error;
+    }
+    await new Promise((resume) => setTimeout(resume, 1000));
+    return pushManager.subscribe(options);
+  }
+}
+
 export async function subscribe(
   publicKey: string,
   { pushManager, before }: Awaited<ReturnType<typeof prepare>>,
 ): Promise<boolean> {
   // One left by another member, or made with an older key, can't be reused.
   await before?.unsubscribe();
-  const made = await pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: publicKey,
-  });
+  const made = await subscribeWhenReady(pushManager, publicKey);
   const { endpoint, keys } = made.toJSON();
   const replaces = before?.endpoint;
   if (await saved(turnOnPush({ endpoint, keys, publicKey, replaces }))) {
