@@ -38,7 +38,13 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, use, useState, type ReactNode } from "react";
+import {
+  createContext,
+  use,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { ServiceLogo } from "@/components/service-logo";
 import { cn } from "@/lib/utils";
 import type { MenuGroup, MenuIcon, MenuItem } from "@/server/menu";
@@ -86,6 +92,13 @@ export const ICONS: Record<MenuIcon, LucideIcon> = {
 
 const ShellContext = createContext<Shell | null>(null);
 
+/** A page just tapped, and the page it was tapped from. */
+type Tapped = { href: string; from: string };
+const TappedContext = createContext<{
+  tapped: Tapped | null;
+  setTapped: (t: Tapped) => void;
+}>({ tapped: null, setTapped: () => {} });
+
 export function ShellProvider({
   shell,
   children,
@@ -93,7 +106,34 @@ export function ShellProvider({
   shell: Shell;
   children: ReactNode;
 }) {
-  return <ShellContext value={shell}>{children}</ShellContext>;
+  const pathname = usePathname();
+  const [tapped, setTapped] = useState<Tapped | null>(null);
+  const [seen, setSeen] = useState(pathname);
+  // Any change of address ends the mark, so going Back never revives it.
+  if (seen !== pathname) {
+    setSeen(pathname);
+    setTapped(null);
+  }
+  return (
+    <ShellContext value={shell}>
+      <TappedContext value={{ tapped, setTapped }}>{children}</TappedContext>
+    </ShellContext>
+  );
+}
+
+/**
+ * A nav item's onClick that marks its page as current at once, without waiting
+ * for the new page to render on the server. The mark ends when the address
+ * changes.
+ */
+export function useMarkTapped(href: string) {
+  const pathname = usePathname();
+  const { setTapped } = use(TappedContext);
+  return (e: MouseEvent) => {
+    if (e.defaultPrevented || e.button !== 0) return;
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    setTapped({ href, from: pathname });
+  };
 }
 
 export function useShell(): Shell {
@@ -105,9 +145,14 @@ export function useShell(): Shell {
 /** The current page is the menu page with the longest address that starts it. */
 export function useCurrentHref(): string | null {
   const pathname = usePathname();
+  const { tapped } = use(TappedContext);
   const all = useShell()
     .menu.flatMap((g) => g.items)
     .map((i) => i.href);
+  // A tapped page is current as soon as it's tapped, until the address moves.
+  if (tapped && tapped.from === pathname && all.includes(tapped.href)) {
+    return tapped.href;
+  }
   // The system admin's Help is below System's address but isn't System.
   if (pathname === "/system/help") return null;
   // Membership's other pages aren't below its address, but they are part of
@@ -314,8 +359,12 @@ function NavLink({
   const Icon = ICONS[item.icon];
   const count = useMessagesCount();
   const unread = item.href === "/messages" && count ? count : null;
+  const markTapped = useMarkTapped(item.href);
   const props = {
-    onClick: onNavigate,
+    onClick: (e: MouseEvent<HTMLAnchorElement>) => {
+      if (!item.external) markTapped(e);
+      onNavigate?.();
+    },
     "aria-current": current ? ("page" as const) : undefined,
     "aria-label": iconsOnly ? withCount(item.label, unread) : undefined,
     title: iconsOnly ? item.label : undefined,

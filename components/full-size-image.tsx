@@ -14,7 +14,7 @@ export function FullSizeImage(props: { url: string; description: string }) {
       <Dialog.Overlay className="fixed inset-0 z-50 bg-backdrop" />
       <Dialog.Content
         aria-describedby={undefined}
-        className="fixed inset-0 z-50 flex flex-col bg-canvas max-md:pb-(--toast-room,0px) md:inset-auto md:top-[calc(50%-var(--toast-room,0px)/2)] md:left-[calc(50%+48px)] md:max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(960px,calc(100vw-144px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:border md:border-border-default md:shadow-overlay lg:left-1/2 lg:w-[min(960px,calc(100vw-48px))]"
+        className="fixed inset-0 z-50 flex flex-col bg-canvas max-md:pb-(--toast-room,0px) md:inset-auto md:top-[calc(50%-var(--toast-room,0px)/2)] md:left-1/2 md:max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(960px,calc(100vw-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg md:border md:border-border-default md:shadow-overlay lg:left-1/2 lg:w-[min(960px,calc(100vw-48px))]"
       >
         <Shown {...props} />
       </Dialog.Content>

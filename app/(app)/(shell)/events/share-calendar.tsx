@@ -159,7 +159,7 @@ export function ShareCalendar({
       <Dialog open={open} onOpenChange={change}>
         <DialogContent
           title={`Share ${calendar.name} calendar`}
-          className="h-[90dvh] md:h-auto md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
+          className="h-[90dvh] md:h-auto md:w-[min(640px,calc(100vw-48px))] lg:w-[640px]"
           footer={
             canShare && (
               <>

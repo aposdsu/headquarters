@@ -187,7 +187,7 @@ export function NotificationRow({
         // Only for the link: the buttons have rings of their own.
         "has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-(--focus-ring)",
         arrived &&
-          "animate-in duration-200 fade-in-0 slide-in-from-top-2 motion-reduce:animate-none",
+          "animate-in fade-in-0 [--tw-duration:var(--motion-open-duration)] [--tw-ease:var(--motion-open-ease)] slide-in-from-top-2 motion-reduce:animate-none",
       )}
     >
       <span className="flex w-6 shrink-0 items-start justify-center pt-[9px]">

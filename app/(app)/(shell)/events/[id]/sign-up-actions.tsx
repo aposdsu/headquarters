@@ -583,7 +583,7 @@ export function SignUpActions({
           }
         />
       </Dialog>
-      <ActionBar className="fixed inset-x-0 bottom-[calc(3rem+env(safe-area-inset-bottom))] z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 min-[30rem]:bottom-[calc(3.5rem+env(safe-area-inset-bottom))] page-md:bottom-0 page-md:left-24 page-md:justify-end page-md:px-6 page-lg:contents">
+      <ActionBar className="fixed inset-x-0 bottom-(--bottom-nav-room) z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 page-md:justify-end page-md:px-6 page-lg:contents">
         {status ? (
           // The action box on desktop: the status, then its button.
           <div className="contents page-lg:order-1 page-lg:flex page-lg:flex-col page-lg:gap-3 page-lg:rounded-md page-lg:border page-lg:border-border-default page-lg:bg-canvas page-lg:p-4">

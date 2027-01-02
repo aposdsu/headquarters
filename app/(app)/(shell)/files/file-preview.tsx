@@ -193,7 +193,7 @@ export function FilePreview({
           className={cn(
             "fixed z-50 flex flex-col border border-border-default bg-canvas text-[0.9375rem] leading-5.5 shadow-overlay lg:text-sm lg:leading-5",
             "inset-0 max-md:pb-(--toast-room,0px)",
-            "md:inset-auto md:top-[calc(50%-var(--toast-room,0px)/2)] md:left-[calc(50%+48px)] md:h-[min(80dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(960px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg",
+            "md:inset-auto md:top-[calc(50%-var(--toast-room,0px)/2)] md:left-1/2 md:h-[min(80dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(960px,calc(100vw-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-lg",
             "lg:left-1/2 lg:w-[min(960px,calc(100vw-64px))]",
           )}
         >

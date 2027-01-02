@@ -563,7 +563,7 @@ function Form({
           <DialogContent
             title="Preview"
             hideX
-            className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
+            className="md:w-[min(640px,calc(100vw-48px))] lg:w-[640px]"
             footer={
               <DialogClose asChild>
                 <Button>Close</Button>

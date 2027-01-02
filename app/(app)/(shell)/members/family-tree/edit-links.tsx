@@ -141,7 +141,7 @@ export function EditLinks({
       <DialogContent
         title={title}
         changed={changed}
-        className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
+        className="md:w-[min(640px,calc(100vw-48px))] lg:w-[640px]"
         footer={
           <>
             <Button onClick={onClose}>Cancel</Button>

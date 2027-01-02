@@ -37,7 +37,7 @@ import { Banner } from "@/components/ui/banner";
 import { Toaster } from "@/components/ui/toaster";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { parentOf } from "@/server/menu";
+import { parentOf, type MenuItem } from "@/server/menu";
 import { useWayBack } from "./way-back";
 import { AccountMenu, useSignInPage } from "./account-menu";
 import { AnnouncementBanners } from "./announcement-banners";
@@ -62,6 +62,7 @@ import {
   NavGroups,
   ShellProvider,
   useCurrentHref,
+  useMarkTapped,
   useShell,
 } from "./nav";
 import { ReportBugProvider, useReportBug } from "./report-bug";
@@ -107,7 +108,6 @@ export function AppShell({
                   <FocusTitleOnNavigate />
                   <SideColumnRoom />
                   <AppBar />
-                  <Rail />
                   {collapsed ? (
                     <Strip onExpand={toggle} />
                   ) : (
@@ -116,7 +116,7 @@ export function AppShell({
                   <main
                     data-collapsed={collapsed || undefined}
                     className={cn(
-                      "flex-1 px-4 pb-[calc(3rem+env(safe-area-inset-bottom))] text-[0.9375rem] leading-5.5 min-[30rem]:pb-[calc(3.5rem+env(safe-area-inset-bottom))] md:pr-6 md:pb-6 md:pl-30 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
+                      "flex-1 px-4 pb-(--bottom-nav-room) text-[0.9375rem] leading-5.5 md:px-6 lg:px-4 lg:pb-4 lg:text-sm lg:leading-5",
                       collapsed
                         ? "lg:pl-18"
                         : "lg:pl-[calc(var(--sidebar-width)+1rem)]",
@@ -754,7 +754,7 @@ function AppBar() {
         <>
           {/* Equal sides keep the logo centered, until enlarged text makes the
               right side need more than half. */}
-          <div className="flex flex-1 md:hidden">
+          <div className="flex flex-1 lg:hidden">
             <MenuPageLink
               aria-label="Open menu"
               onOpen={() => setDrawerOpen(true)}
@@ -766,9 +766,9 @@ function AppBar() {
               <PanelLeft aria-hidden className="size-5" />
             </MenuPageLink>
           </div>
-          <HomeLink className="min-h-11 shrink-0 md:hidden" logo="size-7" />
+          <HomeLink className="min-h-11 shrink-0 lg:hidden" logo="size-7" />
           <HomeLink
-            className="hidden min-h-11 text-base font-semibold md:flex"
+            className="hidden min-h-11 text-base font-semibold lg:flex"
             logo="size-7"
             name={<span className="truncate">{appName}</span>}
           />
@@ -777,7 +777,7 @@ function AppBar() {
       <div
         className={cn(
           "flex items-center gap-[min(0.5rem,2.5vw)]",
-          parent ? "shrink-0" : "max-md:flex-1 max-md:justify-end",
+          parent ? "shrink-0" : "max-lg:flex-1 max-lg:justify-end",
         )}
       >
         {!systemAdmin && (
@@ -963,96 +963,6 @@ function MenuDrawer({
   );
 }
 
-const railItem =
-  "mx-1 flex min-h-16 flex-col items-center justify-center gap-1 rounded-md px-1 text-center text-[0.8125rem] leading-5 font-medium text-fg-muted hover:bg-control-hover focus-inside";
-
-/** Tablets: the 96px rail with the top group and More. */
-function Rail() {
-  const { menu, systemAdmin } = useShell();
-  const unread = useMessagesCount();
-  const current = useCurrentHref();
-  const top = menu.find((g) => g.heading === null)?.items ?? [];
-  const rest = menu.filter((g) => g.heading !== null);
-  const [moreOpen, setMoreOpen] = useOpenOnThisPage();
-  const pathname = usePathname();
-  // Every page not in the top group is reached from More, Settings and Help too.
-  const moreCurrent =
-    current !== null
-      ? !top.some((i) => i.href === current)
-      : /^\/(settings|help)(\/|$)/.test(pathname);
-  return (
-    <nav
-      aria-label="Main pages"
-      data-rail
-      className="fixed top-[max(3.5rem,var(--app-bar))] bottom-0 left-0 z-20 hidden w-24 flex-col gap-1 border-r border-border-default bg-canvas py-1 md:flex lg:hidden"
-    >
-      {top.map((item) => {
-        const Icon = ICONS[item.icon];
-        const isCurrent = item.href === current;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-label={
-              item.href === "/messages" && unread
-                ? withCount(item.label, unread)
-                : undefined
-            }
-            aria-current={isCurrent ? "page" : undefined}
-            className={cn(
-              railItem,
-              isCurrent && "bg-control-hover font-semibold text-fg-default",
-            )}
-          >
-            <span className="relative">
-              <Icon aria-hidden className="size-6" />
-              <MessagesBadge href={item.href} />
-            </span>
-            {item.label}
-          </Link>
-        );
-      })}
-      {/* The system admin's pages all fit, so it has no More. */}
-      {!systemAdmin && (
-        <MenuPageLink
-          onOpen={() => setMoreOpen(true)}
-          className={cn(
-            railItem,
-            moreCurrent && "bg-control-hover font-semibold text-fg-default",
-          )}
-        >
-          <Ellipsis aria-hidden className="size-6" />
-          More
-        </MenuPageLink>
-      )}
-      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent className="text-[0.9375rem] leading-5.5">
-          <div className="flex shrink-0 items-center justify-between p-4">
-            <SheetTitle className="text-base font-semibold">More</SheetTitle>
-            <SheetClose
-              aria-label="Close"
-              className={cn(iconButton, "size-10 text-fg-default")}
-            >
-              <X aria-hidden className="size-5" />
-            </SheetClose>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-[16px] pb-4">
-            <NavGroups
-              groups={rest}
-              size="more"
-              onNavigate={() => setMoreOpen(false)}
-            />
-            <AccountGroup
-              itemClass="min-h-11"
-              onClose={() => setMoreOpen(false)}
-            />
-          </div>
-        </SheetContent>
-      </Sheet>
-    </nav>
-  );
-}
-
 /** How many chats have something new, at the icon's top right as the bell's is. */
 function MessagesBadge({ href }: { href: string }) {
   const count = useMessagesCount();
@@ -1078,45 +988,63 @@ function TabBar() {
     <nav
       aria-label="Main pages"
       data-bottom-bar
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border-default bg-canvas pb-[env(safe-area-inset-bottom)] md:hidden"
+      // Floats 16px in from the sides, which keeps the first and last tabs
+      // clear of the screen's rounded corners (and of the notch when turned
+      // sideways), and above the home indicator.
+      className="fixed right-[max(1rem,env(safe-area-inset-right))] bottom-(--bottom-nav-offset) left-[max(1rem,env(safe-area-inset-left))] z-30 flex gap-0 rounded-full border border-border-default bg-tab-bar p-1.5 shadow-overlay backdrop-blur-md md:mx-auto md:max-w-[480px] lg:hidden"
     >
-      {top.map((item) => {
-        const Icon = ICONS[item.icon];
-        const isCurrent = item.href === current;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-label={
-              item.href === "/messages"
-                ? withCount(item.label, unread)
-                : item.label
-            }
-            aria-current={isCurrent ? "page" : undefined}
-            className={cn(
-              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-[10px] text-fg-muted min-[30rem]:min-h-14",
-              // In far enough to clear the current one's line. Corners tighten on the
-              // way in, so 10px here draws 6px.
-              "focus-visible:-outline-offset-6",
-              isCurrent &&
-                "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
-            )}
-          >
-            <span className="relative">
-              <Icon aria-hidden className="size-6 min-[30rem]:size-5" />
-              <MessagesBadge href={item.href} />
-            </span>
-            <span
-              className={cn(
-                "hidden text-xs leading-4.5 font-medium min-[30rem]:block",
-                isCurrent && "font-semibold",
-              )}
-            >
-              {item.label}
-            </span>
-          </Link>
-        );
-      })}
+      {top.map((item) => (
+        <TabLink
+          key={item.href}
+          item={item}
+          isCurrent={item.href === current}
+          unread={unread}
+        />
+      ))}
     </nav>
+  );
+}
+
+function TabLink({
+  item,
+  isCurrent,
+  unread,
+}: {
+  item: MenuItem;
+  isCurrent: boolean;
+  unread: number | null;
+}) {
+  const markTapped = useMarkTapped(item.href);
+  const Icon = ICONS[item.icon];
+  return (
+    <Link
+      href={item.href}
+      onClick={markTapped}
+      aria-label={
+        item.href === "/messages" ? withCount(item.label, unread) : item.label
+      }
+      aria-current={isCurrent ? "page" : undefined}
+      className={cn(
+        "relative flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-3xl text-fg-muted min-[30rem]:min-h-14",
+        isCurrent && "bg-tab-pill text-fg-default",
+      )}
+    >
+      <span className="relative">
+        <Icon
+          aria-hidden
+          strokeWidth={isCurrent ? 2.25 : 1.75}
+          className="size-6 min-[30rem]:size-5"
+        />
+        <MessagesBadge href={item.href} />
+      </span>
+      <span
+        className={cn(
+          "hidden text-xs leading-4.5 font-medium min-[30rem]:block",
+          isCurrent && "font-semibold",
+        )}
+      >
+        {item.label}
+      </span>
+    </Link>
   );
 }

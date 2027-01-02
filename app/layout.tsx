@@ -16,6 +16,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // Draws under the phone's rounded corners and home indicator, so the
+  // safe-area insets the bars add are real.
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
     { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },

@@ -944,7 +944,7 @@ export function PickFromButton({
           <SheetPrimitive.Content
             aria-describedby={undefined}
             onCloseAutoFocus={onCloseAutoFocus}
-            className="fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex h-[min(90dvh,calc(var(--visual-viewport-height,100dvh)-var(--toast-room,0px)))] flex-col rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-4 shadow-overlay"
+            className="fixed inset-x-0 bottom-(--keyboard-inset,0px) z-50 flex h-[min(90dvh,calc(var(--visual-viewport-height,100dvh)-var(--toast-room,0px)))] flex-col rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-overlay"
           >
             {noteOpener}
             <span

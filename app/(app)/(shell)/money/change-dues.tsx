@@ -26,7 +26,7 @@ import { Confirm, duesTaskNote } from "./dialogs";
 // term's dues, with a note only money officers see (the member asked outside
 // HQ). No approval step. Putting them back asks first.
 
-const WIDE = "md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]";
+const WIDE = "md:w-[min(640px,calc(100vw-48px))] lg:w-[640px]";
 const NOTE_ERROR = "Add a note saying why.";
 
 /** A term's dues the member still owes something toward. */
