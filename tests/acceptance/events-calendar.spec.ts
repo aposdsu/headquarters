@@ -5744,7 +5744,9 @@ test("Confirm in a window too narrow for both columns at their asked widths, a w
         message: "an ArrowLeft press narrows the drawn width at once",
       })
       .toBeLessThan(after);
-    await keptAsDrawn("after narrowing, both saved widths equal the drawn ones");
+    await keptAsDrawn(
+      "after narrowing, both saved widths equal the drawn ones",
+    );
 
     await inWideWindow(async ({ page: other }) => {
       const edgeHere = filtersEdge(other);
@@ -5933,7 +5935,9 @@ for (const windowWidth of [1432, 1472]) {
       await page.keyboard.press("End");
       if (beforeEnd < most) {
         await expect
-          .poll(drawnWidth, { message: "End draws the column wider than before" })
+          .poll(drawnWidth, {
+            message: "End draws the column wider than before",
+          })
           .toBeGreaterThan(beforeEnd);
       }
       await expect
