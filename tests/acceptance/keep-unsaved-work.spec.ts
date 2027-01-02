@@ -764,6 +764,47 @@ test("Confirm someone whose permission was taken away keeps what was typed and i
   await expect(description(page)).toHaveCount(0);
 });
 
+test("Confirm New term keeps the typed name and dates and shows the not-allowed notice with focus when permission is taken away before saving, and creates no term", async ({
+  context,
+  page,
+}) => {
+  const officer = await makeMember({
+    lastName: `Terms${tag()}`,
+    signIn: true,
+  });
+  const db = getDb();
+  const [role] = await db
+    .insert(roles)
+    .values({ name: `Terms ${tag()}` })
+    .returning({ id: roles.id });
+  await db
+    .insert(rolePermissions)
+    .values(
+      ["change-chapter-settings", "change-term-dates"].map((permission) => ({
+        roleId: role!.id,
+        permission,
+      })),
+    );
+  await db
+    .insert(grants)
+    .values({ roleId: role!.id, termId: THIS_TERM, memberId: officer.id });
+  await signIn(context, officer.email);
+  await page.goto("/settings/chapter/terms/new");
+
+  const name = `Kept term ${tag()}`;
+  await field(page, "Name").fill(name);
+  await field(page, "First day").fill("3500-01-10");
+  await field(page, "Last day").fill("3500-05-20");
+  await sql("delete from grants where member_id = $1", [officer.id]);
+  await pressRenewing(page, button(page, "Create term"));
+
+  await expect(flash(page, NO_PERMISSION)).toBeFocused();
+  await expect(field(page, "Name")).toHaveValue(name);
+  await expect(field(page, "First day")).toHaveValue("3500-01-10");
+  await expect(field(page, "Last day")).toHaveValue("3500-05-20");
+  expect(await sql("select id from terms where name = $1", [name])).toEqual([]);
+});
+
 // ---- Edit profile ----------------------------------------------------------------
 
 const preferredName = (page: Page) => page.getByLabel(/^Preferred first name/);
