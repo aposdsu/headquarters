@@ -1,24 +1,11 @@
 // Term dates are "YYYY-MM-DD" with no time zone, so they're read and written
 // as text, never through Date (which would move them by the viewer's zone).
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
+import { SHORT_MONTH_NAMES } from "./month-names.ts";
 
 const parts = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
-  return { y, month: MONTHS[m - 1], d };
+  return { y, month: SHORT_MONTH_NAMES[m - 1], d };
 };
 
 /** "Aug 24, 2026". */
@@ -40,7 +27,9 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 /** "Fri, Mar 19". */
 export function dayDate(iso: string): string {
   const { y, month, d } = parts(iso);
-  const weekday = new Date(Date.UTC(y, MONTHS.indexOf(month), d)).getUTCDay();
+  const weekday = new Date(
+    Date.UTC(y, SHORT_MONTH_NAMES.indexOf(month), d),
+  ).getUTCDay();
   return `${DAYS[weekday]}, ${month} ${d}`;
 }
 

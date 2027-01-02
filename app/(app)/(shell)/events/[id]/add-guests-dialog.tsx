@@ -16,6 +16,7 @@ import { guestInitials, isEmailAddress, splitAddresses } from "@/lib/guests";
 import { isSignedOut } from "@/lib/signed-out";
 import { cn, within15s } from "@/lib/utils";
 import { addGuestToEvent } from "./guest-actions";
+import { plural } from "@/lib/counted-words";
 
 // The Add guests dialog: guests by email (Google invites each one) or by
 // name only, collected in one list and added together.
@@ -31,9 +32,6 @@ type Chosen = {
 const NOT_EMAIL = "Not an email address.";
 const FAILED = "Couldn't add the guests. Try again.";
 const FULL = "The event is full. Raise the attendance limit to add guests.";
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 
 type Listed = { side: Side; text: string; chosen: Chosen[] };
 
