@@ -703,6 +703,38 @@ body {
 
 /* For a link or plain button that fills its row in a box: the box cuts off a
    focus ring drawn outside it. */
+/* Motion tokens: the one set every coming-and-going animation reads. Opening
+   is 200ms ease-out, closing 150ms ease-in, on transform and opacity only. */
+:root {
+  --motion-feedback-duration: 80ms;
+  --motion-open-duration: 200ms;
+  --motion-close-duration: 150ms;
+  --motion-open-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-close-ease: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* On anything that opens over the page and animates with animate-in and
+   animate-out: the duration and easing follow its open or closed state, and
+   nothing moves with reduced motion. */
+@utility motion-coming-and-going {
+  &[data-state="open"] {
+    --tw-duration: var(--motion-open-duration);
+    --tw-ease: var(--motion-open-ease);
+  }
+  &[data-state="closed"] {
+    --tw-duration: var(--motion-close-duration);
+    --tw-ease: var(--motion-close-ease);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* A tap acts at once: no double-tap-zoom wait. */
+html {
+  touch-action: manipulation;
+}
+
 @utility focus-inside {
   &:focus-visible {
     outline-offset: -2px;

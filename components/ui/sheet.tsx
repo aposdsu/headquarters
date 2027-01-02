@@ -26,11 +26,11 @@ export function SheetContent({
   const { noteOpener, onCloseAutoFocus } = useReturnFocus(own);
   return (
     <SheetPrimitive.Portal>
-      <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:ease-[cubic-bezier(0.4,0,1,1)] data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-reduce:animate-none" />
+      <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-backdrop motion-coming-and-going data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
       <SheetPrimitive.Content
         aria-describedby={undefined}
         className={cn(
-          "fixed inset-y-0 z-50 flex flex-col bg-canvas pb-(--toast-room,0px) shadow-overlay duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] data-[state=closed]:animate-out data-[state=closed]:duration-150 data-[state=closed]:ease-[cubic-bezier(0.4,0,1,1)] data-[state=open]:animate-in motion-reduce:animate-none",
+          "fixed inset-y-0 z-50 flex flex-col bg-canvas pb-[calc(var(--toast-room,0px)+env(safe-area-inset-bottom))] shadow-overlay will-change-transform motion-coming-and-going data-[state=closed]:animate-out data-[state=open]:animate-in",
           side === "left"
             ? "left-0 w-[min(20rem,85vw)] rounded-r-lg border-r border-border-default data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left"
             : "right-0 w-[min(480px,100vw)] border-l border-border-default data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",

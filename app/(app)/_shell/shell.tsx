@@ -37,7 +37,7 @@ import { Banner } from "@/components/ui/banner";
 import { Toaster } from "@/components/ui/toaster";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { parentOf } from "@/server/menu";
+import { parentOf, type MenuItem } from "@/server/menu";
 import { useWayBack } from "./way-back";
 import { AccountMenu, useSignInPage } from "./account-menu";
 import { AnnouncementBanners } from "./announcement-banners";
@@ -62,6 +62,7 @@ import {
   NavGroups,
   ShellProvider,
   useCurrentHref,
+  useMarkTapped,
   useShell,
 } from "./nav";
 import { ReportBugProvider, useReportBug } from "./report-bug";
@@ -1078,45 +1079,63 @@ function TabBar() {
     <nav
       aria-label="Main pages"
       data-bottom-bar
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border-default bg-canvas pb-[env(safe-area-inset-bottom)] md:hidden"
+      // Side padding keeps the first and last tabs clear of the screen's
+      // rounded corners (and of the notch when turned sideways); the bottom
+      // padding keeps the icons above the home indicator.
+      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border-default bg-canvas pr-[max(0.75rem,env(safe-area-inset-right))] pb-[env(safe-area-inset-bottom)] pl-[max(0.75rem,env(safe-area-inset-left))] md:hidden"
     >
-      {top.map((item) => {
-        const Icon = ICONS[item.icon];
-        const isCurrent = item.href === current;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            aria-label={
-              item.href === "/messages"
-                ? withCount(item.label, unread)
-                : item.label
-            }
-            aria-current={isCurrent ? "page" : undefined}
-            className={cn(
-              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-0.5 rounded-[10px] text-fg-muted min-[30rem]:min-h-14",
-              // In far enough to clear the current one's line. Corners tighten on the
-              // way in, so 10px here draws 6px.
-              "focus-visible:-outline-offset-6",
-              isCurrent &&
-                "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
-            )}
-          >
-            <span className="relative">
-              <Icon aria-hidden className="size-6 min-[30rem]:size-5" />
-              <MessagesBadge href={item.href} />
-            </span>
-            <span
-              className={cn(
-                "hidden text-xs leading-4.5 font-medium min-[30rem]:block",
-                isCurrent && "font-semibold",
-              )}
-            >
-              {item.label}
-            </span>
-          </Link>
-        );
-      })}
+      {top.map((item) => (
+        <TabLink
+          key={item.href}
+          item={item}
+          isCurrent={item.href === current}
+          unread={unread}
+        />
+      ))}
     </nav>
+  );
+}
+
+function TabLink({
+  item,
+  isCurrent,
+  unread,
+}: {
+  item: MenuItem;
+  isCurrent: boolean;
+  unread: number | null;
+}) {
+  const markTapped = useMarkTapped(item.href);
+  const Icon = ICONS[item.icon];
+  return (
+    <Link
+      href={item.href}
+      onClick={markTapped}
+      aria-label={
+        item.href === "/messages" ? withCount(item.label, unread) : item.label
+      }
+      aria-current={isCurrent ? "page" : undefined}
+      className={cn(
+        "relative flex min-h-12 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-[10px] text-fg-muted min-[30rem]:min-h-14",
+        // In far enough to clear the current one's line. Corners tighten on the
+        // way in, so 10px here draws 6px.
+        "focus-visible:-outline-offset-6",
+        isCurrent &&
+          "text-fg-default before:absolute before:inset-x-0 before:top-[-1px] before:h-0.5 before:bg-tab-indicator",
+      )}
+    >
+      <span className="relative">
+        <Icon aria-hidden className="size-6 min-[30rem]:size-5" />
+        <MessagesBadge href={item.href} />
+      </span>
+      <span
+        className={cn(
+          "hidden text-xs leading-4.5 font-medium min-[30rem]:block",
+          isCurrent && "font-semibold",
+        )}
+      >
+        {item.label}
+      </span>
+    </Link>
   );
 }

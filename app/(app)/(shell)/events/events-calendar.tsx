@@ -1064,7 +1064,7 @@ function FilterSheet({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-backdrop" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90vh,calc(100dvh-var(--toast-room,0px)))] flex-col overflow-y-auto rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-4 shadow-overlay"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90vh,calc(100dvh-var(--toast-room,0px)))] flex-col overflow-y-auto rounded-t-lg border-t border-border-default bg-canvas pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-overlay"
         >
           <span
             aria-hidden
@@ -3097,7 +3097,7 @@ function SubscribedPopover({
           <Dialog.Content
             aria-describedby={undefined}
             onCloseAutoFocus={onCloseAutoFocus}
-            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90vh,calc(100dvh-var(--toast-room,0px)))] flex-col overflow-y-auto rounded-t-lg border-t border-border-default bg-canvas p-4 shadow-overlay"
+            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90vh,calc(100dvh-var(--toast-room,0px)))] flex-col overflow-y-auto rounded-t-lg border-t border-border-default bg-canvas p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-overlay"
           >
             {noteOpener}
             <div className="flex items-start gap-2">

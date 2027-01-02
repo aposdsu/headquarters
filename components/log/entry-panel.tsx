@@ -85,7 +85,7 @@ export function EntryPanel({
   return (
     <aside
       aria-label={title}
-      className="fixed inset-y-0 right-0 z-40 flex w-[min(480px,100vw)] flex-col border-l border-border-default bg-canvas shadow-overlay motion-safe:animate-in motion-safe:duration-200 motion-safe:ease-out motion-safe:slide-in-from-right"
+      className="fixed inset-y-0 right-0 z-40 flex w-[min(480px,100vw)] flex-col border-l border-border-default bg-canvas shadow-overlay motion-safe:animate-in motion-safe:slide-in-from-right motion-safe:[--tw-duration:var(--motion-open-duration)] motion-safe:[--tw-ease:var(--motion-open-ease)]"
     >
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border-default px-2">
         <button

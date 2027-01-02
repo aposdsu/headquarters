@@ -8,7 +8,6 @@ import { isCalendarDate } from "@/lib/calendar-steps";
 import { saysPhone } from "@/lib/device";
 import { wallInstant } from "@/lib/event-reminder";
 import { SHOW_COOKIE, SUMMARY_COOKIE } from "@/lib/events-cookies";
-import { SkeletonRows } from "@/components/ui/skeleton";
 import { getPreference, preferenceFrom } from "@/server/preferences";
 import { getCalendarView } from "@/server/actions/calendar-view";
 import {
@@ -39,6 +38,7 @@ import { capFigure } from "../requirements/figures";
 import { DraftsDrawer, type DraftRow } from "./drafts-drawer";
 import { draftSummary } from "./draft-form";
 import { EventsCalendar } from "./events-calendar";
+import { ListSkeleton } from "./list-skeleton";
 import {
   FiltersToggle,
   SummaryProvider,
@@ -194,22 +194,6 @@ function dateLine(date: string, time: number | null, timeZone: string) {
   return time === null
     ? day
     : `${day} · ${formatChapterTime(at, timeZone, "h:mm a")}`;
-}
-
-/** Loading state: 3 skeleton rows in two day boxes. */
-function ListSkeleton() {
-  return (
-    <div className="flex flex-col gap-4" aria-busy>
-      {[[60, 45], [70]].map((widths, i) => (
-        <section
-          key={i}
-          className="overflow-hidden rounded-md border border-border-default bg-canvas"
-        >
-          <SkeletonRows widths={widths} />
-        </section>
-      ))}
-    </div>
-  );
 }
 
 /** "May 14", for a day written "2027-05-14". */
