@@ -48,6 +48,7 @@ import {
   TABLE_ONLY,
 } from "./attendance-head";
 import { ReopenEvent } from "./reopen-event";
+import { plural } from "@/lib/counted-words";
 
 // The Close event page: one list of everyone signed up or checked in, each
 // approved, rejected or excused (saved as the closer goes), with their
@@ -129,9 +130,6 @@ function failed(result: Result | null, fallback: string) {
     (result && !result.ok && result.fieldErrors?.[""]?.[0]) || fallback,
   );
 }
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 
 export function ClosingScreen({ data }: { data: ClosingData }) {
   const [rows, setRows] = useState(data.rows);
