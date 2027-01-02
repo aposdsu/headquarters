@@ -309,10 +309,8 @@ test("Confirm only the calendar's own editors can approve a suggestion on it", a
     await shot(mine, testInfo, "service-editor-sees-suggestion");
 
     const other = await as(browser, w.fellowshipEditor.email);
-    const answer = await other.goto("/approvals");
-    if (answer?.status() !== 404) {
-      await expect(other.getByText(title)).toHaveCount(0);
-    }
+    await other.goto("/approvals");
+    await expect(other.getByText(title)).toHaveCount(0);
   } finally {
     await restore();
   }
