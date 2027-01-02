@@ -5884,6 +5884,12 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - a chat stays readable, its box replaced by "Messages are paused until 5:00 PM. The app reached today's limit for messages. What you typed is kept.";
 - the time is always in the chapter's time zone, and it comes back by itself.
 
+**Too many lists and chats opened in a day.** The service allows 2,000 a day, opening the list and opening a chat each counting one, and past it refuses until the reset. That is a limit, not a failure, so it never says "Couldn't load":
+- the list, when it has nothing loaded: an attention band, "You've opened a lot of chats today. You can open more after 5:00 PM. Nothing you typed is lost.";
+- opening a chat that isn't loaded: the chat area says "You can't open this chat right now. You can open more after 5:00 PM. Nothing you typed is lost.";
+- "Try again" isn't offered, because it would fail until the reset; it comes back by itself at the time shown, in the chapter's time zone;
+- the list and chats already loaded stay readable, and what was typed in them is kept.
+
 **The privacy notice's section** (a draft for Kingsley to approve before it's used). It goes into `content/privacy-notice.md` after Push notifications, with a new "Last updated" date. It shows only while Messages is on for everyone or for the person reading, and so do the lines under it. Each fact has to be true of what's built on the day it shows: one about a part that isn't there yet waits for that part. Members are told in the app before Messages is switched on, as the notice promises.
 
 > ### Private messages
