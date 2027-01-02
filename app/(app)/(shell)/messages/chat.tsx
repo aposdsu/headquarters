@@ -31,6 +31,7 @@ import { readUpTo, rowsOf, type Row } from "./rows";
 import {
   ConnectionBand,
   CouldNotLoad,
+  OpenedTooMany,
   Nothing,
   SkeletonBubbles,
   StillLoading,
@@ -79,6 +80,7 @@ export function Chat({
   const { model, nav, parts } = useMessages();
   const room = useModel((state) => state.rooms[chatId]);
   const chat = useModel((state) => state.chats[chatId]);
+  const looksUntil = useModel((state) => state.looksUntil);
 
   if (room?.load === "not-found") {
     return (
@@ -116,13 +118,15 @@ export function Chat({
         <Header chat={chat} open={reached} />
         <ConnectionBand over="chat" />
         {load === "failed" ? (
-          <CouldNotLoad
-            what="this chat"
-            onRetry={() => {
-              model.reconnect();
-              model.open(chatId);
-            }}
-          />
+          (looksUntil !== null && <OpenedTooMany over="chat" />) || (
+            <CouldNotLoad
+              what="this chat"
+              onRetry={() => {
+                model.reconnect();
+                model.open(chatId);
+              }}
+            />
+          )
         ) : load === "closed" ? (
           <Nothing title={RESTORING.title}>{RESTORING.next}</Nothing>
         ) : load !== "ready" || !chat || !room ? (

@@ -223,6 +223,7 @@ export function createModel({
       rooms,
       you: event.you,
       unread: event.unread,
+      looksUntil: null,
       list: {
         ...state.list,
         load: "ready",
@@ -319,6 +320,7 @@ export function createModel({
     opened.answered = true;
     const moves = around ? !answered : before.newer !== "none";
     set({
+      looksUntil: null,
       chats: { ...state.chats, [chat.chatId]: chat },
       unsent: withoutSent(event.items),
     });
@@ -541,9 +543,25 @@ export function createModel({
     setChat({ ...chat, you });
   }
 
+  /** When the day's openings are back: asks again for what was refused. */
+  function openedAgain() {
+    set({ looksUntil: null });
+    if (state.list.load === "failed") loadList({ fresh: true });
+    const chatId = opened?.chatId;
+    if (chatId && state.rooms[chatId]?.load === "failed")
+      openChat(chatId, opened?.around);
+  }
+
   function onRefused(event: EventOf<"refused">) {
     const { requestId, why, until } = event;
     if (requestId === null) return;
+    if (why === "too-fast" && until !== undefined) {
+      set({ looksUntil: until });
+      // Never sooner than a minute: a member's clock can be ahead of the
+      // service's, and asking again at once would be refused the same way.
+      const wait = Math.max(until - now() + 1_000, ASK_AGAIN_MS);
+      after("looks", [[wait, openedAgain]]);
+    }
     if (requestId === listing.id) {
       clearTimers("list");
       if (listing.first && state.list.load !== "ready")
