@@ -2127,6 +2127,40 @@ export const calendarEditors = pgTable(
 );
 
 /**
+ * Who can suggest events on a calendar, for its editors to approve: whole
+ * kinds of member, never single people. Only used while the chapter has
+ * suggesting on.
+ */
+export const calendarSuggesters = pgTable(
+  "calendar_suggesters",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    calendarId: uuid("calendar_id")
+      .notNull()
+      .references(() => calendars.id, { onDelete: "cascade" }),
+    accountTypeId: uuid("account_type_id").references(() => accountTypes.id, {
+      onDelete: "cascade",
+    }),
+    groupId: uuid("group_id").references(() => groups.id, {
+      onDelete: "cascade",
+    }),
+    positionId: uuid("position_id").references(() => positions.id, {
+      onDelete: "cascade",
+    }),
+  },
+  (t) => [
+    check(
+      "calendar_suggesters_one",
+      sql`num_nonnulls(${t.accountTypeId}, ${t.groupId}, ${t.positionId}) = 1`,
+    ),
+    uniqueIndex("calendar_suggesters_who").on(
+      t.calendarId,
+      sql`coalesce(${t.accountTypeId}, ${t.groupId}, ${t.positionId})`,
+    ),
+  ],
+);
+
+/**
  * HQ's read-only copy of a subscribed calendar's events, from 30 days back to
  * 6 months ahead, replaced as Google's copy changes.
  */

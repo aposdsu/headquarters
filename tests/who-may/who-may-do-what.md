@@ -109,7 +109,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | POST /api/check-in | The member HQ gave the pass to, from a code on the organiser's screen |
 | POST /api/error-check | System admin |
 | POST /api/event-minutes/check | The event's organiser and chairs, its calendar's editors, and Edit all calendars, and Manage shared files, for an event they can see |
-| POST /api/events/draft | The calendar's editors and Edit all calendars, and Suggest events |
+| POST /api/events/draft | The calendar's editors and Edit all calendars, and whoever can suggest on the calendar |
+| POST /api/events/sidebars | Everyone signed in |
+| POST /api/events/view | Everyone signed in |
 | POST /api/jobs/deliver | HQ's own schedule, by its signature; no sign-in |
 | POST /api/jobs/sweep | HQ's own schedule, by its signature; no sign-in |
 | POST /api/messages/events | Whoever is in the chat |
@@ -169,6 +171,9 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | budgets.updateBudget | Manage the ledger |
 | bugs.bugReportStatus | Everyone signed in |
 | bugs.reportBug | Everyone signed in |
+| calendar-suggesters.changeSuggesters | The calendar's editors, Edit all calendars, and Manage calendars |
+| calendar-suggesters.describeSuggestingOff | Manage calendars |
+| calendar-suggesters.setSuggestingEvents | Manage calendars |
 | calendar-view.saveCalendarView | Everyone signed in |
 | calendar-view.setCalendarColor | Manage calendars; for a requirement's calendar, Set requirements |
 | calendar-view.setCalendarHidden | The member themself, in their own view |
@@ -239,7 +244,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | event-chats.join | Whoever is signed up for the event, and its organiser and chairs |
 | event-drafts.describeEventDraft | The draft's maker |
 | event-drafts.discardEventDraft | The draft's maker |
-| event-drafts.saveEventDraft | The calendar's editors and Edit all calendars, and Suggest events |
+| event-drafts.saveEventDraft | The calendar's editors and Edit all calendars, and whoever can suggest on the calendar |
 | event-files.addEventFiles | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
 | event-files.discardEventUpload | The member who uploaded it |
 | event-files.removeEventFile | The event's organiser and chairs, its calendar's editors, and Edit all calendars |
@@ -252,7 +257,7 @@ Built by `pnpm who-may` from the code and from `tests/who-may/areas/`. Don't edi
 | events.cancelEvent | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
 | events.cancelEventSignUp | The member themself, from an event they can see |
 | events.changeEvent | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
-| events.createEvent | The calendar's editors and Edit all calendars; Suggest events too, on a calendar they can see, waiting for approval |
+| events.createEvent | The calendar's editors and Edit all calendars; whoever can suggest on the calendar too, if they can see it, waiting for approval |
 | events.deleteEvent | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
 | events.describeEventCancel | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |
 | events.describeEventDelete | Whoever can edit the event: its calendar's editors, Edit all calendars, and its organiser and chairs when the chapter lets them |

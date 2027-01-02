@@ -97,7 +97,8 @@ async function contentProblem(page: Page, width: Width, where: string) {
 }
 
 const pages = (made: Awaited<ReturnType<typeof arrange>>): Visit[] => [
-  { name: "Closing queue", path: "/closing-queue", width: "whole" },
+  { name: "Approvals", path: "/approvals", width: "whole" },
+  { name: "Tasks", path: "/tasks", width: "lists" },
   {
     name: "Closing an event",
     path: `/events/${made.eventId}/close`,
@@ -144,7 +145,7 @@ test("Confirm in a wide window the title line and its line reach the right margi
   await signIn(context, SEEDED.admin);
 
   const bars: { path: string; button?: RegExp }[] = [
-    { path: "/closing-queue" },
+    { path: "/approvals" },
     { path: "/settings/chapter/account-types" },
     { path: "/announcements/manage", button: /^New announcement$/ },
     { path: "/requirements", button: /^New (requirement|task)$/ },

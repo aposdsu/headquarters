@@ -359,6 +359,12 @@ test("Confirm a clash shows in Month as a mark on the entry and in the popover n
   }
 });
 
+/** The right-hand box, which holds the member's sign-ups and free time. */
+const rightColumn = (page: Page) =>
+  page.getByRole("complementary").filter({
+    has: page.getByRole("heading", { name: /^Fits your free time/ }),
+  });
+
 test("Confirm List's Fits your free time puts the events for what the member is most behind on first, with a line above the first row saying why, and the line isn't in All events", async ({
   browser,
 }, testInfo) => {
@@ -395,8 +401,9 @@ test("Confirm the Fits your free time box on a large screen lists the suggestion
   test.skip(onPhone(), "The box is for tablet and desktop");
   const s = await suggestions(browser);
   try {
+    await s.page.setViewportSize({ width: 1700, height: 900 });
     await open(s.page, "month");
-    const column = s.page.getByRole("complementary");
+    const column = rightColumn(s.page);
     const heading = column.getByRole("heading", {
       name: /^Fits your free time/,
     });
@@ -438,6 +445,7 @@ test("Confirm the why line is left out when no suggestion gives credit for what 
   });
   const me = await connectedMember(browser, [{ calendar: owed }]);
   try {
+    if (!onPhone()) await me.page.setViewportSize({ width: 1700, height: 900 });
     await open(me.page, "list");
     await chooseShow(me.page, "Fits your free time");
     await expect(main(me.page).getByText(`Anything ${t}`)).toBeVisible();
@@ -445,7 +453,7 @@ test("Confirm the why line is left out when no suggestion gives credit for what 
       main(me.page).getByText(/events first, because you're behind/),
     ).toHaveCount(0);
     if (!onPhone()) {
-      const column = me.page.getByRole("complementary");
+      const column = rightColumn(me.page);
       await expect(
         column.getByRole("heading", { name: /^Fits your free time/ }),
       ).toBeVisible();
@@ -471,6 +479,7 @@ test("Confirm a member who hasn't connected is invited to connect where the sugg
       .or(scope.getByRole("button", { name: "Connect Google Calendar" }))
       .first();
   try {
+    if (!onPhone()) await page.setViewportSize({ width: 1700, height: 900 });
     await open(page, "list");
     await chooseShow(page, "Fits your free time");
     await expect(main(page).getByText(invitation)).toBeVisible();
@@ -479,7 +488,7 @@ test("Confirm a member who hasn't connected is invited to connect where the sugg
       page.getByText(/events first, because you're behind/),
     ).toHaveCount(0);
     if (!onPhone()) {
-      const column = page.getByRole("complementary");
+      const column = rightColumn(page);
       await expect(column.getByText(invitation)).toBeVisible();
       await expect(connectLink(column)).toBeVisible();
     }

@@ -8,6 +8,11 @@ import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { canSeeCalendar } from "@/server/audience";
 import { listCalendarEditors } from "@/server/calendar-editors";
+import {
+  listCalendarSuggesters,
+  loadSuggesterChoices,
+  suggestingOn,
+} from "@/server/calendar-suggesters";
 import { getChapterSettings } from "@/server/chapter-settings";
 import {
   getCalendar,
@@ -32,6 +37,7 @@ import {
   loadEditorChoices,
 } from "../form-data";
 import { WhoCanEdit } from "../who-can-edit";
+import { WhoCanSuggest } from "../who-can-suggest";
 import { audienceWords } from "../who-can-see";
 
 // Settings › Chapter › Calendars › one calendar: a chapter calendar's form,
@@ -104,10 +110,30 @@ export default async function CalendarPage({
       />
     </div>
   );
+  // Who can suggest belongs to suggesting: off, no calendar shows it.
+  const whoSuggests =
+    eventsOn && !calendar.subscribed && (await suggestingOn(db)) ? (
+      <div className="mt-6">
+        <WhoCanSuggest
+          calendar={{ id: calendar.id, name: calendar.name }}
+          suggesters={await listCalendarSuggesters(db, calendar.id)}
+          choices={(await loadSuggesterChoices(db)).map((c) => ({
+            id: c.id,
+            name: c.name,
+            initials: "",
+            detail: c.line,
+            note: c.includes,
+            kind: c.kind,
+          }))}
+          canChange={manages || edits}
+        />
+      </div>
+    ) : null;
   const editors = (
     <>
       {share}
       {whoEdits}
+      {whoSuggests}
     </>
   );
   const opening = openingOf(calendar);

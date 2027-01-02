@@ -1,5 +1,5 @@
 // Suggested events, screens: suggesting from the event form, approving from the
-// Closing queue and declining with a reason. What a suggestion is hidden from,
+// Approvals page and declining with a reason. What a suggestion is hidden from,
 // and who may do what, is in suggested-events.test.ts.
 //
 // Every test makes its own members, requirement and event, tagged, so parallel
@@ -25,6 +25,7 @@ import { formatChapterTime } from "../../server/chapter-time.ts";
 import { officer, tag } from "./closing-helpers";
 import { execMemberId } from "./events-helpers";
 import { click, control, isPhone, needsDatabase, shot } from "./shell-helpers";
+import { letMemberSuggest, makeSuggester } from "./suggester-helpers";
 import { expectInfoButton, expectShown } from "./tooltip-helpers";
 
 needsDatabase();
@@ -46,7 +47,7 @@ async function as(browser: Browser, email: string): Promise<Page> {
 }
 
 async function people(t: string) {
-  const suggester = await officer(`Suggest${t}`, "suggest-events");
+  const suggester = await makeSuggester(`Suggest${t}`);
   const editor = await officer(`Approve${t}`, "edit-all-calendars");
   const member = await officer(`Member${t}`);
   return { suggester, editor, member };
@@ -82,6 +83,9 @@ async function suggestion(
   repeat?: { every: number; unit: "week"; ends: { after: number } },
 ) {
   const day = await dayAhead();
+  const { id: requirementId } = await requirement(t);
+  // The requirement made a calendar, so let them suggest on it too.
+  await letMemberSuggest(memberId);
   const made = await createEvent(
     getDb(),
     { memberId },
@@ -90,9 +94,7 @@ async function suggestion(
       starts: `${day}T12:00`,
       ends: `${day}T14:00`,
       repeat,
-      attendCredit: [
-        { requirementId: (await requirement(t)).id, credit: "1h" },
-      ],
+      attendCredit: [{ requirementId, credit: "1h" }],
     },
   );
   if (!made.ok) throw new Error(JSON.stringify(made));
@@ -129,6 +131,8 @@ test("Confirm a member who may only suggest submits an event from the form, sees
   const t = tag();
   const { suggester, member } = await people(t);
   const needed = await requirement(t);
+  // The requirement made a calendar, so let them suggest on it too.
+  await letMemberSuggest(suggester.id);
   const title = `Movie night ${t}`;
   const page = await as(browser, suggester.email);
 
@@ -217,7 +221,7 @@ test("Confirm the suggester's event list marks it Waiting for approval and says 
   );
 });
 
-test("Confirm an officer approves a suggestion from the Closing queue's Waiting for approval box", async ({
+test("Confirm an officer approves a suggestion from the Approvals page", async ({
   browser,
 }, testInfo) => {
   const t = tag();
@@ -230,21 +234,18 @@ test("Confirm an officer approves a suggestion from the Closing queue's Waiting 
   await passed(gone);
   const page = await as(browser, editor.email);
 
-  await page.goto("/closing-queue");
-  await expect(
-    page.getByRole("heading", { name: "Waiting for approval" }),
-  ).toBeVisible();
+  await page.goto("/approvals");
   const row = main(page).getByRole("link", { name: new RegExp(title) });
   await expect(row).toContainText(`Suggested by Pat Suggest${t}`);
   await expect(main(page).getByText(goneTitle)).toHaveCount(0);
   await shot(page, testInfo, "waiting-box");
   await click(row);
   // Phones open the event page; tablet and desktop open it in a panel beside
-  // the queue, with Approve and Decline… in its footer.
+  // the list, with Approve and Decline… in its footer.
   await expect(page).toHaveURL(
     isPhone(page)
       ? new RegExp(`/events/${id}$`)
-      : new RegExp(`/closing-queue\\?(.*&)?event=${id}`),
+      : new RegExp(`/approvals\\?(.*&)?open=suggested-events(:|%3A)${id}`),
   );
   await expect(visible(page, "suggested this event on")).toBeVisible();
   await expect(visible(page, "until you approve it.")).toBeVisible();
@@ -346,7 +347,7 @@ test("Confirm an officer declines a suggestion with a reason, and the suggester 
     .update(events)
     .set({ suggestedByMemberId: null })
     .where(eq(events.id, orphan));
-  await page.goto("/closing-queue");
+  await page.goto("/approvals");
   const row = main(page).getByRole("link", { name: new RegExp(orphanTitle) });
   await expect(row).toContainText("Suggested by A former member");
   await click(row);

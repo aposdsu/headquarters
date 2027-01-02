@@ -505,11 +505,11 @@ describe("finishing setup", () => {
     });
     const [suggest] = await db
       .insert(roles)
-      .values({ name: "Suggests events" })
+      .values({ name: "Closes events" })
       .returning();
     await db
       .insert(rolePermissions)
-      .values({ roleId: suggest.id, permission: "suggest-events" });
+      .values({ roleId: suggest.id, permission: "close-events" });
     const all = async () => (await gaps())[0].missing.map((m) => m.all);
     await db.insert(grants).values({
       roleId: suggest.id,

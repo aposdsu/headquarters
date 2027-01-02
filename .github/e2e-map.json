@@ -44,11 +44,14 @@
     "page-search-rows"
   ],
   "app/(app)/(shell)/calendar": ["ended-session-links", "events-calendar"],
-  "app/(app)/(shell)/closing-queue": [
+  "app/(app)/(shell)/approvals": [
+    "approvals",
     "closing",
     "closing-queue",
+    "details-panel-closing-queue",
     "suggested-events"
   ],
+  "app/(app)/(shell)/closing-queue": ["approvals", "closing-queue"],
   "app/(app)/(shell)/events": [
     "buttons-and-dialogs",
     "calendar-connection",
@@ -401,6 +404,8 @@
     "store"
   ],
   "app/(app)/(shell)/tasks": [
+    "closing-queue",
+    "details-panel-closing-queue",
     "ended-session-links",
     "form-review",
     "form-sections",
@@ -641,12 +646,13 @@
     "keep-unsaved-work"
   ],
   "server/subscribed-calendars.ts": ["subscribed-calendars"],
-  "server/actions/closing.ts": ["closing", "closing-queue"],
+  "server/actions/closing.ts": ["closing", "closing-queue", "approvals"],
   "server/actions/google-calendar.ts": [
     "calendar-connection",
     "calendar-sharing",
     "member-calendar-copies"
   ],
   "server/google/calendar-share.ts": ["calendar-sharing"],
-  "server/closing.ts": ["closing", "closing-queue"]
+  "server/closing.ts": ["closing", "closing-queue", "approvals"],
+  "server/approvals.ts": ["approvals", "details-panel-closing-queue", "suggested-events"]
 }

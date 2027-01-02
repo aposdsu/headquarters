@@ -9,6 +9,7 @@ import { execMemberId } from "./events-helpers";
 import { note, openNotifications, row } from "./notifications-helpers";
 import { THIS_TERM, makeMember, tag } from "./roster-helpers";
 import { needsDatabase } from "./shell-helpers";
+import { makeSuggester } from "./suggester-helpers";
 
 // A notification that links to an ordinary event page opens that page in the
 // details panel on tablet and desktop, with its main action (Sign up) in the
@@ -92,7 +93,7 @@ test.describe(
       page,
     }) => {
       const t = tag();
-      const suggester = await officer(`Suggest${t}`, "suggest-events");
+      const suggester = await makeSuggester(`Suggest${t}`);
       const editor = await officer(`Approve${t}`, "edit-all-calendars");
       const title = `Movie night ${t}`;
       const id = await suggestedEvent(suggester.id, title);

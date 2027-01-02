@@ -241,7 +241,7 @@ export const seedRoles = {
     defaultPermissions("event-organiser"),
   ),
   treasurer: role(4, "Treasurer money", defaultPermissions("treasurer")),
-  members: role(5, "Members", ["suggest-events"]),
+  members: role(5, "Members", []),
 };
 
 /** The made-up password every seeded account signs in with. Never a real one. */

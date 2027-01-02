@@ -21,6 +21,7 @@ import {
   main,
   makeCalendarEvent,
   open,
+  openFilter,
 } from "./events-calendar-helpers";
 
 // Connecting Google Calendar and seeing your own events, the screens. The
@@ -34,6 +35,9 @@ import {
 // Filter panel's rows are checkboxes (or menu checkbox items).
 
 const SETTINGS = "/settings/google-calendar";
+
+// How long a step that goes to the server and redraws may take.
+const SAVED = 20_000;
 
 const shot = (page: Page, info: TestInfo) =>
   page.screenshot({ path: info.outputPath(`${info.title.slice(0, 60)}.png`) });
@@ -52,14 +56,6 @@ async function click(target: Locator) {
 const eventRow = (page: Page, title: string) =>
   page.getByRole("listitem").filter({ hasText: title });
 
-/** The Filter panel: "Filter" on tablets and desktops, "View and filter" on phones. */
-async function openFilter(page: Page) {
-  await click(page.getByRole("button", { name: /^(View and filter|Filter)/ }));
-  // Scoped to the panel: desktop's column also offers Connect Google Calendar.
-  const panel = page.getByRole("dialog", { name: /^(View and filter|Filter)/ });
-  await expect(panel).toBeVisible();
-  return panel;
-}
 const calendarBox = (scope: Page | Locator, name: string) =>
   scope
     .getByRole("checkbox", { name })
@@ -152,7 +148,8 @@ test("Confirm a member who hasn't connected is offered Connect Google Calendar i
   ).toBeVisible();
   await shot(page, info);
   await click(button(panel, "Connect Google Calendar"));
-  await expect(page).toHaveURL(new RegExp(SETTINGS));
+  // A first visit to the settings page can take a while to open.
+  await expect(page).toHaveURL(new RegExp(SETTINGS), { timeout: SAVED });
   await expect(page.getByText("Google Calendar isn't connected")).toBeVisible();
 });
 
@@ -257,7 +254,10 @@ test("Confirm hiding a calendar in the Events filter stops its events showing, a
   ).toBeVisible();
   await click(calendarBox(panel, "CS classes"));
   await page.keyboard.press("Escape");
-  await expect(page.getByText("CS 210 lab")).toHaveCount(0);
+  // Saving and redrawing the list is a round trip to the server.
+  await expect(page.getByText("CS 210 lab")).toHaveCount(0, {
+    timeout: SAVED,
+  });
   await expect(eventRow(page, "Dentist visit")).toBeVisible();
   await shot(page, info);
 
@@ -347,7 +347,10 @@ test("Confirm when Google is down the Events page says the calendar couldn't be 
   // Google is back: Try again shows the events.
   await setMode(m.address, "ok");
   await click(page.getByRole("button", { name: "Try again" }));
-  await expect(eventRow(page, "Dentist visit")).toBeVisible();
+  // HQ asks Google again, which can take a few seconds.
+  await expect(eventRow(page, "Dentist visit")).toBeVisible({
+    timeout: SAVED,
+  });
   await expect(
     page.getByText(
       "Couldn't load your Google Calendar. Chapter events are still here.",
@@ -371,6 +374,9 @@ async function expectCantTellWhatFits(
   const event = await makeCalendarEvent();
   // HQ may retry Google for a few seconds before giving up.
   const slow = { timeout: 20_000 };
+  // The right-hand box gives way below a wide window.
+  if (!info.project.name.startsWith("phone"))
+    await page.setViewportSize({ width: 1700, height: 900 });
   await open(page, "list");
   await expect(page.getByText(flash)).toBeVisible(slow);
   await expect(main(page).getByText(event.title)).toBeVisible();
@@ -386,7 +392,9 @@ async function expectCantTellWhatFits(
     ).toHaveCount(0);
     await expect(main(page).getByText(event.title), view).toHaveCount(0);
     if (!info.project.name.startsWith("phone")) {
-      const column = page.getByRole("complementary");
+      const column = page.getByRole("complementary").filter({
+        has: page.getByRole("heading", { name: /^Fits your free time/ }),
+      });
       await expect(
         column.getByRole("heading", { name: /^Fits your free time/ }),
       ).toBeVisible();

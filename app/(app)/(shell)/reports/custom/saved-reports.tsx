@@ -42,10 +42,14 @@ export function SavedReports({ reports }: { reports: SavedReport[] }) {
     action: () => Promise<{ ok: boolean }>,
     failed: string,
   ) {
-    const result = await call(action(), { failed, toastRefusal: true });
-    if (!result?.ok) return false;
-    router.refresh();
-    return true;
+    const result = await call(action(), {
+      failed,
+      toastRefusal: true,
+      after: (answer) => {
+        if (answer.ok) router.refresh();
+      },
+    });
+    return result?.ok === true;
   }
 
   const share = (r: SavedReport, shared: boolean) =>

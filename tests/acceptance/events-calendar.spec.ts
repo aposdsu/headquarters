@@ -60,7 +60,10 @@ import {
   closeContext,
   closeFilter,
   currentView,
+  expectFilterCount,
   filterButton,
+  filterEntry,
+  filtersSidebar,
   main,
   makeCalendar,
   makeCalendarEvent,
@@ -164,10 +167,12 @@ const messagesBar = (page: Page) =>
 
 /** What the calendar may reach down to: the bar's top, or the screen's bottom. */
 async function bottomEdge(page: Page) {
+  // Events has no bar at the bottom; its Messages button is in the sidebar at
+  // the top, and isn't an edge to end above.
   const bar = messagesBar(page);
-  return (await bar.count())
-    ? { bar: true, y: (await bar.boundingBox())!.y }
-    : { bar: false, y: page.viewportSize()!.height };
+  const height = page.viewportSize()!.height;
+  const y = (await bar.count()) ? (await bar.boundingBox())!.y : height;
+  return y > height / 2 ? { bar: true, y } : { bar: false, y: height };
 }
 
 /**
@@ -263,7 +268,9 @@ test("Confirm the toolbar is one aligned row of equal-height controls on a large
     await open(page, "month");
     const names = isPhone(page)
       ? ["Previous", "Next", "Today", "View and filter"]
-      : ["Today", "Previous", "Next", "Filter"];
+      : ["Today", "Previous", "Next"];
+    // A computer has the filters sidebar where a phone has its button.
+    if (!isPhone(page)) await expect(filtersSidebar(page)).toBeVisible();
     for (const name of names)
       await expect(
         page
@@ -364,10 +371,8 @@ test("Confirm the Filter panel holds Show with counters, then Calendars in the a
       again.getByRole("menuitemradio", { name: /^Your sign-ups/ }),
     );
     await closeFilter(page);
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-      { timeout: 30_000 },
-    );
+    await expectFilterCount(page, 2, { timeout: 30_000 });
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
   } finally {
     await closeContext(context);
   }
@@ -381,7 +386,7 @@ test("Confirm a second filter change made while the first is still saving shows 
   const { context, page } = await asNewMember(browser, "Quick");
   try {
     await open(page, "list");
-    await expect(filterButton(page)).toBeVisible();
+    await expect(filterEntry(page)).toBeVisible();
     // Hold every save on its way to the server, so the first change is still
     // saving when the second is made.
     await page.route("**/*", async (route) => {
@@ -402,22 +407,14 @@ test("Confirm a second filter change made while the first is still saving shows 
     await closeFilter(page);
     // Well under the hold: the choice shows without waiting for the saves.
     const shortly = { timeout: 3_000 };
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-      shortly,
-    );
+    await expectFilterCount(page, 2, shortly);
     await expect(showChip(page, "Your sign-ups")).toBeVisible(shortly);
     // After the saves finish, and after a reload, both are still on.
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-      { timeout: 30_000 },
-    );
+    await expectFilterCount(page, 2, { timeout: 30_000 });
     await expect(page).toHaveURL(/show=signed-up/, { timeout: 30_000 });
     await page.unroute("**/*");
     await page.reload();
-    await expect(filterButton(page)).toHaveAccessibleName(
-      isPhone(page) ? "View and filter, 2 on" : "Filter 2",
-    );
+    await expectFilterCount(page, 2);
     await expect(showChip(page, "Your sign-ups")).toBeVisible();
   } finally {
     await closeContext(context);
@@ -600,8 +597,10 @@ test("Confirm a large screen has a column of Your sign-ups and Fits your free ti
       .where(eq(members.email, g.email));
     for (const e of made)
       await signUpForEvent(getDb(), { memberId: me!.id }, { id: e.id });
+    // At the default window the right column gives way to a popover.
+    await wide(page);
     await open(page, "month");
-    const column = page.getByRole("complementary");
+    const column = rightColumn(page);
     await expect(
       column.getByRole("heading", { name: /^Your sign-ups/ }),
     ).toContainText("6");
@@ -636,11 +635,12 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
   test.skip(onPhone(), "Phones have no column and no button");
   const { context, page } = await asNewMember(browser, "Hide column");
   try {
+    await wide(page);
     await open(page, "month");
-    await expect(page.getByRole("complementary")).toBeVisible();
+    await expect(rightColumn(page)).toBeVisible();
     await clickUntil(
       page.getByRole("button", { name: `Hide ${column()}` }),
-      () => expect(page.getByRole("complementary")).toHaveCount(0),
+      () => expect(rightColumn(page)).toHaveCount(0),
     );
     await expect(
       page.getByRole("button", { name: `Show ${column()}` }),
@@ -649,10 +649,10 @@ test("Confirm the labelled Hide sign-ups and free time button hides the column, 
     await expect(
       page.getByRole("button", { name: `Show ${column()}` }),
     ).toBeVisible();
-    await expect(page.getByRole("complementary")).toHaveCount(0);
+    await expect(rightColumn(page)).toHaveCount(0);
     await clickUntil(
       page.getByRole("button", { name: `Show ${column()}` }),
-      () => expect(page.getByRole("complementary")).toBeVisible(),
+      () => expect(rightColumn(page)).toBeVisible(),
     );
   } finally {
     await closeContext(context);
@@ -733,6 +733,7 @@ test("Confirm Hide sign-ups and free time is in the page header 8px before New e
   test.skip(onPhone(), "Phones have no column and no button");
   const { context, page } = await signedInPage(browser, SEEDED.exec);
   try {
+    await wide(page);
     await open(page, "month");
     await expect(
       page.getByRole("heading", { name: /^Your sign-ups/ }),
@@ -750,11 +751,12 @@ test("Confirm Show sign-ups and free time is in the page header too when the col
   test.skip(onPhone(), "Phones have no column and no button");
   const { context, page } = await asNewMember(browser, "Show in header");
   try {
+    await wide(page);
     await open(page, "month");
     await expectButtonInHeader(page, `Hide ${column()}`, false);
     await clickUntil(
       page.getByRole("button", { name: `Hide ${column()}` }),
-      () => expect(page.getByRole("complementary")).toHaveCount(0),
+      () => expect(rightColumn(page)).toHaveCount(0),
     );
     await expectButtonInHeader(page, `Show ${column()}`, false);
     await shot(page, testInfo, "show-button-in-header");
@@ -1125,10 +1127,12 @@ test("Confirm every view marks a cancelled event and offers no sign-up for it", 
         name: named(mine.title),
       });
       await expect(entry, view).toBeVisible();
-      expect(
-        await struckThrough(entry.getByText(mine.title, { exact: true })),
-        `struck through in ${view}`,
-      ).toBe(true);
+      await expect
+        .poll(
+          () => struckThrough(entry.getByText(mine.title, { exact: true })),
+          { message: `struck through in ${view}` },
+        )
+        .toBe(true);
       await shot(page, testInfo, `cancelled-${view}`);
     }
 
@@ -1139,7 +1143,11 @@ test("Confirm every view marks a cancelled event and offers no sign-up for it", 
       const grid = page.getByRole("grid");
       const title = (t: string) => grid.getByText(t, { exact: true });
       await expect(title(mine.title)).toBeVisible();
-      expect(await struckThrough(title(mine.title))).toBe(true);
+      await expect
+        .poll(() => struckThrough(title(mine.title)), {
+          message: "struck through in month",
+        })
+        .toBe(true);
       expect(await struckThrough(title(on.title))).toBe(false);
       await shot(page, testInfo, "cancelled-month");
       return;
@@ -1619,8 +1627,15 @@ test("Confirm at tablet width the toolbar fits one row with the month or the wee
       await page.setViewportSize({ width: 1280, height: 800 });
       await expect(period(page)).toHaveText(title);
       await expect.poll(yearWidth).toBeGreaterThan(1);
+      // A computer has the filters sidebar, not the Filter button the row holds.
+      await expect(filtersSidebar(page)).toBeVisible();
       await expect
-        .poll(async () => (await toolbar(page)).views.height)
+        .poll(
+          async () =>
+            (await main(page)
+              .getByRole("radiogroup", { name: "View" })
+              .boundingBox())!.height,
+        )
         .toBeCloseTo(32, 0);
     }
   } finally {
@@ -1628,7 +1643,7 @@ test("Confirm at tablet width the toolbar fits one row with the month or the wee
   }
 });
 
-test("Confirm on a small desktop with the sidebar and sign-ups column showing, the toolbar keeps the month in full and nothing overlaps", async ({
+test("Confirm on a small desktop where the filters and sign-ups columns give way, the toolbar keeps the month in full and nothing overlaps", async ({
   browser,
 }, testInfo) => {
   const { context, page } = await withTwoFilters(browser, "SmallDesk");
@@ -1639,8 +1654,13 @@ test("Confirm on a small desktop with the sidebar and sign-ups column showing, t
       await expect(
         page.getByRole("button", { name: "Collapse sidebar" }),
       ).toBeVisible();
+      // Neither column fits beside the calendar at 1024px: the Filter button is
+      // back and the sign-ups button reads Show.
       await expect(
-        page.getByRole("button", { name: `Hide ${column()}` }),
+        page.getByRole("button", { name: `Show ${column()}` }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Filter 2" }),
       ).toBeVisible();
       await expect(period(page)).toHaveText("September 2026");
       await page.evaluate(() => document.fonts.ready);
@@ -2070,6 +2090,11 @@ for (const { how, width, height } of [
       const aside = page.getByRole("complementary", {
         name: "Your sign-ups and free time",
       });
+      // At 1024px the column gives way to a popover (the 2100px screen holds it).
+      if (!(await aside.count())) {
+        await shot(page, testInfo, `large-text-week-${how}-${width}-no-column`);
+        return;
+      }
       // Nobody has signed this member up for anything, and the box says so.
       const none = aside.getByText("No upcoming sign-ups.");
       await none.scrollIntoViewIfNeeded();
@@ -2141,6 +2166,8 @@ test("Confirm at normal text size the hour gutter is 52px (36px on a phone), an 
   await makeCalendarEvent();
   const { context, page } = await asNewMember(browser, "Normal");
   try {
+    // The side column needs a wider window than the default to have its room.
+    if (!isPhone(page)) await wide(page);
     await open(page, isPhone(page) ? "day" : "week", `${testMonth()}-12`);
     const three = main(page).getByText("3 AM", { exact: true });
     await expect(three).toBeAttached();
@@ -2149,9 +2176,14 @@ test("Confirm at normal text size the hour gutter is 52px (36px on a phone), an 
       .poll(async () => (await three.locator("..").boundingBox())?.width)
       .toBe(isPhone(page) ? 36 : 52);
     const four = main(page).getByText("4 AM", { exact: true });
-    expect(
-      (await four.boundingBox())!.y - (await three.boundingBox())!.y,
-    ).toBeCloseTo(48, 0);
+    // The hours scroll into place on opening, so measure once they've stopped.
+    await expect
+      .poll(async () =>
+        Math.round(
+          (await four.boundingBox())!.y - (await three.boundingBox())!.y,
+        ),
+      )
+      .toBe(48);
     if (!isPhone(page)) {
       const aside = page.getByRole("complementary", {
         name: "Your sign-ups and free time",
@@ -2174,7 +2206,8 @@ test("Confirm with the page's text at 200% on a 1024px screen the Events title i
     const page = await context.newPage();
     await open(page, "month", `${testMonth()}-01`);
     const title = page.getByRole("heading", { level: 1, name: "Events" });
-    const hide = `Hide ${column()}`;
+    // At 1024px the right column has given way, so its button reads Show.
+    const hide = `Show ${column()}`;
     const actions = [
       [hide, page.getByRole("button", { name: hide })],
       ["New event", page.getByRole("link", { name: "New event" })],
@@ -2553,7 +2586,9 @@ test("Confirm Month's weekday row shows first letters when the names don't fit a
     await expect(headers).toHaveCount(7);
     await enlarge(page, "page");
     for (const { width, shows } of [
-      { width: 1024, shows: days.map((d) => d[0]!) },
+      // At 1024px neither column is beside the calendar, so it is wide enough
+      // for the names at twice the size, and the seven change together.
+      { width: 1024, shows: days },
       { width: 2400, shows: days },
     ]) {
       await page.setViewportSize({ width, height: 800 });
@@ -2654,7 +2689,7 @@ async function ready(page: Page) {
   await expect
     .poll(
       () =>
-        filterButton(page).evaluate((el) =>
+        main(page).evaluate((el) =>
           Object.keys(el).some((key) => key.startsWith("__reactProps$")),
         ),
       { message: "the page has hydrated" },
@@ -2771,7 +2806,7 @@ test("Confirm Month's weeks can be reached with Tab and scrolled with the arrow 
     await open(page, "month");
     await ready(page);
     expect((await weeksBox(page)).more).toBeGreaterThan(0);
-    await filterButton(page).focus();
+    await main(page).getByRole("button", { name: "Today" }).focus();
     for (let i = 0; i < 6 && !(await focused(page)).inGrid; i++) {
       await page.keyboard.press("Tab");
     }
@@ -2788,7 +2823,7 @@ test("Confirm Month's weeks can be reached with Tab and scrolled with the arrow 
     await open(page, "month");
     await ready(page);
     await expect.poll(async () => (await weeksBox(page)).more).toBe(0);
-    await filterButton(page).focus();
+    await main(page).getByRole("button", { name: "Today" }).focus();
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press("Tab");
       expect(
@@ -3125,7 +3160,7 @@ test("Confirm a requirement the member doesn't owe, or an unknown one, shows pla
       await expect(
         page.getByRole("heading", { name: "Events", level: 1 }),
       ).toBeVisible();
-      await expect(filterButton(page)).toBeVisible();
+      await expect(filterEntry(page)).toBeVisible();
       // Not one requirement's list, which offers the way back to all events.
       await expect(
         main(page).getByRole("button", { name: "Show all events" }),
@@ -3136,7 +3171,7 @@ test("Confirm a requirement the member doesn't owe, or an unknown one, shows pla
         page.getByRole("link", { name: /^Remove filter: gives credit/ }),
       ).toHaveCount(0);
       await expect(
-        page.getByRole("main").getByText(theirs.name).filter({ visible: true }),
+        main(page).getByText(theirs.name).filter({ visible: true }),
       ).toHaveCount(0);
     }
   } finally {
@@ -3337,7 +3372,18 @@ const timed = (
 async function boxOf(page: Page, title: string) {
   const found = gridBlock(page, title);
   await expect(found).toBeVisible();
-  return (await found.boundingBox())!;
+  // The columns beside the calendar settle after the page opens and move the
+  // grid with them, so take the box once it has stopped moving.
+  let last = (await found.boundingBox())!;
+  await expect
+    .poll(async () => {
+      const now = (await found.boundingBox())!;
+      const same = now.x === last.x && now.width === last.width;
+      last = now;
+      return same;
+    })
+    .toBe(true);
+  return last;
 }
 
 /** Day on a phone; Week and Day on a larger screen. */
@@ -5203,4 +5249,1116 @@ test.describe("Calendars only some members can see, in the Filter panel", () => 
       }
     },
   );
+});
+
+// The filter column and the two resizable columns on a computer. The window is
+// made wide for the tests that need both columns, because at the default
+// desktop size the right column gives way (below).
+
+/** The column of filters on the left of the calendar. */
+const filtersColumn = (page: Page) =>
+  page.getByRole("complementary", { name: "Filters" });
+
+/** The right column holding the member's sign-ups and free time. */
+const rightColumn = (page: Page) =>
+  page.getByRole("complementary").filter({
+    has: page.getByRole("heading", { name: /^Your sign-ups/ }),
+  });
+
+const filtersEdge = (page: Page) =>
+  page.getByRole("separator", { name: "Resize filters sidebar" });
+const rightEdge = (page: Page) =>
+  page.getByRole("separator", {
+    name: "Resize sign-ups and free time sidebar",
+  });
+
+const widthOf = async (edge: Locator) =>
+  Number(await edge.getAttribute("aria-valuenow"));
+
+async function wide(page: Page, width = 1700) {
+  await page.setViewportSize({ width, height: 900 });
+}
+
+/** A member's page at a wide window, on Month, with both columns showing. */
+async function bothColumns(browser: Browser, name: string, width = 1700) {
+  const made = await asNewMember(browser, name);
+  await wide(made.page, width);
+  await open(made.page, "month");
+  await expect(filtersColumn(made.page)).toBeVisible();
+  if (reading()) await expect(rightColumn(made.page)).toBeVisible();
+  await hydrated(filtersEdge(made.page));
+  if (reading()) await hydrated(rightEdge(made.page));
+  return made;
+}
+
+/** The server draws the edges before React attaches their handlers; a key or
+ * drag that lands in between does nothing. */
+const hydrated = (edge: Locator) =>
+  expect
+    .poll(
+      () =>
+        edge.evaluate((el) =>
+          Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+        ),
+      { message: "the page has hydrated the column's edge" },
+    )
+    .toBe(true);
+
+test("Confirm on a computer a Filters column left of the calendar holds Show, the app's calendars, Clear all and each calendar's color and share buttons, and there is no Filter button", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  const calendar = await makeCalendar();
+  const { context, page } = await signedInPage(browser, SEEDED.exec);
+  try {
+    await wide(page);
+    await open(page, "month");
+    const aside = filtersColumn(page);
+    await expect(aside).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Filter\b/ }),
+      "no Filter button on a computer",
+    ).toHaveCount(0);
+    await expect(aside.getByRole("menuitemradio")).toContainText([
+      "All events",
+      "Your sign-ups",
+      "Fits your free time",
+    ]);
+    await expect(
+      aside.getByRole("checkbox", { name: calendar.name }),
+    ).toBeChecked();
+    await expect(
+      aside.getByRole("button", { name: `Color for ${calendar.name}` }),
+    ).toBeVisible();
+    await expect(
+      aside.getByRole("button", { name: `Share ${calendar.name} calendar` }),
+    ).toBeVisible();
+    await expect(
+      aside.getByRole("button", { name: "Clear all" }),
+    ).toBeVisible();
+    const left = (await aside.boundingBox())!;
+    const calendarBox = (await main(page).boundingBox())!;
+    expect(
+      left.x + left.width,
+      "the column is left of the calendar",
+    ).toBeLessThanOrEqual(calendarBox.x);
+    await shot(page, testInfo, "filters-column");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm ticking and unticking in the Filters column changes the calendar at once and leaves the column open", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  const calendar = await makeCalendar();
+  const event = await makeCalendarEvent({ calendar });
+  const { context, page } = await asNewMember(browser, "Tick");
+  try {
+    await wide(page);
+    await open(page, "month");
+    const aside = filtersColumn(page);
+    await expect(main(page).getByText(event.title).first()).toBeVisible();
+    await untick(aside.getByRole("checkbox", { name: calendar.name }));
+    await expect(main(page).getByText(event.title)).toHaveCount(0);
+    await expect(
+      main(page).getByText(/^Showing \d+ of \d+ calendars\.$/),
+    ).toBeVisible();
+    await expect(aside, "the column stays open").toBeVisible();
+    await clickReady(aside.getByRole("checkbox", { name: calendar.name }));
+    await expect(main(page).getByText(event.title).first()).toBeVisible();
+    await expect(aside).toBeVisible();
+    await clickReady(
+      aside.getByRole("menuitemradio", { name: /^Your sign-ups/ }),
+    );
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    await expect(aside).toBeVisible();
+    await shot(page, testInfo, "filters-ticked");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+// Runs an action and waits for the save of the columns' state to come back, so
+// a reload straight after doesn't race the save.
+async function savedSidebars(page: Page, action: () => Promise<unknown>) {
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().includes("/api/events/sidebars") &&
+      r.request().method() === "POST",
+  );
+  await action();
+  await saved;
+}
+
+test("Confirm Hide filters gives the calendar the column's space, Show filters brings it back with a count of what is on, and the choice is remembered apart from the right column's", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const calendar = await makeCalendar();
+  const { context, page, member } = await bothColumns(browser, "Hides");
+  try {
+    const aside = filtersColumn(page);
+    const before = (await main(page).boundingBox())!.width;
+    await savedSidebars(page, () =>
+      clickUntil(page.getByRole("button", { name: "Hide filters" }), () =>
+        expect(aside).toHaveCount(0),
+      ),
+    );
+    await expect
+      .poll(async () => (await main(page).boundingBox())!.width)
+      .toBeGreaterThan(before + 200);
+    await expect(
+      page.getByRole("button", { name: "Show filters" }),
+      "nothing is filtered, so no count",
+    ).toBeVisible();
+    await expect(
+      rightColumn(page),
+      "the right column is untouched",
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Show filters" }),
+    ).toBeVisible();
+    await expect(aside).toHaveCount(0);
+    await expect(rightColumn(page)).toBeVisible();
+    // The filters' hidden state is saved to the member's account, so a second
+    // browser signed in as the same member (no shared cookies) finds it hidden.
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect(
+        other.page.getByRole("button", { name: "Show filters" }),
+      ).toBeVisible();
+      await expect(filtersColumn(other.page)).toHaveCount(0);
+    } finally {
+      await closeContext(other.context);
+    }
+    await savedSidebars(page, () =>
+      clickUntil(page.getByRole("button", { name: "Show filters" }), () =>
+        expect(aside).toBeVisible(),
+      ),
+    );
+
+    // Something filtered, then hidden: the button still says so.
+    await untick(aside.getByRole("checkbox", { name: calendar.name }));
+    await clickReady(
+      aside.getByRole("menuitemradio", { name: /^Your sign-ups/ }),
+    );
+    await savedSidebars(page, () =>
+      clickUntil(page.getByRole("button", { name: "Hide filters" }), () =>
+        expect(aside).toHaveCount(0),
+      ),
+    );
+    const sign = page.getByRole("button", { name: "Show filters, 2 on" });
+    await expect(sign).toBeVisible();
+    await expect(sign).toContainText("2");
+    await expect(showChip(page, "Your sign-ups")).toBeVisible();
+    await expect(
+      page.getByText(/^Showing \d+ of \d+ calendars\.$/),
+    ).toBeVisible();
+    await shot(page, testInfo, "filters-hidden-with-count");
+
+    // The right column's choice is its own.
+    await savedSidebars(page, () =>
+      clickUntil(page.getByRole("button", { name: "Show filters, 2 on" }), () =>
+        expect(aside).toBeVisible(),
+      ),
+    );
+    await clickUntil(
+      page.getByRole("button", { name: `Hide ${column()}` }),
+      () => expect(rightColumn(page)).toHaveCount(0),
+    );
+    await page.reload();
+    await expect(rightColumn(page)).toHaveCount(0);
+    await expect(
+      aside,
+      "hiding the right column leaves the filters",
+    ).toBeVisible();
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm both columns' edges are separators with their width, move 16px (48 with Shift) by arrow keys, go to the limits with Home and End, and return to 296px on double-click", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page } = await bothColumns(browser, "Keys");
+  try {
+    for (const edge of [filtersEdge(page), rightEdge(page)]) {
+      await expect(edge).toHaveAttribute("aria-orientation", "vertical");
+      await expect(edge).toHaveAttribute("tabindex", "0");
+      await expect(edge).toHaveAttribute("aria-valuemin", "240");
+      await expect(edge).toHaveAttribute("aria-valuemax", "360");
+      await expect(edge).toHaveAttribute("aria-valuenow", "296");
+
+      await edge.focus();
+      await page.keyboard.press("ArrowRight");
+      const moved = await widthOf(edge);
+      expect(Math.abs(moved - 296), "one arrow is 16px").toBe(16);
+      await page.keyboard.press("ArrowLeft");
+      expect(await widthOf(edge), "the other arrow undoes it").toBe(296);
+      await page.keyboard.press("Shift+ArrowRight");
+      expect(Math.abs((await widthOf(edge)) - 296), "Shift is 48px").toBe(48);
+      await page.keyboard.press("Shift+ArrowLeft");
+      expect(await widthOf(edge)).toBe(296);
+
+      await page.keyboard.press("Home");
+      expect(await widthOf(edge)).toBe(240);
+      await page.keyboard.press("End");
+      expect(await widthOf(edge)).toBe(360);
+      await page.keyboard.press("Home");
+      await edge.dblclick();
+      expect(await widthOf(edge), "double-click puts 296px back").toBe(296);
+      await page.keyboard.press("End");
+      await page.keyboard.press("Home");
+      await page.keyboard.press("Enter");
+      expect(await widthOf(edge), "Enter puts 296px back").toBe(296);
+    }
+    await shot(page, testInfo, "column-edges");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm dragging a column's edge changes its width on screen, and each column's width is remembered on its own", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page, member } = await bothColumns(browser, "Drags");
+  try {
+    const drag = async (edge: Locator, by: number) => {
+      const at = (await edge.boundingBox())!;
+      const x = at.x + at.width / 2;
+      const y = at.y + at.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + by / 2, y, { steps: 4 });
+      await page.mouse.move(x + by, y, { steps: 4 });
+      await page.mouse.up();
+    };
+    await drag(filtersEdge(page), 40);
+    await expect.poll(() => widthOf(filtersEdge(page))).toBe(336);
+    expect((await filtersColumn(page).boundingBox())!.width).toBeCloseTo(
+      336,
+      0,
+    );
+    await drag(rightEdge(page), -24);
+    await expect.poll(() => widthOf(rightEdge(page))).toBe(320);
+    expect((await rightColumn(page).boundingBox())!.width).toBeCloseTo(320, 0);
+    await drag(filtersEdge(page), 400);
+    await expect
+      .poll(() => widthOf(filtersEdge(page)), "stops at the maximum")
+      .toBe(360);
+    await drag(filtersEdge(page), -400);
+    await expect
+      .poll(() => widthOf(filtersEdge(page)), "stops at the minimum")
+      .toBe(240);
+    await filtersEdge(page).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => widthOf(filtersEdge(page))).toBe(256);
+
+    // Both widths are saved to the member's account: a second browser signed
+    // in as the same member gets them too.
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect
+        .poll(
+          async () => {
+            await other.page.reload();
+            return widthOf(filtersEdge(other.page));
+          },
+          {
+            message: "the filters' width follows the member to another browser",
+          },
+        )
+        .toBe(256);
+      await other.page.reload();
+      await expect.poll(() => widthOf(rightEdge(other.page))).toBe(320);
+    } finally {
+      await closeContext(other.context);
+    }
+    await page.reload();
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect
+      .poll(() => widthOf(filtersEdge(page)), {
+        message: "the filters' width is remembered",
+      })
+      .toBe(256);
+    await expect
+      .poll(() => widthOf(rightEdge(page)), {
+        message: "the right column's is its own",
+      })
+      .toBe(320);
+    expect((await filtersColumn(page).boundingBox())!.width).toBeCloseTo(
+      256,
+      0,
+    );
+    await shot(page, testInfo, "dragged-widths");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm dragging the Filters edge by a fraction of a pixel leaves a whole-pixel width that another browser signed in as the member gets", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page, member } = await asNewMember(browser, "Fraction");
+  try {
+    await wide(page);
+    await open(page, "month");
+    const edge = filtersEdge(page);
+    await hydrated(edge);
+    const at = (await edge.boundingBox())!;
+    const x = at.x + at.width / 2;
+    const y = at.y + at.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 10.5, y, { steps: 4 });
+    await page.mouse.move(x + 20.5, y, { steps: 4 });
+    await page.mouse.up();
+    await expect
+      .poll(() => widthOf(edge), { message: "the drag widened the column" })
+      .toBeGreaterThan(296);
+    const width = await widthOf(edge);
+    expect(Number.isInteger(width), "the width is a whole number").toBe(true);
+    expect(Math.abs(width - 316.5)).toBeLessThanOrEqual(1);
+
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect
+        .poll(
+          async () => {
+            await other.page.reload();
+            return widthOf(filtersEdge(other.page));
+          },
+          { message: "the whole-pixel width follows the member" },
+        )
+        .toBe(width);
+    } finally {
+      await closeContext(other.context);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in a window too narrow for both columns at their asked widths, a wider step draws the filters wider while the right column gives way, a narrower step narrows at once, and both saved widths are the widths drawn", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page, member } = await bothColumns(browser, "Asked");
+  try {
+    // What the app's sidebar and padding take from the window: at 1700 both
+    // columns are drawn at 296, so the rest of the row is the calendar.
+    const calendarAt1700 = (await main(page).boundingBox())!.width;
+    const taken = 1700 - (2 * (296 + 24) + calendarAt1700);
+    await wide(page, 1160 + Math.round(taken));
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect(rightColumn(page)).toBeVisible();
+    await expect
+      .poll(() => widthOf(filtersEdge(page)), {
+        message: "both columns are drawn narrower than the 296px asked",
+      })
+      .toBeLessThan(296);
+    await expect.poll(() => widthOf(rightEdge(page))).toBeLessThan(296);
+
+    const edge = filtersEdge(page);
+    expect(
+      Number(await edge.getAttribute("aria-valuemax")),
+      "the window can draw something",
+    ).toBeGreaterThan(0);
+
+    const inWideWindow = async (
+      check: (other: Awaited<ReturnType<typeof signedInPage>>) => Promise<void>,
+    ) => {
+      const other = await signedInPage(browser, member.email);
+      try {
+        await wide(other.page);
+        await open(other.page, "month");
+        await check(other);
+      } finally {
+        await closeContext(other.context);
+      }
+    };
+    const savedWidth = () =>
+      inWideWindow(async ({ page: other }) => {
+        saved = await widthOf(filtersEdge(other));
+        savedRight = await widthOf(rightEdge(other));
+      });
+    let saved = 0;
+    let savedRight = 0;
+
+    const keptAsDrawn = async (message: string) => {
+      await expect
+        .poll(
+          async () => {
+            await savedWidth();
+            return [saved, savedRight];
+          },
+          { message },
+        )
+        .toEqual([await widthOf(edge), await widthOf(rightEdge(page))]);
+    };
+
+    await edge.focus();
+    const drawn = await widthOf(edge);
+    const drawnRight = await widthOf(rightEdge(page));
+    expect(
+      Number(await edge.getAttribute("aria-valuemax")),
+      "there is room to widen",
+    ).toBeGreaterThan(drawn);
+    for (let press = 0; press < 3; press++) {
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "a wider step draws the filters column wider",
+      })
+      .toBeGreaterThan(drawn);
+    await expect
+      .poll(() => widthOf(rightEdge(page)), {
+        message: "the right column gives way to the wider filters column",
+      })
+      .toBeLessThan(drawnRight);
+    await keptAsDrawn("both saved widths equal the widths drawn");
+
+    // A narrower step then narrows the drawing at once.
+    const after = await widthOf(edge);
+    await edge.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "an ArrowLeft press narrows the drawn width at once",
+      })
+      .toBeLessThan(after);
+    await keptAsDrawn(
+      "after narrowing, both saved widths equal the drawn ones",
+    );
+
+    await inWideWindow(async ({ page: other }) => {
+      const edgeHere = filtersEdge(other);
+      await hydrated(edgeHere);
+      await edgeHere.focus();
+      await other.keyboard.press("Enter");
+      await expect
+        .poll(() => widthOf(edgeHere), {
+          message: "Enter puts the normal 296px back",
+        })
+        .toBe(296);
+    });
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in a narrow window with the Filters column drawn at its most, Enter and double-click on its edge save the normal 296px width", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page, member } = await bothColumns(browser, "Normal");
+  try {
+    const calendarAt1700 = (await main(page).boundingBox())!.width;
+    const taken = 1700 - (2 * (296 + 24) + calendarAt1700);
+    await wide(page, 1120 + Math.round(taken));
+    const edge = filtersEdge(page);
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "the filters are drawn narrower than the 296px asked",
+      })
+      .toBeLessThan(296);
+
+    const savedWidth = async () => {
+      const other = await signedInPage(browser, member.email);
+      try {
+        await wide(other.page);
+        await open(other.page, "month");
+        return await widthOf(filtersEdge(other.page));
+      } finally {
+        await closeContext(other.context);
+      }
+    };
+
+    const askLess = async () => {
+      await edge.focus();
+      await expect
+        .poll(
+          async () =>
+            (await widthOf(edge)) ===
+            Number(await edge.getAttribute("aria-valuemax")),
+          { message: "the drawn width is the most the row can hold" },
+        )
+        .toBe(true);
+      const before = await widthOf(edge);
+      expect(before, "the most the row can hold is under 296").toBeLessThan(
+        296,
+      );
+      await page.keyboard.press("ArrowLeft");
+      await expect
+        .poll(() => widthOf(edge), {
+          message: "one arrow narrows the drawing by 16px at once",
+        })
+        .toBe(before - 16);
+      await expect
+        .poll(savedWidth, {
+          message: "the width saved is the width drawn, below 296",
+        })
+        .toBe(before - 16);
+    };
+
+    await hydrated(edge);
+    // The right column asks for its narrowest, leaving the Filters column room.
+    await rightEdge(page).focus();
+    await page.keyboard.press("Home");
+    await askLess();
+    await edge.focus();
+    await page.keyboard.press("Enter");
+    await expect
+      .poll(savedWidth, { message: "Enter saves the normal 296px width" })
+      .toBe(296);
+
+    await askLess();
+    await edge.dblclick();
+    await expect
+      .poll(savedWidth, {
+        message: "double-click saves the normal 296px width",
+      })
+      .toBe(296);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in a window where the Filters column can't be drawn at its widest, End and the arrow keys change the width on screen at once, from the width drawn", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page } = await bothColumns(browser, "Capped");
+  try {
+    // A row that holds the filters and the calendar's 560px but no more than
+    // 296px of column, so the right column has given way and the most the
+    // filters can be drawn at is well under 360.
+    const calendarAt1700 = (await main(page).boundingBox())!.width;
+    const taken = 1700 - (2 * (296 + 24) + calendarAt1700);
+    await wide(page, 880 + Math.round(taken));
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect(rightColumn(page)).toHaveCount(0);
+    const edge = filtersEdge(page);
+    await expect
+      .poll(async () => Number(await edge.getAttribute("aria-valuemax")), {
+        message: "the most the window can draw is under 360",
+      })
+      .toBeLessThan(360);
+    const drawn = await widthOf(edge);
+    const max = Number(await edge.getAttribute("aria-valuemax"));
+    expect(drawn).toBeLessThanOrEqual(max);
+
+    await edge.focus();
+    await page.keyboard.press("End");
+    await expect
+      .poll(() => widthOf(edge), { message: "End draws the most it can" })
+      .toBe(max);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    expect(await widthOf(edge), "nothing wider can be drawn").toBe(max);
+
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => widthOf(edge), {
+        message: "one arrow narrows it by 16px from the width drawn",
+      })
+      .toBe(max - 16);
+    expect((await filtersColumn(page).boundingBox())!.width).toBeCloseTo(
+      max - 16,
+      0,
+    );
+
+    await wide(page, 1700);
+    await expect(filtersColumn(page)).toBeVisible();
+    expect(
+      await widthOf(edge),
+      "a wider window doesn't draw wider than was last shown",
+    ).toBe(max - 16);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+for (const windowWidth of [1432, 1472]) {
+  test(`Confirm in a ${windowWidth}px window, End draws the filters as wide as they fit, every arrow press after it narrows the drawing at once, and the width saved is the width drawn`, async ({
+    browser,
+  }) => {
+    test.skip(onPhone(), "Computers only");
+    const { context, page, member } = await asNewMember(
+      browser,
+      `Squeezed${windowWidth}`,
+    );
+    try {
+      await wide(page, windowWidth);
+      await open(page, "month");
+      await expect(filtersColumn(page)).toBeVisible();
+      const edge = filtersEdge(page);
+      await hydrated(edge);
+      const drawnWidth = async () =>
+        Math.round((await filtersColumn(page).boundingBox())!.width);
+
+      const sent: number[] = [];
+      page.on("request", (request) => {
+        if (
+          request.url().includes("/api/events/sidebars") &&
+          request.method() === "POST"
+        ) {
+          const body = request.postData() ?? "";
+          for (const found of body.matchAll(/"filtersWidth"\s*:\s*(\d+)/g))
+            sent.push(Number(found[1]));
+        }
+      });
+
+      await edge.focus();
+      const beforeEnd = await drawnWidth();
+      const most = Number(await edge.getAttribute("aria-valuemax"));
+      await page.keyboard.press("End");
+      if (beforeEnd < most) {
+        await expect
+          .poll(drawnWidth, {
+            message: "End draws the column wider than before",
+          })
+          .toBeGreaterThan(beforeEnd);
+      }
+      await expect
+        .poll(async () => (await widthOf(edge)) === (await drawnWidth()), {
+          message: "End: the width the handle reports is the width drawn",
+        })
+        .toBe(true);
+      let drawn = await drawnWidth();
+      await expect
+        .poll(() => sent.at(-1), {
+          message: "after End, the width saved is the width drawn",
+        })
+        .toBe(drawn);
+      for (let press = 1; press <= 3; press += 1) {
+        await page.keyboard.press("ArrowLeft");
+        const expected = Math.max(240, drawn - 16);
+        if (drawn > 240) {
+          await expect
+            .poll(drawnWidth, {
+              timeout: 2_000,
+              message: `ArrowLeft press ${press} narrows the drawing by 16px, down to 240px at least, at once`,
+            })
+            .toBe(expected);
+        } else {
+          expect(await drawnWidth(), "already at the 240px minimum").toBe(240);
+        }
+        drawn = expected;
+        expect(await widthOf(edge), "the reported width is the drawn one").toBe(
+          drawn,
+        );
+      }
+
+      await expect
+        .poll(() => sent.at(-1), {
+          message: "the width sent to be saved is the width drawn",
+        })
+        .toBe(drawn);
+      await page.reload();
+      await expect(filtersColumn(page)).toBeVisible();
+      expect(
+        await drawnWidth(),
+        "after a reload the width drawn is the width last drawn",
+      ).toBe(drawn);
+      expect(member.email).toBeTruthy();
+    } finally {
+      await closeContext(context);
+    }
+  });
+}
+
+test("Confirm switching the view and reloading at once draws the view just picked, even when the save is slow", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page } = await asNewMember(browser, "QuickView");
+  try {
+    // The server answers at once and the answer is held back on its way to the
+    // page: a slow response, so the page is reloaded while the save is still
+    // in flight from its point of view.
+    const answered: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((done) => {
+      release = done;
+    });
+    let reachedServer = () => {};
+    const saved = new Promise<void>((done) => {
+      reachedServer = done;
+    });
+    await page.route("**/*", async (route) => {
+      if (new URL(route.request().url()).pathname === "/api/events/view") {
+        const response = await route.fetch().catch(() => undefined);
+        if (!response) return;
+        answered.push(`${response.status()} ${await response.text()}`);
+        reachedServer();
+        await held;
+        await route.fulfill({ response }).catch(() => undefined);
+        return;
+      }
+      await route.continue().catch(() => undefined);
+    });
+    await wide(page);
+    await open(page, "month");
+    expect(await currentView(page)).toBe("Month");
+
+    await clickReady(
+      page
+        .getByRole("radiogroup", { name: "View" })
+        .getByRole("radio", { name: "List", exact: true }),
+    );
+    await Promise.race([
+      saved,
+      new Promise((_, fail) =>
+        setTimeout(
+          () => fail(new Error("the view was never sent to the server")),
+          3_000,
+        ),
+      ),
+    ]);
+    const reloaded = page.reload();
+    release();
+    await reloaded;
+    await page.unroute("**/*");
+    expect(answered, "the server saved the view").toEqual([
+      expect.stringMatching(/^200 /),
+    ]);
+    expect(
+      await currentView(page),
+      "the page draws the view picked just before the reload",
+    ).toBe("List");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm Hide filters followed at once by a reload keeps the filters hidden, and the save that was in flight lands for another browser signed in as the member", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page, member } = await asNewMember(browser, "Quick");
+  try {
+    await wide(page);
+    await open(page, "month");
+    await expect(filtersColumn(page)).toBeVisible();
+    await clickReady(page.getByRole("button", { name: "Hide filters" }));
+    await expect
+      .poll(
+        async () => {
+          await page.reload();
+          return page.getByRole("button", { name: "Show filters" }).isVisible();
+        },
+        {
+          message: "the filters stay hidden after the reload",
+          timeout: 15_000,
+        },
+      )
+      .toBe(true);
+    await expect(filtersColumn(page)).toHaveCount(0);
+
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect
+        .poll(
+          async () => {
+            await other.page.reload();
+            return other.page
+              .getByRole("button", { name: "Show filters" })
+              .isVisible();
+          },
+          { message: "the choice was saved before the page went away" },
+        )
+        .toBe(true);
+    } finally {
+      await closeContext(other.context);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a width change followed at once by a reload is still saved for another browser signed in as the member", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page, member } = await asNewMember(browser, "QuickWidth");
+  try {
+    await wide(page);
+    await open(page, "month");
+    const edge = filtersEdge(page);
+    await expect(filtersColumn(page)).toBeVisible();
+    const before = await widthOf(edge);
+    await edge.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(
+        async () => {
+          await page.reload();
+          return widthOf(filtersEdge(page));
+        },
+        {
+          message: "the wider width shows after the reload",
+          timeout: 15_000,
+        },
+      )
+      .toBeGreaterThan(before);
+
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect
+        .poll(
+          async () => {
+            await other.page.reload();
+            return widthOf(filtersEdge(other.page));
+          },
+          { message: "the width was saved before the page went away" },
+        )
+        .toBeGreaterThan(before);
+    } finally {
+      await closeContext(other.context);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm quick repeated Hide filters and Show filters clicks followed at once by a reload save the last choice for another browser signed in as the member", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page, member } = await bothColumns(browser, "Flicker");
+  const hide = (p: Page) => p.getByRole("button", { name: "Hide filters" });
+  const show = (p: Page) => p.getByRole("button", { name: "Show filters" });
+  const shownOnReload = (p: Page, button: (p: Page) => Locator) => async () => {
+    await p.reload();
+    return button(p).isVisible();
+  };
+  // Keeps the first save in flight until the page goes away, so the clicks
+  // after it find a save in flight and are queued behind it.
+  const holdFirstSave = async (p: Page) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    await p.route("**/api/events/sidebars", async (route) => {
+      if (first) {
+        first = false;
+        await held;
+        await route.abort().catch(() => undefined);
+        return;
+      }
+      await route.continue();
+    });
+    return () => p.once("framenavigated", () => release());
+  };
+  try {
+    const releaseOnReload = await holdFirstSave(page);
+    await hide(page).click();
+    await show(page).click();
+    await hide(page).click();
+    releaseOnReload();
+    await expect
+      .poll(shownOnReload(page, show), {
+        message: "the last click, Hide filters, is what shows after the reload",
+        timeout: 15_000,
+      })
+      .toBe(true);
+
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect
+        .poll(shownOnReload(other.page, show), {
+          message: "the hidden choice is what the other browser shows",
+          timeout: 15_000,
+        })
+        .toBe(true);
+      await expect(filtersColumn(other.page)).toHaveCount(0);
+
+      await hydrated(show(page));
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+      const releaseAgain = await holdFirstSave(page);
+      await show(page).click();
+      await hide(page).click();
+      await show(page).click();
+      releaseAgain();
+      await expect
+        .poll(shownOnReload(page, hide), {
+          message:
+            "the last click, Show filters, is what shows after the reload",
+          timeout: 15_000,
+        })
+        .toBe(true);
+
+      await expect
+        .poll(shownOnReload(other.page, hide), {
+          message: "the shown choice is what the other browser shows",
+          timeout: 15_000,
+        })
+        .toBe(true);
+      await expect(filtersColumn(other.page)).toBeVisible();
+    } finally {
+      await closeContext(other.context);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm with both columns at their widest the calendar keeps 560px and the columns cut nothing off, and at the narrowest the column's contents still fit", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  await makeCalendar();
+  const { context, page } = await bothColumns(browser, "Limits", 1500);
+  try {
+    await filtersEdge(page).focus();
+    await page.keyboard.press("End");
+    await rightEdge(page).focus();
+    await page.keyboard.press("End");
+    await expect
+      .poll(async () => (await main(page).boundingBox())!.width, {
+        message: "the calendar is never narrower than 560px",
+      })
+      .toBeGreaterThanOrEqual(559);
+    const held = await widthOf(filtersEdge(page));
+    expect(held).toBeGreaterThanOrEqual(240);
+    expect(held).toBeLessThanOrEqual(360);
+
+    await filtersEdge(page).focus();
+    await page.keyboard.press("Home");
+    await rightEdge(page).focus();
+    await page.keyboard.press("Home");
+    for (const aside of [filtersColumn(page), rightColumn(page)]) {
+      expect(
+        await aside.evaluate((el) => el.scrollWidth - el.clientWidth),
+        "nothing is cut off sideways",
+      ).toBeLessThanOrEqual(1);
+    }
+    await shot(page, testInfo, "column-limits");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in a smaller window the right column goes first, then the Filters column gives way to the Filter button, without changing what the member chose", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  test.skip(!reading(), NO_READING);
+  const { context, page } = await bothColumns(browser, "Smaller");
+  try {
+    await wide(page, 1300);
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect(rightColumn(page)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: `Show ${column()}` }),
+      "the right column can still be opened",
+    ).toBeVisible();
+    expect((await main(page).boundingBox())!.width).toBeGreaterThanOrEqual(559);
+
+    await wide(page, 1050);
+    await expect(filtersColumn(page)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Hide filters" }),
+    ).toHaveCount(0);
+    const panel = await openFilter(page);
+    await expect(panel.getByRole("menuitemradio")).toContainText([
+      "All events",
+      "Your sign-ups",
+      "Fits your free time",
+    ]);
+    await closeFilter(page);
+    await shot(page, testInfo, "filters-fallback");
+
+    await wide(page, 1700);
+    await expect(filtersColumn(page)).toBeVisible();
+    await expect(rightColumn(page)).toBeVisible();
+    expect(await widthOf(filtersEdge(page))).toBe(296);
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm a tablet and a phone keep the Filter button and its panel, with no Filters column", async ({
+  browser,
+}, testInfo) => {
+  const { context, page } = await asNewMember(browser, "Small");
+  try {
+    if (!onPhone()) await page.setViewportSize({ width: 768, height: 1024 });
+    await open(page, "month");
+    await expect(filterButton(page)).toBeVisible();
+    await expect(filtersColumn(page)).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: /^(Hide|Show) filters/ }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("separator", { name: "Resize filters sidebar" }),
+    ).toHaveCount(0);
+    const panel = await openFilter(page);
+    await expect(
+      panel.getByRole("menuitemradio", { name: "All events" }),
+    ).toBeVisible();
+    await shot(page, testInfo, "small-screen-filter-button");
+  } finally {
+    await closeContext(context);
+  }
+});
+
+test("Confirm in Day, Week and Month on a computer the calendar and the Filters column reach the bottom of the window", async ({
+  browser,
+}, testInfo) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page } = await asNewMember(browser, "Bottom");
+  try {
+    for (const view of ["day", "week", "month"]) {
+      await open(page, view);
+      await expect(filtersColumn(page)).toBeVisible();
+      const height = page.viewportSize()!.height;
+      for (const part of [main(page), filtersColumn(page)]) {
+        await expect(async () => {
+          const box = (await part.boundingBox())!;
+          const gap = height - (box.y + box.height);
+          expect(gap, `${view} reaches the bottom`).toBeGreaterThanOrEqual(0);
+          expect(gap, `${view} reaches the bottom`).toBeLessThan(40);
+        }).toPass();
+      }
+      await expect
+        .poll(() =>
+          page.evaluate(
+            () =>
+              document.scrollingElement!.scrollHeight <= window.innerHeight + 1,
+          ),
+        )
+        .toBe(true);
+    }
+    await shot(page, testInfo, "reaches-bottom");
+  } finally {
+    await closeContext(context);
+  }
 });
