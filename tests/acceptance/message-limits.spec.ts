@@ -236,7 +236,6 @@ test(
         }
         if (at) at.scrollTop = to === "top" ? 0 : at.scrollHeight;
       }, to);
-      await page.waitForTimeout(100);
       const now = await lineBox();
       expect(
         Math.abs(now.y - first.y),
