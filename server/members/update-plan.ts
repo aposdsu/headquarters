@@ -85,6 +85,8 @@ export type Plan = {
   members: {
     memberId: string;
     name: string;
+    /** The name they go by, for a line like "Mary signs in with". */
+    firstName: string;
     initials: string;
     photoUrl: string | null;
     details: Detail[];
@@ -377,7 +379,7 @@ export async function planMemberUpdate(
         `${name} was removed from the chapter. Restore them first.`,
       );
     }
-    const first = name.split(" ")[0]!;
+    const first = shownFirstName(member);
 
     const write: Write = { memberId: id, columns: {}, answers: [] };
     const details: Detail[] = [];
@@ -518,6 +520,7 @@ export async function planMemberUpdate(
     plan.members.push({
       memberId: id,
       name,
+      firstName: first,
       initials: current.initials,
       photoUrl: current.photoUrl,
       details,

@@ -17,6 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { StatusLabel } from "@/components/ui/status-label";
 import { TYPE } from "@/components/ui/type";
 import { UnderlineTabs } from "@/components/ui/underline-tabs";
+import { useAddressTab } from "@/lib/use-address-tab";
 import { cn, within15s, couldnt } from "@/lib/utils";
 import type { TaskState } from "@/server/tasks";
 import { tick, untick } from "./actions";
@@ -62,7 +63,11 @@ function what(done: boolean) {
 
 /** Where Tasks is, and the same with one task open in the panel. */
 const LIST = "/tasks";
-const openIn = (id: string) => `${LIST}?task=${id}`;
+const TABS = ["todo", "done", "closed"] as const;
+const listOf = (tab: TabValue) =>
+  tab === "todo" ? LIST : `${LIST}?tab=${tab}`;
+const openIn = (id: string, tab: TabValue = "todo") =>
+  `${LIST}?task=${id}${tab === "todo" ? "" : `&tab=${tab}`}`;
 
 /** Opens in the panel: a row that goes to the task's own page. */
 const panelRows = (rows: TaskRowView[]) => rows.filter((t) => !t.href);
@@ -75,12 +80,12 @@ export function TaskTabs({
   /** The task open in the panel, from the address. */
   panel?: { id: string; title: string; body: ReactNode } | null;
 }) {
-  // A shared link opens the tab its task is in.
-  const [tab, setTab] = useState<TabValue>(
-    () =>
-      (["todo", "done", "closed"] as const).find(
-        (t) => panel && tasks[t].some((r) => r.id === panel.id),
-      ) ?? "todo",
+  // With no tab in the address, a shared link opens the tab its task is in.
+  const [tab, setTab] = useAddressTab(
+    TABS,
+    "todo",
+    TABS.find((t) => panel && tasks[t].some((r) => r.id === panel.id)) ??
+      "todo",
   );
   const rows = panelRows(tasks[tab]);
   const at = panel ? rows.findIndex((r) => r.id === panel.id) : -1;
@@ -111,11 +116,13 @@ export function TaskTabs({
           title={panel.title}
           fullPage={`/tasks/${panel.id}`}
           position={at < 0 ? "" : `${at + 1} of ${rows.length}`}
-          previous={at > 0 ? openIn(rows[at - 1]!.id) : null}
+          previous={at > 0 ? openIn(rows[at - 1]!.id, tab) : null}
           next={
-            at >= 0 && at < rows.length - 1 ? openIn(rows[at + 1]!.id) : null
+            at >= 0 && at < rows.length - 1
+              ? openIn(rows[at + 1]!.id, tab)
+              : null
           }
-          close={LIST}
+          close={listOf(tab)}
         >
           {panel.body}
         </DetailsPanel>

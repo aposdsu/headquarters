@@ -2,7 +2,11 @@ import { getDb } from "../../server/db/index.ts";
 import { grants, rolePermissions, roles } from "../../server/db/schema.ts";
 import { getChapterSettings } from "../../server/chapter-settings.ts";
 import { chapterToday } from "../../server/chapter-time.ts";
-import { seedGroups, seedTerms } from "../../server/db/seed.ts";
+import {
+  seedAccountTypes,
+  seedGroups,
+  seedTerms,
+} from "../../server/db/seed.ts";
 import { shortDate } from "../../lib/term-dates.ts";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
@@ -21,7 +25,7 @@ import {
 } from "./shell-helpers";
 import { holdChapterSettings } from "./chapter-settings-helpers";
 import { clickReady } from "./events-calendar-helpers";
-import { LAST_TERM, THIS_TERM, main, tag } from "./roster-helpers";
+import { LAST_TERM, THIS_TERM, main, makeMember, tag } from "./roster-helpers";
 import { seededTerms } from "./seeded-terms-helpers";
 import { REFUSED_OR_NOT_FOUND } from "./refused-page";
 import {
@@ -1411,4 +1415,45 @@ test("Confirm Groups and positions is in the Officer group of the menu for someo
     [403, 404].includes(res?.status() ?? 0) || REFUSED_OR_NOT_FOUND.test(text);
   expect(refused, "/groups refuses this member").toBe(true);
   await expect(page.getByRole("button", { name: "New group" })).toHaveCount(0);
+});
+
+test("Confirm adding a holder to a past term lists the chapter's former members first, and never treats a PNM class with Alumni in its name as former", async ({
+  context,
+  page,
+}, testInfo) => {
+  const g = await groupWith("Former", "Herald");
+  const [name] = g.names;
+  const first = `Quill${t}`;
+  const past = await person(`Fo${t}`);
+  await hold(g.ids[0]!, past.id, LAST_TERM);
+  // The active member's name sorts first, so only the former status can put the
+  // other one above.
+  const active = await makeMember({
+    firstName: first,
+    lastName: "Aardvark",
+    typeId: seedAccountTypes.active.id,
+  });
+  await query("update members set imported_pnm_class = $2 where id = $1", [
+    active.id,
+    "Alumni Weekend '26",
+  ]);
+  await makeMember({
+    firstName: first,
+    lastName: "Zephyr",
+    typeId: seedAccountTypes.alumni.id,
+  });
+  await signIn(context, SEEDED.admin);
+  const pane = await openPosition(page, g.ids[0]!, name!);
+  const holders = box(pane, "Holders");
+  await click(
+    holders.getByRole("button", {
+      name: new RegExp(`Spring 2026.*${past.name}`),
+    }),
+  );
+  await addField(holders, "Spring 2026").fill(first);
+  const options = page.getByRole("option");
+  await expect(options).toHaveCount(2);
+  await expect(options.nth(0)).toContainText("Zephyr");
+  await expect(options.nth(1)).toContainText("Aardvark");
+  await shot(page, testInfo, "past-term-former-first");
 });

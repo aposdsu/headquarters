@@ -3686,3 +3686,46 @@ test("Confirm Download CSV names the amount column Balance due and keeps its sep
   });
   await shot(page, testInfo, "csv balance due");
 });
+
+test("Confirm Who owes what's filter chips each have a remove target of at least 24 by 24 pixels, and pressing one clears just that filter", async ({
+  context,
+  page,
+}, testInfo) => {
+  const t = tag();
+  const type = await makeAccountType(`Chip type ${t}`);
+  const treasurer = await makeTreasurer(`Treasurer${t}`);
+  const member = await makeMember({ lastName: `Chip${t}`, typeId: type.id });
+  await arrangeDues(treasurer, type.id, "85.00");
+  await arrangeLateFee(member.id);
+
+  await signIn(context, treasurer.email);
+  await page.goto("/money");
+  await searchBox(page).fill(t);
+  await chooseStatus(page, type.name);
+  await click(page.getByRole("button", { name: /^Filter/ }));
+  await page
+    .getByRole("dialog")
+    .getByRole("checkbox", { name: "Overdue only" })
+    .check();
+  await page.keyboard.press("Escape");
+
+  const status = main(page).getByRole("button", {
+    name: new RegExp(`^Remove filter: Status ${type.name}`),
+  });
+  const overdue = main(page).getByRole("button", {
+    name: /^Remove filter: Show Overdue only/,
+  });
+  for (const chip of [status, overdue]) {
+    await expect(chip).toBeVisible();
+    const box = (await chip.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(24);
+    expect(box.height).toBeGreaterThanOrEqual(24);
+  }
+  await shot(page, testInfo, "who owes what filter chips");
+
+  await click(overdue);
+  await expect(overdue).toHaveCount(0);
+  await expect(status).toBeVisible();
+  await click(status);
+  await expect(status).toHaveCount(0);
+});

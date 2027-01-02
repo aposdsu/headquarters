@@ -55,6 +55,7 @@ import {
   memberName,
   memberNameColumns,
   memberNameSql,
+  shownFirstName,
 } from "../members/name.ts";
 import { loadPhotoUrls } from "../members/photos.ts";
 import type { Access } from "../permissions/check.ts";
@@ -79,6 +80,8 @@ import { allIn } from "../in-turn.ts";
 export type Author = {
   id: string | null;
   name: string;
+  /** The name they go by, for a line like "Note to Mary". */
+  firstName: string;
   initials: string | null;
   photoUrl: string | null;
 };
@@ -143,10 +146,17 @@ async function authorsOf(
   );
   return (row) =>
     row.deletedAt
-      ? { id: null, name: FORMER_MEMBER, initials: null, photoUrl: null }
+      ? {
+          id: null,
+          name: FORMER_MEMBER,
+          firstName: FORMER_MEMBER,
+          initials: null,
+          photoUrl: null,
+        }
       : {
           id: row.id,
           name: memberName(row),
+          firstName: shownFirstName(row),
           initials: memberInitials(row),
           photoUrl: photos.get(row.id) ?? null,
         };

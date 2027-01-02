@@ -54,10 +54,11 @@ export function HolderAvatar({
 }
 
 /** "AK" for "Alex Kim": the first letters of the first and last words. */
-const initialsOf = (name: string) => {
+export const initialsOf = (name: string) => {
   const words = name.split(/\s+/).filter(Boolean);
   return (
-    (words[0]?.[0] ?? "") + (words.length > 1 ? words.at(-1)![0] : "")
+    ([...(words[0] ?? "")][0] ?? "") +
+    (words.length > 1 ? [...words.at(-1)!][0]! : "")
   ).toLocaleUpperCase();
 };
 

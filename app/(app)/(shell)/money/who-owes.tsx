@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ListFilter, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ListFilter } from "lucide-react";
+import { FilterChip } from "@/components/ui/filter-chip";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CopyContactButtons } from "@/components/copy-contact-buttons";
@@ -309,13 +310,18 @@ export function WhoOwes({
         {filters > 0 && (
           <div className="flex flex-wrap gap-2">
             {status && (
-              <Chip
+              <FilterChip
+                name="Status"
+                value={statusName}
                 onRemove={() => setStatus("")}
-                label={`Status ${statusName}`}
               />
             )}
             {overdue && (
-              <Chip onRemove={() => setOverdue(false)} label="Overdue only" />
+              <FilterChip
+                name="Show"
+                value="Overdue only"
+                onRemove={() => setOverdue(false)}
+              />
             )}
           </div>
         )}
@@ -492,21 +498,5 @@ function Description({ items }: { items: OweItem[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return (
-    <span className="inline-flex h-7 items-center gap-1 rounded-full border border-border-default pr-1 pl-3 text-xs">
-      {label}
-      <button
-        type="button"
-        aria-label={`Remove ${label}`}
-        onClick={onRemove}
-        className="flex size-5 items-center justify-center rounded-full hover:bg-control-hover"
-      >
-        <X aria-hidden className="size-3" />
-      </button>
-    </span>
   );
 }
