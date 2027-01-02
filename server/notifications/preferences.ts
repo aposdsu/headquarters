@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { suggestableCalendarIds } from "../calendar-suggesters.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -135,6 +136,9 @@ export async function shownKinds(
     messages: messagesOn,
   };
   const runs = eventsOn ? await organisesOrChairs(db, access) : null;
+  // Whoever can suggest on some calendar hears whether it was approved.
+  const suggests =
+    eventsOn && (await suggestableCalendarIds(db, access)).size > 0;
   const linkedMinutes =
     featureOn.minutes && (await hasLinkedMinutes(db, access));
   // Closes wait for approval only while the chapter asks for a second one.
@@ -142,6 +146,7 @@ export async function shownKinds(
   return SETTING_KINDS.filter((k) => {
     if (k.feature && !featureOn[k.feature]) return false;
     if (k.id === "event-to-approve" && !approving) return false;
+    if (k.id === "suggestion-answered") return suggests;
     if (k.boardOnly && !handlesReports(access)) return false;
     if (!k.permission || can(access, k.permission)) return true;
     // Also whoever hears that minutes they linked stopped opening.
