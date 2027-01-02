@@ -1,4 +1,4 @@
-export { isEmailAddress } from "./email-address.ts";
+export { isEmailAddress } from "./email-check.ts";
 
 // What the Add guests dialog and the sign-up list share about guests.
 

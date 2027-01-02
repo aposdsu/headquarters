@@ -3,7 +3,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { getActor } from "./actions/actor.ts";
 import { getDb } from "./db/index.ts";
 import { canSeeEvent, getEvent } from "./events.ts";
-import { loadAccess } from "./permissions/check.ts";
+import { loadAccessForRender } from "./permissions/render-access.ts";
 
 // An event's pages (/events/{id} and everything under it) answer a real 404
 // to a member who may not see the event, as for one that doesn't exist.
@@ -28,7 +28,7 @@ export async function eventsGate(
   if (!actor) return "pass";
   const event = await getEvent(db, id);
   if (!event) return "not-found";
-  return canSeeEvent(await loadAccess(db, actor.memberId), event)
+  return canSeeEvent(await loadAccessForRender(db, actor.memberId), event)
     ? "pass"
     : "not-found";
 }

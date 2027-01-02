@@ -1,4 +1,4 @@
-import { isEmailAddress } from "./email-address.ts";
+import { isEmailAddress } from "./email-check.ts";
 import { reportSignedOut } from "./signed-out.ts";
 
 // Helpers for the sign-in, forgot-password and reset-password screens, which

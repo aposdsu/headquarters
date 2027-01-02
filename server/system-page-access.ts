@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
-import { cache } from "react";
 import { getDb } from "./db/index.ts";
+import { perRequest } from "./per-request.ts";
 import { systemAdminVisit, type SystemAdminVisit } from "./system-admin.ts";
 
 // Who may open the system pages: only a system admin with two-step sign-in
@@ -11,10 +11,10 @@ import { systemAdminVisit, type SystemAdminVisit } from "./system-admin.ts";
 // on it.
 
 /**
- * The request's system admin visit. Read once per page render (React's
- * per-request cache), however many of the layouts and the page ask.
+ * The request's system admin visit. Read once per request,
+ * however many of the layouts and the page ask.
  */
-export const requestVisit = cache(async (): Promise<SystemAdminVisit> =>
+export const requestVisit = perRequest(async (): Promise<SystemAdminVisit> =>
   systemAdminVisit(await headers(), getDb()),
 );
 

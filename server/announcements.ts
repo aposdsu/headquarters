@@ -45,7 +45,8 @@ import type { LinkPreview } from "./links/preview.ts";
 import { keptPreviews } from "./links/previews.ts";
 import { loadMemberNames } from "./members/name.ts";
 import { loadPhotoUrls } from "./members/photos.ts";
-import { can, loadAccess, type Access } from "./permissions/check.ts";
+import { can, type Access } from "./permissions/check.ts";
+import { loadAccessForRender } from "./permissions/render-access.ts";
 import { loadPositionNames } from "./position-names.ts";
 import { signDownload } from "./storage/client.ts";
 import { allIn } from "./in-turn.ts";
@@ -343,7 +344,7 @@ export async function listAnnouncements(
     managing = false,
   }: { search?: string; limit?: number; managing?: boolean },
 ): Promise<AnnouncementView[]> {
-  const access = await loadAccess(db, viewerMemberId);
+  const access = await loadAccessForRender(db, viewerMemberId);
   const mayRead = (r: Pick<Row, "postedBy" | "audience">) =>
     managing ? mayManage(access, r) : reachesMember(access, r.audience);
   // Home shows the newest few on every visit, so only those are read whole.
@@ -437,7 +438,7 @@ export async function listScheduledAnnouncements(
   actor: Actor,
 ): Promise<AnnouncementView[]> {
   const [access, rows] = await allIn(db, [
-    async () => loadAccess(db, actor.memberId),
+    async () => loadAccessForRender(db, actor.memberId),
     async () =>
       db
         .select()
@@ -487,7 +488,7 @@ export async function announcementForEditing(
     .from(announcements)
     .where(eq(announcements.id, id));
   if (!row) return null;
-  const access = await loadAccess(db, actor.memberId);
+  const access = await loadAccessForRender(db, actor.memberId);
   if (!mayManage(access, row)) return null;
   const [view] = await toViews(db, [row]);
   return {
@@ -531,7 +532,7 @@ export async function announcementImageUrl(
     .innerJoin(storedFiles, eq(storedFiles.id, announcements.imageFileId))
     .where(and(eq(announcements.id, id), isNull(storedFiles.deletedAt)));
   if (!row) return null;
-  const access = await loadAccess(db, memberId);
+  const access = await loadAccessForRender(db, memberId);
   if (!(await isOn(db, "announcements", access))) return null;
   // As on the Scheduled tab, a scheduled one's image shows to whoever may
   // read it once it posts; its id isn't shown anywhere else before then.

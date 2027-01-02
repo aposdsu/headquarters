@@ -13,7 +13,8 @@ import {
   requirementTerms,
   terms,
 } from "./db/schema.ts";
-import { can, loadAccess } from "./permissions/check.ts";
+import { can } from "./permissions/check.ts";
+import { loadAccessForRender } from "./permissions/render-access.ts";
 import { resolveTargets, type TargetRow } from "../lib/targets.ts";
 import { allIn } from "./in-turn.ts";
 
@@ -444,7 +445,7 @@ export async function listOverrides(
           ),
         )
         .orderBy(desc(requirementOverrides.setAt)),
-    async () => loadAccess(db, viewer.memberId),
+    async () => loadAccessForRender(db, viewer.memberId),
   ]);
   if (!can(access, "set-requirements")) {
     return rows.map((r) => ({ memberId: r.memberId, amount: r.amount }));

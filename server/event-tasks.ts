@@ -16,7 +16,8 @@ import {
 import { isOn } from "./features/check.ts";
 import { countsTowardProgress } from "./events.ts";
 import { loadMemberNames } from "./members/name.ts";
-import { can, loadAccess } from "./permissions/check.ts";
+import { can } from "./permissions/check.ts";
+import { loadAccessForRender } from "./permissions/render-access.ts";
 
 // The tasks HQ adds for events: "Submit attendance for" one the member was on
 // the list of and didn't check in to, and "Close" one that's waiting to be
@@ -50,7 +51,7 @@ export async function listEventTasks(
   memberId: string,
   termId: string,
 ): Promise<EventTask[]> {
-  const access = await loadAccess(db, memberId);
+  const access = await loadAccessForRender(db, memberId);
   if (!(await isOn(db, "events", access))) return [];
   const { timeZone, closeTaskTo, closeNeedsApproval } =
     await getChapterSettings(db);

@@ -11,7 +11,8 @@ import {
   terms,
 } from "./db/schema.ts";
 import { memberName } from "./members/name.ts";
-import { can, loadAccess, type Access } from "./permissions/check.ts";
+import { can, type Access } from "./permissions/check.ts";
+import { loadAccessForRender } from "./permissions/render-access.ts";
 import { loadPositionNames } from "./position-names.ts";
 import { allIn } from "./in-turn.ts";
 
@@ -280,7 +281,7 @@ export async function readProfileFields(
     value: string | null;
   }[]
 > {
-  const viewer = await profileViewer(db, await loadAccess(db, viewerId));
+  const viewer = await profileViewer(db, await loadAccessForRender(db, viewerId));
   const shown = onProfile(
     (await loadShownFields(db, viewer, memberId)) ?? [],
     viewerId === memberId,

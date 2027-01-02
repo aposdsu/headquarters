@@ -1,4 +1,7 @@
-import { z } from "zod";
+// The pattern zod's `z.uuid()` uses, written out so this file, which the
+// signed-in shell imports, doesn't pull zod into every page's first load.
+const UUID_PATTERN =
+  /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
 
 /**
  * Whether the text is a real id, the same check the server's actions make.
@@ -6,7 +9,7 @@ import { z } from "zod";
  * database refuses it.
  */
 export function isUuid(text: string): boolean {
-  return z.uuid().safeParse(text).success;
+  return UUID_PATTERN.test(text);
 }
 
 /**

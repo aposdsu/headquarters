@@ -1,15 +1,15 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { cache } from "react";
 import { getActor } from "./actions/actor.ts";
 import { getDb } from "./db/index.ts";
 import { isSignedInPath } from "./menu.ts";
 import { PATH_HEADER } from "./path-header.ts";
-import { loadAccess } from "./permissions/check.ts";
+import { perRequest } from "./per-request.ts";
+import { loadAccessForRender } from "./permissions/render-access.ts";
 import { profileViewer } from "./profile-fields.ts";
 
-// Who is asking, read once per page render however many times the page and
-// its feature switch check ask (React's per-request cache). An action is its
+// Who is asking, read once per request however many times the page, its
+// layouts and its feature switch check ask. An action is its
 // own request, so it reads once for itself.
 
 /**
@@ -18,7 +18,7 @@ import { profileViewer } from "./profile-fields.ts";
  * in the shell's layout, which doesn't run again when a link is followed, so a
  * session that ended since would leave the page with nobody to draw.
  */
-export const getRequestActor = cache(async () => {
+export const getRequestActor = perRequest(async () => {
   const requestHeaders = await headers();
   const actor = await getActor(requestHeaders, getDb());
   if (!actor && isShellPage(requestHeaders)) await leaveShell();
@@ -59,13 +59,13 @@ export async function leaveShell(): Promise<never> {
 }
 
 /** The signed-in member's permissions and positions for this request, or null. */
-export const getRequestAccess = cache(async () => {
+export const getRequestAccess = perRequest(async () => {
   const actor = await getRequestActor();
-  return actor ? loadAccess(getDb(), actor.memberId) : null;
+  return actor ? loadAccessForRender(getDb(), actor.memberId) : null;
 });
 
 /** Who is looking, for the profile fields' who-can-see rules; null when signed out. */
-export const getRequestViewer = cache(async () => {
+export const getRequestViewer = perRequest(async () => {
   const access = await getRequestAccess();
   return access ? profileViewer(getDb(), access) : null;
 });
