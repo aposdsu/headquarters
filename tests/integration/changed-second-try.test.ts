@@ -389,7 +389,7 @@ describe("cancelling the rest of a series after a first try", () => {
     await cancelEvent(
       t.db,
       { memberId: other!.id },
-      { id: third, applyTo: "all" },
+      { id: third, applyTo: "all", message: "Rain." },
     );
     await t.db
       .update(s.members)

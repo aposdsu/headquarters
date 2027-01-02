@@ -999,7 +999,7 @@ export const downloadWhoOwes = defineAction({
         [
           "Member",
           "Account type",
-          "Owes",
+          "Balance due",
           "Next due",
           "Dues",
           "Fees",

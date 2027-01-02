@@ -3,7 +3,7 @@ import type { BrowserContext, Locator, Page, Route } from "@playwright/test";
 import { signIn } from "../support/auth";
 import { switchOn } from "../support/switches";
 import { expect, test } from "../support/test";
-import { createEvent } from "../../server/actions/events.ts";
+import { cancelEvent, createEvent } from "../../server/actions/events.ts";
 import { createRequirement } from "../../server/actions/requirements.ts";
 import { getDb } from "../../server/db/index.ts";
 import { eventGuests } from "../../server/db/schema.ts";
@@ -341,7 +341,7 @@ test("Confirm a dialog whose field has focus from the start puts focus back on t
 });
 
 /** An event far in the future with one guest, made by the seeded executive board member. */
-async function makeEventWithGuest() {
+async function makeEventWithGuest(options: { cancelled?: boolean } = {}) {
   const t = tag();
   const db = getDb();
   const actor = { memberId: await execMemberId() };
@@ -363,6 +363,14 @@ async function makeEventWithGuest() {
   await db
     .insert(eventGuests)
     .values({ eventId: made.data.id as string, email: null, name: guest });
+  if (options.cancelled) {
+    // With a guest on it, it can only be deleted once it is cancelled.
+    const done = await cancelEvent(db, actor, {
+      id: made.data.id as string,
+      message: "Called off",
+    });
+    if (!done.ok) throw new Error(JSON.stringify(done));
+  }
   return { url: `/events/${made.data.id}`, title, guest };
 }
 
@@ -1218,7 +1226,7 @@ test("Confirm a menu's button that is busy opens no menu when pressed by pointer
   context,
   page,
 }, testInfo) => {
-  const { url } = await makeEventWithGuest();
+  const { url } = await makeEventWithGuest({ cancelled: true });
   await signIn(context, SEEDED.exec);
   await page.goto(url);
   const button = page
@@ -1342,7 +1350,7 @@ for (const scheme of ["light", "dark"] as const)
   }, testInfo) => {
     test.skip(isPhone(page), "Only a desktop's More actions has no border.");
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    const { url } = await makeEventWithGuest();
+    const { url } = await makeEventWithGuest({ cancelled: true });
     await signIn(context, SEEDED.exec);
     await page.goto(url);
     const button = page

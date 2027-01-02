@@ -194,7 +194,10 @@ async function world() {
   const unlink = (ev: { id: string }, who: { id: string } = organiser) =>
     eventActions.unlinkEvent(db, as(who), { eventId: ev.id });
   const cancel = (ev: { id: string }) =>
-    eventActions.cancelEvent(db, as(organiser), { id: ev.id });
+    eventActions.cancelEvent(db, as(organiser), {
+      id: ev.id,
+      message: "Rain.",
+    });
   const remove = (ev: { id: string }) =>
     eventActions.deleteEvent(db, as(organiser), { id: ev.id });
   const linkOf = async (ev: { id: string }) =>
@@ -431,6 +434,10 @@ describe("Linked events: a set that shrinks", () => {
     await w.close(p1);
     await w.close(p2);
     expect(await w.credits()).toEqual([]);
+    // A part with participants is cancelled before it can be deleted.
+    const c = await w.cancel(p3);
+    expect(c.ok, JSON.stringify(c)).toBe(true);
+    await w.credits();
     const r = await w.remove(p3);
     expect(r.ok, JSON.stringify(r)).toBe(true);
     for (const m of [w.a1, w.a2, w.a3]) {

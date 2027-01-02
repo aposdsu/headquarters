@@ -219,7 +219,7 @@ export async function googleWorld() {
   const signUp = (m: Person, id: string) =>
     must(actions.signUpForEvent(db, m.as, { id }));
   const cancel = (id: string, applyTo = "this") =>
-    must(actions.cancelEvent(db, admin.as, { id, applyTo }));
+    must(actions.cancelEvent(db, admin.as, { id, applyTo, message: "Rain." }));
   const get = (id: string): Promise<Any> => getEvent(db, id);
 
   /** The event on the chapter's calendar in Google, or null. */

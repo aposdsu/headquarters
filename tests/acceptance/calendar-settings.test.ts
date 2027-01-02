@@ -722,7 +722,7 @@ describe("Who sees a calendar and its events", () => {
     await w.evActions.cancelEvent(
       w.db,
       { memberId: w.creator.id },
-      { id: cancelled },
+      { id: cancelled, message: "Rain." },
     );
     expect((await w.listed("Service")).upcomingEvents).toBe(1);
     expect((await w.listed("Meetings")).upcomingEvents).toBe(2);
@@ -2114,7 +2114,7 @@ describe("Confirming a change to who can see a calendar", () => {
             const r = await w.evActions.cancelEvent(
               w.db,
               { memberId: w.creator.id },
-              { id: event },
+              { id: event, message: "Rain." },
             );
             expect(r.ok, JSON.stringify(r)).toBe(true);
           },

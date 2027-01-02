@@ -11,7 +11,6 @@ import {
 import { signIn } from "../support/auth";
 import { expect, test } from "../support/test";
 import { officer } from "./closing-helpers";
-import { arrangeDues, makeTreasurer } from "./dues-helpers";
 import { officerWith, openTable } from "./officer-table-helpers";
 import {
   makeRequirement,
@@ -19,7 +18,7 @@ import {
   progressScene,
   rowOf,
 } from "./reports-helpers";
-import { makeAccountType, makeMember, searchField } from "./roster-helpers";
+import { makeMember } from "./roster-helpers";
 import { tag } from "./shared-files-helpers";
 import { click, needsDatabase } from "./shell-helpers";
 
@@ -193,22 +192,7 @@ function wideTables(page: Page, size: Wide["size"]): Wide[] {
         ).toBeVisible();
       },
     },
-    {
-      name: "Who owes dues",
-      size,
-      scrolls: phone,
-      open: async () => {
-        const mark = tag();
-        const type = await makeAccountType(`Wide dues ${mark}`);
-        const treasurer = await makeTreasurer(`Money${mark}`);
-        await makeMember({ lastName: `Owes${mark}`, typeId: type.id });
-        await arrangeDues(treasurer, type.id, "85.00");
-        await signIn(context, treasurer.email);
-        await page.goto("/money");
-        await searchField(page).fill(mark);
-        await expect(main.getByRole("table").getByRole("link")).toHaveCount(1);
-      },
-    },
+    // Who owes what is a list on a phone, with no wide table to scroll, so it is not walked here.
     {
       name: "Member progress",
       size,

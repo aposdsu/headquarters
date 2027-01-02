@@ -19,6 +19,7 @@ import {
 } from "./dues.ts";
 import { chargeLabel } from "../lib/due-label.ts";
 import type { Access } from "./permissions/check.ts";
+import { unpaidOrderLines } from "./store.ts";
 import { allIn } from "./in-turn.ts";
 
 // Who owes what for one term: its rows, and the boxes of totals beside them.
@@ -65,22 +66,35 @@ export async function loadWhoOwes(
   access: Access,
   termId: string,
 ): Promise<WhoOwes> {
-  const [people, accounts, orders, onlyTerm, terms, duesOn, { timeZone }] =
-    await allIn(db, [
-      async () => loadTermPeople(db, termId),
-      async () => loadAccounts(db),
-      async () => storeOrdersOwed(db, access),
-      async () => isEarlierTerm(db, termId),
-      async () => listMoneyTerms(db),
-      async () => duesDueOn(db, termId),
-      async () => getChapterSettings(db),
-    ]);
+  const [
+    people,
+    accounts,
+    orders,
+    orderLines,
+    onlyTerm,
+    terms,
+    duesOn,
+    { timeZone },
+  ] = await allIn(db, [
+    async () => loadTermPeople(db, termId),
+    async () => loadAccounts(db),
+    async () => storeOrdersOwed(db, access),
+    async () => unpaidOrderLines(db, { memberId: access.memberId }),
+    async () => isEarlierTerm(db, termId),
+    async () => listMoneyTerms(db),
+    async () => duesDueOn(db, termId),
+    async () => getChapterSettings(db),
+  ]);
   const today = chapterToday(timeZone);
   const counted = onlyTerm ? null : orders;
   const rows = withStoreOrders(
     owesRows(people, accounts, { termId, onlyTerm, today }),
     counted,
-  ).map((r) => ({ ...r, storeOrder: (orders?.get(r.memberId) ?? 0) > 0 }));
+  ).map((r) => ({
+    ...r,
+    items: [...r.items, ...(counted ? (orderLines.get(r.memberId) ?? []) : [])],
+    storeOrder: (orders?.get(r.memberId) ?? 0) > 0,
+  }));
 
   const all = [...accounts.values()].flatMap((a: Account) => a.charges);
   const ofTerm = all.filter((c) => c.termId === termId);

@@ -3,6 +3,7 @@ import { getChapterSettings } from "@/server/chapter-settings";
 import { now } from "@/server/clock";
 import { getDb } from "@/server/db";
 import { listEventFiles } from "@/server/event-files";
+import { withParticipants } from "@/server/event-participants";
 import { canEditEvent, getEvent } from "@/server/events";
 import { requireFeature } from "@/server/features/page";
 import { getRequestAccess } from "@/server/request";
@@ -30,11 +31,13 @@ export default async function EditEventPage({
       </Page>
     );
   }
-  const [data, { files, photos }, { cancelAfterStart }] = await Promise.all([
-    loadFormData(db, access, event),
-    listEventFiles(db, event.id),
-    getChapterSettings(db),
-  ]);
+  const [data, { files, photos }, { cancelAfterStart }, people] =
+    await Promise.all([
+      loadFormData(db, access, event),
+      listEventFiles(db, event.id),
+      getChapterSettings(db),
+      withParticipants(db, [event.id]),
+    ]);
   return (
     <EventForm
       {...data}
@@ -44,6 +47,7 @@ export default async function EditEventPage({
         cancelled: event.cancelled !== null,
         cancellable:
           !event.suggestion && (cancelAfterStart || now() < event.starts),
+        deletable: event.cancelled !== null || !people.has(event.id),
         suggestion: event.suggestion && {
           state: event.suggestion.state,
           mine: event.suggestion.byId === access.memberId,

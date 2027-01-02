@@ -51,6 +51,7 @@ import { queueMemberCopy } from "../google/member-copies.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { movedAmounts, recomputeLinkedCredit } from "../closing.ts";
 import { formatChapterTime } from "../chapter-time.ts";
+import { withParticipants } from "../event-participants.ts";
 import { now } from "../clock.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -2207,6 +2208,10 @@ export const cancelEvent = defineAction({
       (d) => !d.cancelledAt && (late || d.startsAt > at),
     );
     const ids = open.map((d) => d.id);
+    // Cancelling an event with participants says why, to them and on its page.
+    if (!input.message && (await withParticipants(tx, ids)).size) {
+      throw new InvalidInput("message", "Say why it's cancelled.");
+    }
     if (late && ids.length) {
       // A started date gave its credit as if it happened: take back what
       // closing, linked events and chairs got from it. Credit added by hand
@@ -2317,8 +2322,13 @@ export const describeEventCancel = defineRead({
     const names = await loadMemberNames(db, [
       ...new Set(signUps.map((s) => s.memberId)),
     ]);
+    const busy = await withParticipants(
+      db,
+      open.map((d) => d.id),
+    );
     return {
       events: open.length,
+      datesWithParticipants: busy.size,
       creditTaken: await creditTakenBack(
         db,
         open.map((d) => d.id),
@@ -2366,6 +2376,37 @@ async function whatDeletingTakes(tx: Database, eventIds: string[]) {
   return { signUps, files, googleCalendars };
 }
 
+/**
+ * Why these dates can't be deleted: some have participants and aren't
+ * cancelled, since a cancelled event's people were told then. Null when they can.
+ */
+async function deleteRefusal(
+  db: Database,
+  dates: { id: string; startsAt: Date; cancelledAt: Date | null }[],
+): Promise<string | null> {
+  const busy = await withParticipants(
+    db,
+    dates.filter((d) => !d.cancelledAt).map((d) => d.id),
+  );
+  const blocked = dates.filter((d) => busy.has(d.id));
+  if (!blocked.length) return null;
+  if (dates.length === 1) {
+    return "This event has participants, so it can't be deleted. Cancel it first.";
+  }
+  const { timeZone } = await getChapterSettings(db);
+  const days = blocked.map((d) =>
+    formatChapterTime(d.startsAt, timeZone, "EEE, MMM d"),
+  );
+  if (days.length === 1) {
+    return `${days[0]} has participants, so it can't be deleted. Cancel it first, or choose other dates.`;
+  }
+  const named =
+    days.length === 2
+      ? `${days[0]} and ${days[1]}`
+      : `${days[0]}, ${days[1]} and ${days.length - 2} more`;
+  return `${days.length} of these dates have participants, so the event can't be deleted: ${named}. Cancel those dates first, or choose other dates.`;
+}
+
 /** What deleting would take, for the "Delete this event?" confirmation. */
 export const describeEventDelete = defineRead({
   input: z.object({ id: z.uuid(), applyTo }),
@@ -2378,6 +2419,7 @@ export const describeEventDelete = defineRead({
       dates.map((d) => d.id),
     );
     return {
+      refusal: await deleteRefusal(db, dates),
       events: dates.length,
       members: new Set(signUps.map((s) => s.memberId)).size,
       files: files.length,
@@ -2413,8 +2455,24 @@ export const deleteEvent = defineAction({
       tx,
       dates.map((d) => d.id),
     );
-    // Each member hears once for each date they were signed up for.
-    for (const date of dates) {
+    // A sign-up locks its event, so it has either committed before this looks
+    // or waits until this has deleted.
+    await tx
+      .select({ id: events.id })
+      .from(events)
+      .where(
+        inArray(
+          events.id,
+          dates.map((d) => d.id),
+        ),
+      )
+      .orderBy(asc(events.id))
+      .for("update");
+    const refusal = await deleteRefusal(tx, dates);
+    if (refusal) throw new InvalidInput("", refusal);
+    // Each member hears once for each date they were signed up for; a cancelled
+    // date told them already.
+    for (const date of dates.filter((d) => !d.cancelledAt)) {
       const day = formatChapterTime(date.startsAt, timeZone, "EEE, MMM d");
       for (const signUp of signUps.filter((s) => s.eventId === date.id)) {
         await sendNotification(tx, {
