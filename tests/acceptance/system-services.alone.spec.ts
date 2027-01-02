@@ -509,8 +509,7 @@ test("Confirm a service with no account recorded says Not recorded on its page a
         await expect(lineOf(page, /Neon/)).toContainText(
           "Account not recorded",
         );
-      else
-        await expect(lineOf(page, /Neon/)).toContainText("Not recorded");
+      else await expect(lineOf(page, /Neon/)).toContainText("Not recorded");
 
       await page.goto("/system/services/neon");
       await expect(page.getByText("Not recorded").first()).toBeVisible();
@@ -524,9 +523,9 @@ test("Confirm a service with no account recorded says Not recorded on its page a
       await expect(page.getByText("Account saved.")).toBeVisible();
       await expect(form).toBeHidden();
       await expect(page.getByText(account)).toBeVisible();
-      await expect(page.getByRole("button", { name: "Add account" })).toHaveCount(
-        0,
-      );
+      await expect(
+        page.getByRole("button", { name: "Add account" }),
+      ).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Edit" })).toBeVisible();
 
       await page.goto("/system/services");
