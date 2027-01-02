@@ -71,6 +71,7 @@ async function officerFor(
 async function makeRequirement(
   over: {
     handCreditBlocked?: boolean;
+    kind?: "hours" | "count";
     outsideCap?: number;
     parts?: string[];
   } = {},
@@ -82,7 +83,7 @@ async function makeRequirement(
     .values({
       name,
       color: "blue",
-      kind: "hours",
+      kind: over.kind ?? "hours",
       handCreditBlocked: over.handCreditBlocked ?? false,
       outsideCap: over.outsideCap ?? null,
     })
@@ -239,6 +240,31 @@ test("Confirm the amount can be typed as 1:30 and 90m and is refused when it can
   await expect(
     page.getByText(new RegExp(`^Added 1h 30m for .*${student.lastName}\\.$`)),
   ).toBeVisible();
+});
+
+test("Confirm typing 200000 as hand credit on a count requirement says 'Enter a whole number, like 6.' under the amount and sends nothing", async ({
+  context,
+  page,
+}) => {
+  const officer = await officerFor();
+  const student = await makeMember({ lastName: `Student${tag()}` });
+  const pledges = await makeRequirement({ kind: "count" });
+  await signIn(context, officer.email);
+  await openCreditTab(page, pledges.id);
+  const dialog = await startAdding(page, student.lastName);
+  await click(
+    dialog.getByRole("option", { name: new RegExp(student.lastName) }),
+  );
+  await dialog.getByLabel("Note").fill("Pledge cards");
+  await dialog.getByLabel("Amount").fill("200000");
+  let sent = 0;
+  page.on("request", (request) => {
+    if (request.headers()["next-action"]) sent += 1;
+  });
+  await click(dialog.getByRole("button", { name: "Add credit" }));
+  await expect(dialog.getByText("Enter a whole number, like 6.")).toBeVisible();
+  expect(sent).toBe(0);
+  expect(await savedCredit(pledges.id, student.id)).toEqual([]);
 });
 
 test("Confirm a requirement with hand entry blocked offers no way to add credit and says hand entry is off", async ({

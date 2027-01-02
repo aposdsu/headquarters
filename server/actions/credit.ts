@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import { parseDuration } from "../../lib/duration.ts";
+import { COUNT_ERROR, HOURS_ERROR, readCredit } from "../../lib/targets.ts";
 import { listCredits } from "../credit.ts";
 import type { Database } from "../db/index.ts";
 import {
@@ -23,24 +23,9 @@ import { defineAction, Forbidden, InvalidInput, NotFound } from "./define.ts";
 const PERMISSION = "add-credit-by-hand";
 const FEATURE = "requirements";
 
-const HOURS_ERROR = "Enter a length of time, like 1:30 or 1h 30m.";
-const COUNT_ERROR = "Enter a whole number, like 6.";
 const NOTE_ERROR = "Add a note.";
-// The biggest count one credit can be; hours are bounded by parseDuration.
-const MAX_COUNT = 100_000;
 
 type Kind = "hours" | "count" | "percentage" | "counter";
-
-/** The amount typed, in the kind's unit, or null when it can't be read. */
-function readAmount(kind: Kind, typed: string): number | null {
-  if (kind === "hours") {
-    const minutes = parseDuration(typed);
-    return minutes ? minutes : null;
-  }
-  if (!/^\d+$/.test(typed)) return null;
-  const n = Number(typed);
-  return n > 0 && n <= MAX_COUNT ? n : null;
-}
 
 /** The requirement, locked, as set for the current term; hand credit needs one. */
 async function currentRequirement(tx: Database, id: string) {
@@ -152,7 +137,7 @@ export const addCredit = defineAction({
         `Hand entry is off for ${r.name}.`,
       );
     }
-    const amount = readAmount(r.kind, input.amount);
+    const amount = readCredit(r.kind, input.amount);
     if (amount === null) {
       throw new InvalidInput(
         "amount",

@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import {
@@ -49,7 +50,7 @@ async function photoContent({ params }: PageProps<"/check-in/[code]/photo">) {
   if (!access) {
     redirect(`/?next=${encodeURIComponent(`/check-in/${eventId}/photo`)}`);
   }
-  if (!/^[0-9a-f-]{36}$/i.test(eventId)) notFound();
+  if (!isUuid(eventId)) notFound();
   const db = getDb();
   const [row, event, settings, { timeZone }] = await Promise.all([
     checkInRow(db, eventId),

@@ -1,7 +1,7 @@
+import { MONTH_NAMES } from "../../lib/month-names.ts";
 import { unguardCell } from "../csv.ts";
 import { exportDate } from "./apoonline-export.ts";
 import {
-  MONTHS,
   NAME_COLUMN,
   shownValue,
   STARTING_COLUMNS,
@@ -37,7 +37,7 @@ export const cleanCell = (value: string) =>
   unguardCell(value.replace(/\r\n?/g, "\n").trim()).trim();
 
 const monthOf = (name: string) =>
-  MONTHS.findIndex((m) =>
+  MONTH_NAMES.findIndex((m) =>
     m.toLowerCase().startsWith(name.slice(0, 3).toLowerCase()),
   ) + 1;
 

@@ -22,7 +22,7 @@ import {
   type TwoStepLevel,
   type TwoStepSettings,
 } from "@/lib/two-step";
-import { plural } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { cn, couldnt, within15s } from "@/lib/utils";
 import { FormButtons } from "../../../(shell)/members/form-buttons";
 import { saveTwoStep } from "./actions";

@@ -12,7 +12,7 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass, FieldError } from "@/components/ui/field";
 import { TYPE } from "@/components/ui/type";
-import { plural } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { saidKeptFirst } from "@/lib/kept-first";
 import { cn, within15s } from "@/lib/utils";
 import { addFamily, removeFamily, saveFamily } from "../../actions";

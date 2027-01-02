@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatTime } from "@/lib/times";
@@ -30,7 +31,7 @@ export default async function CarpoolsPage({
 }: PageProps<"/events/[id]/carpools">) {
   await requireFeature("carpools");
   const [{ id }, access] = await Promise.all([params, getRequestAccess()]);
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !access) notFound();
+  if (!isUuid(id) || !access) notFound();
   const db = getDb();
   const event = await getEvent(db, id);
   // Nobody can sign up for a suggested event, so it has no carpools.

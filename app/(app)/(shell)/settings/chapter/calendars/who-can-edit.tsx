@@ -18,6 +18,7 @@ import { TYPE } from "@/components/ui/type";
 import { cn, failedText, within15s } from "@/lib/utils";
 import type { CalendarEditor, EditorKind } from "@/server/calendar-editors";
 import { changeEditors } from "./actions";
+import { plural } from "@/lib/counted-words";
 
 // A calendar's Edit access box: the positions, groups, roles and members who
 // create, change, cancel and delete its events, and choose its editors. It
@@ -25,7 +26,6 @@ import { changeEditors } from "./actions";
 
 const ORDER: PickableKind[] = ["position", "group", "role", "member"];
 const ICONS = { position: Briefcase, group: Users, role: KeyRound };
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const KEY: Record<
   EditorKind,
   "positionId" | "groupId" | "roleId" | "memberId"

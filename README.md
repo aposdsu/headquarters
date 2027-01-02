@@ -95,6 +95,8 @@ To restore one yourself, on Linux, macOS or WSL with bash, `gpg` and the Postgre
 
 ## Where things go
 
+Where code goes and how files are named: `docs/code-layout.md`.
+
 - `app/`: pages and route handlers. They hold no business rules; they call the actions below.
 - `server/actions/`: every change in HQ, one action each, taking who is asking and what they sent. Each is defined with `defineAction` (`define.ts`): input checked with zod, permission checked, then the work and one audit log entry in one transaction. `getRequestActor()` (`server/request.ts`) gives the signed-in member to pass in, read once per request. How to add one: `.claude/skills/actions/SKILL.md`.
 - `server/db/`: the database connection (`getDb()`), the schema and the seed.

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { repeatsWords } from "@/app/(app)/(shell)/events/[id]/event-parts.tsx";
-import { coversEveryone, spotsOf } from "@/lib/counted-words.ts";
+import { coversEveryone, plural, spotsOf } from "@/lib/counted-words.ts";
 import { newCodesText } from "@/lib/two-step.ts";
 
 // One of something reads as one.
@@ -32,4 +32,12 @@ it("says how many events a series has left", () => {
   };
   expect(until(1)).toBe("Until Thu, Mar 4 · 1 event");
   expect(until(5)).toBe("Until Thu, Mar 4 · 5 events");
+});
+
+it("says a count with its noun, plural unless it is one", () => {
+  expect(plural(0, "file")).toBe("0 files");
+  expect(plural(1, "file")).toBe("1 file");
+  expect(plural(2, "person", "people")).toBe("2 people");
+  expect(plural(1, "person", "people")).toBe("1 person");
+  expect(plural(1000, "member")).toBe("1000 members");
 });

@@ -18,7 +18,7 @@ import { Flash } from "@/components/ui/flash";
 import { StatusLabel } from "@/components/ui/label";
 import { TimePicker } from "@/components/ui/time-picker";
 import { TYPE } from "@/components/ui/type";
-import { plural } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { useOnOpen } from "@/lib/use-on-open";
 import { cn, within15s } from "@/lib/utils";
 import { change, leave, offer, stop, take } from "./actions";
