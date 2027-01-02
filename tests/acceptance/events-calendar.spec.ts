@@ -6007,6 +6007,66 @@ test("Confirm a width change followed at once by a reload is still saved for ano
   }
 });
 
+test("Confirm quick repeated Hide filters and Show filters clicks followed at once by a reload save the last choice for another browser signed in as the member", async ({
+  browser,
+}) => {
+  test.skip(onPhone(), "Computers only");
+  const { context, page, member } = await bothColumns(browser, "Flicker");
+  const hide = (p: Page) => p.getByRole("button", { name: "Hide filters" });
+  const show = (p: Page) => p.getByRole("button", { name: "Show filters" });
+  const shownOnReload = (p: Page, button: (p: Page) => Locator) => async () => {
+    await p.reload();
+    return button(p).isVisible();
+  };
+  try {
+    await hide(page).click();
+    await show(page).click();
+    await hide(page).click();
+    await expect
+      .poll(shownOnReload(page, show), {
+        message: "the last click, Hide filters, is what shows after the reload",
+        timeout: 15_000,
+      })
+      .toBe(true);
+
+    const other = await signedInPage(browser, member.email);
+    try {
+      await wide(other.page);
+      await open(other.page, "month");
+      await expect
+        .poll(shownOnReload(other.page, show), {
+          message: "the hidden choice is what the other browser shows",
+          timeout: 15_000,
+        })
+        .toBe(true);
+      await expect(filtersColumn(other.page)).toHaveCount(0);
+
+      await hydrated(show(page));
+      await show(page).click();
+      await hide(page).click();
+      await show(page).click();
+      await expect
+        .poll(shownOnReload(page, hide), {
+          message: "the last click, Show filters, is what shows after the reload",
+          timeout: 15_000,
+        })
+        .toBe(true);
+
+      await expect
+        .poll(shownOnReload(other.page, hide), {
+          message: "the shown choice is what the other browser shows",
+          timeout: 15_000,
+        })
+        .toBe(true);
+      await expect(filtersColumn(other.page)).toBeVisible();
+    } finally {
+      await closeContext(other.context);
+    }
+  } finally {
+    await closeContext(context);
+  }
+});
+
 test("Confirm with both columns at their widest the calendar keeps 560px and the columns cut nothing off, and at the narrowest the column's contents still fit", async ({
   browser,
 }, testInfo) => {
