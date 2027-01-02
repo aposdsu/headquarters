@@ -165,31 +165,22 @@ export function SummaryProvider({
     setSummaryOpen(false);
   };
   /**
-   * The width asked for is lowered to the width the window then draws, so what
-   * is kept is what is drawn; with both columns shown, widening one squeezes
-   * the other, and the two would otherwise be drawn narrower than asked.
+   * The widths kept are the widths drawn. With both columns shown, widening
+   * one squeezes the other, so both are kept as drawn; kept as asked they
+   * would be drawn narrower than saved, and the next key press could do
+   * nothing on screen.
    */
-  const settled = (side: Side, width: number) => {
-    let asked = width;
-    for (let i = 0; i < 12; i += 1) {
-      const drawn = fitColumns({
-        room,
-        filters: hidden.filters
-          ? null
-          : side === "filters"
-            ? asked
-            : widths.filters,
-        summary: hidden.summary
-          ? null
-          : side === "summary"
-            ? asked
-            : widths.summary,
-      })[side];
-      if (drawn === null || drawn >= asked) break;
-      asked = Math.max(COLUMN_MIN, drawn);
-      if (asked === COLUMN_MIN) break;
-    }
-    return asked;
+  const settled = (side: Side, width: number): Record<Side, number> => {
+    const asked = { ...widths, [side]: width };
+    const drawn = fitColumns({
+      room,
+      filters: hidden.filters ? null : asked.filters,
+      summary: hidden.summary ? null : asked.summary,
+    });
+    return {
+      filters: drawn.filters ?? asked.filters,
+      summary: drawn.summary ?? asked.summary,
+    };
   };
   const setWidth = (
     side: Side,
@@ -197,10 +188,10 @@ export function SummaryProvider({
     keep: boolean,
     settle = false,
   ) => {
-    const next = {
-      ...widths,
-      [side]: Math.round(settle ? settled(side, width) : width),
-    };
+    const rounded = Math.round(width);
+    const next = settle
+      ? settled(side, rounded)
+      : { ...widths, [side]: rounded };
     setWidths(next);
     if (!keep) return;
     // Held arrow keys save once they stop, not on every press.
@@ -331,10 +322,9 @@ export function ResizeEdge({ side, label }: { side: Side; label: string }) {
   if (width === null) return null;
   // The filters' edge is on their right, so moving it right widens them.
   const sign = side === "filters" ? 1 : -1;
-  // What's kept is the width asked for: a window too narrow only draws it
-  // narrower (fitColumns). Widening stops once the window can't draw it any
-  // wider, so the next narrowing moves what is on screen at once, and never
-  // lowers the width already asked for.
+  // The widths kept are the widths drawn (see settled), so a key press always
+  // moves what is on screen. Widening stops once the window can't draw the
+  // column any wider; narrowing starts from what is drawn.
   const asked = widths[side];
   const squeezed = width < asked;
   /** `reset` puts the normal width back, whatever the window can draw. */

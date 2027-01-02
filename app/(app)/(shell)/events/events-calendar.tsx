@@ -53,7 +53,7 @@ import { useMedia } from "@/lib/use-media";
 import { COLOR_NAMES, SWATCH_ORDER } from "@/lib/requirement-colors";
 import { TABLET_UP } from "@/lib/use-media";
 import { useReturnFocus } from "@/components/ui/return-focus";
-import { cn, saved, within15s } from "@/lib/utils";
+import { cn, failedText, saved, within15s } from "@/lib/utils";
 import { PASSED_OVER, ROOM_NOW } from "@/lib/waiting-words";
 import type { ActionResult } from "@/server/actions/define";
 import type { ViewEntry, ViewName } from "@/server/calendar-period";
@@ -375,6 +375,21 @@ export function EventsCalendar(props: Props) {
   const [shownView, setShownView] = useOptimistic(view);
   const [shownShow, setShownShow] = useOptimistic(show);
   const [shownDate, setShownDate] = useOptimistic(date);
+  const saveView = async (value: { screen: string; view: ViewName }) => {
+    try {
+      const response = await fetch("/api/events/view", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(value),
+        keepalive: true,
+        signal: AbortSignal.timeout(15_000),
+      });
+      const result = (await response.json()) as { ok: boolean };
+      if (!result.ok) throw new Error("refused");
+    } catch (error) {
+      toast.error(failedText(error, "Couldn't save the view."));
+    }
+  };
   const pick = (next: ViewName) => {
     // The address changes at once too: the page for it can be held up, and a
     // reload in the meantime would otherwise draw the view before this one.
@@ -382,12 +397,7 @@ export function EventsCalendar(props: Props) {
     startPicking(() => {
       setShownView(next);
       // At once and kept alive, so a reload right after still finds it saved.
-      void fetch("/api/events/view", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ screen: phone ? "phone" : "large", view: next }),
-        keepalive: true,
-      }).catch(() => undefined);
+      void saveView({ screen: phone ? "phone" : "large", view: next });
       router.push(href(next, shownDate, shownShow));
     });
   };
