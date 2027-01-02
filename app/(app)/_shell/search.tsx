@@ -112,7 +112,7 @@ export function SearchProvider({ children }: { children: ReactNode }) {
             // The field takes focus, not the first chip.
             onOpenAutoFocus={(e) => e.preventDefault()}
             onCloseAutoFocus={onCloseAutoFocus}
-            className="fixed inset-0 z-50 flex flex-col bg-canvas max-md:pb-(--toast-room,0px) md:inset-auto md:top-[15dvh] md:left-[calc(50%+48px)] md:max-h-[min(70dvh,calc(85dvh-var(--toast-room,0px)))] md:w-[min(640px,calc(100vw-144px))] md:-translate-x-1/2 md:rounded-lg md:border md:border-border-default md:shadow-overlay lg:left-1/2 lg:w-[min(640px,calc(100vw-48px))]"
+            className="fixed inset-0 z-50 flex flex-col bg-canvas max-md:pb-(--toast-room,0px) md:inset-auto md:top-[15dvh] md:left-1/2 md:max-h-[min(70dvh,calc(85dvh-var(--toast-room,0px)))] md:w-[min(640px,calc(100vw-48px))] md:-translate-x-1/2 md:rounded-lg md:border md:border-border-default md:shadow-overlay lg:left-1/2 lg:w-[min(640px,calc(100vw-48px))]"
           >
             {noteOpener}
             <Dialog.Title className="sr-only">Search</Dialog.Title>

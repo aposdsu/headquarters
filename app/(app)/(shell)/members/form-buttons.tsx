@@ -89,7 +89,7 @@ export function FormButtons({
           "fixed inset-x-0 z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 md:px-6 lg:hidden",
           bare
             ? "bottom-0 pb-[calc(12px+env(safe-area-inset-bottom))]"
-            : "bottom-(--bottom-nav-room) md:bottom-0 md:left-24",
+            : "bottom-(--bottom-nav-room)",
         )}
       >
         {bare ? (

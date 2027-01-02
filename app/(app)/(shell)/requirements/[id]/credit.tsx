@@ -181,7 +181,7 @@ export function AddCredit({
       <Dialog open={open} onOpenChange={(o) => !saving && setOpen(o)}>
         <DialogContent
           title="Add credit"
-          className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
+          className="md:w-[min(640px,calc(100vw-48px))] lg:w-[640px]"
           footer={
             <>
               <DialogClose asChild>

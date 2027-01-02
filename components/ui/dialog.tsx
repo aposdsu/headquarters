@@ -153,7 +153,7 @@ export function DialogContent({
         className={cn(
           "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)))] flex-col overflow-y-auto rounded-t-lg border border-border-default bg-canvas pb-[env(safe-area-inset-bottom)] text-[0.9375rem] leading-5.5 shadow-overlay motion-coming-and-going data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom",
           !inside &&
-            "md:inset-x-auto md:pb-0 md:top-[calc(50%-var(--toast-room,0px)/2)] md:bottom-auto md:left-[calc(50%+48px)] md:max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(480px,calc(100vw-96px-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:overflow-visible md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
+            "md:inset-x-auto md:pb-0 md:top-[calc(50%-var(--toast-room,0px)/2)] md:bottom-auto md:left-1/2 md:max-h-[min(90dvh,calc(100dvh-var(--toast-room,0px)-8px))] md:w-[min(480px,calc(100vw-48px))] md:-translate-x-1/2 md:-translate-y-1/2 md:overflow-visible md:rounded-lg md:data-[state=closed]:slide-out-to-bottom-2 md:data-[state=open]:slide-in-from-bottom-2 lg:left-1/2 lg:w-[480px] lg:text-sm lg:leading-5",
           !asking && className,
           inside &&
             "absolute max-h-[90%] md:max-h-[90%] lg:text-sm lg:leading-5",

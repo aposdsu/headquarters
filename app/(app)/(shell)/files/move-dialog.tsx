@@ -135,7 +135,7 @@ function MoveContent({
   return (
     <DialogContent
       title={`Move ${item.name}`}
-      className="md:w-[min(400px,calc(100vw-96px-48px))] lg:w-[400px]"
+      className="md:w-[min(400px,calc(100vw-48px))] lg:w-[400px]"
       footer={
         <>
           <DialogClose asChild>

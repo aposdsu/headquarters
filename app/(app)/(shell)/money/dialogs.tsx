@@ -46,7 +46,7 @@ import {
 // only what they can before sending, and show the action's refusals under
 // the fields. Every money dialog with fields is the 640px form dialog.
 
-export const WIDE = "md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]";
+export const WIDE = "md:w-[min(640px,calc(100vw-48px))] lg:w-[640px]";
 const MEMBER_ERROR = "Choose a member.";
 
 /** A member the dialogs can pick, with what they owe in dues and fees. */

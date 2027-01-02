@@ -233,7 +233,7 @@ export function ItemView({ item, canEdit }: { item: Item; canEdit: boolean }) {
       <div aria-hidden className="h-17.25 lg:hidden" />
       <div
         data-bottom-bar
-        className="fixed inset-x-0 bottom-(--bottom-nav-room) z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 md:bottom-0 md:left-24 md:justify-end md:px-6 lg:hidden"
+        className="fixed inset-x-0 bottom-(--bottom-nav-room) z-20 flex min-h-17.25 flex-wrap items-center gap-2 border-t border-border-default bg-canvas px-4 py-3 md:justify-end md:px-6 lg:hidden"
       >
         {orderButton(true)}
       </div>

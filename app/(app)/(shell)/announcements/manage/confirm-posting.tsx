@@ -106,7 +106,7 @@ export function ConfirmPosting({
           hideX={busy}
           onInteractOutside={(e) => busy && e.preventDefault()}
           onEscapeKeyDown={(e) => busy && e.preventDefault()}
-          className="md:w-[min(640px,calc(100vw-96px-48px))] lg:w-[640px]"
+          className="md:w-[min(640px,calc(100vw-48px))] lg:w-[640px]"
           footer={
             <>
               <Button disabled={busy} onClick={onClose}>
