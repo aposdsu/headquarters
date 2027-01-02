@@ -5990,7 +5990,7 @@ test("Confirm switching the view and reloading at once draws the view just picke
   const { context, page } = await asNewMember(browser, "QuickView");
   try {
     await page.route("**/*", async (route) => {
-      if ("next-action" in route.request().headers()) {
+      if (new URL(route.request().url()).pathname === "/api/events/view") {
         await new Promise((done) => setTimeout(done, 5_000));
       }
       await route.continue().catch(() => undefined);
