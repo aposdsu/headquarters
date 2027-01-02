@@ -46,11 +46,14 @@ export function standInService(
     me,
     people,
     chatIds,
+    startsRefused,
   }: {
     me: Person;
     people: Person[];
     /** The chats it begins with, so the same people don't get a second one. */
     chatIds: readonly string[];
+    /** Says why every new chat is refused, as HQ does past the hour's limit. */
+    startsRefused?: string;
   },
 ): MessagesService {
   const everyone = [me, ...people];
@@ -206,6 +209,7 @@ export function standInService(
     connect: () => standIn.connect(me.id),
     people: async () => everyone,
     async startChat(memberIds, name) {
+      if (startsRefused) return { ok: false, words: startsRefused };
       const chosen = memberIds.map((id) => everyone.find((p) => p.id === id));
       if (chosen.some((person) => !person)) return { ok: false, words: null };
       const there =
