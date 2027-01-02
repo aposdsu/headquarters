@@ -716,7 +716,7 @@ function FileTiles(props: ViewProps) {
         const text = (
           <span
             className={cn(
-              "block py-2 pr-11 pl-3",
+              "block flex-1 py-2 pr-11 pl-3",
               !file.unavailable && "group-hover:bg-control-hover",
             )}
           >
@@ -773,7 +773,7 @@ function FileTiles(props: ViewProps) {
                 {...props}
                 file={file}
                 saysKind
-                className="group block focus-inside"
+                className="group flex h-full flex-col focus-inside"
               >
                 {picture}
                 {text}

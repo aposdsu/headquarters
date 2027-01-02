@@ -996,7 +996,19 @@ test("Confirm a file tile with a picture and a folder tile in Large icons show a
     signIn: true,
   });
   await seedFile({ name: `Pictured ${mark}`, addedBy: member.id, kind: "doc" });
-  await seedFolder({ name: `Folder ${mark}`, createdBy: member.id });
+  // Its name runs onto a second line and a search says which folder it's in, so
+  // its tile is taller than Pictured's, and both sit in one row at every width.
+  const tallName = `${mark} Taller tile whose long name runs on and on, well past what one line of a tile can hold, onto a second line`;
+  const folder = await seedFolder({
+    name: `Folder ${mark}`,
+    createdBy: member.id,
+  });
+  await seedFile({
+    name: tallName,
+    addedBy: member.id,
+    kind: "doc",
+    folderId: folder.id,
+  });
   await signIn(context, member.email);
   await page.goto("/files");
   await showView(page, "icons");
@@ -1004,6 +1016,17 @@ test("Confirm a file tile with a picture and a folder tile in Large icons show a
     const control = tileControl(page, name);
     await reachByKeyboard(page, control);
     await expectWholeRingInside(page, "its own", name);
+    if (name.startsWith("Pictured")) {
+      // The ring goes round the whole tile, whatever is beside it in the row.
+      const sizes = await control.evaluate((own) => {
+        const link = own.getBoundingClientRect();
+        const tile = own.closest("li")!.getBoundingClientRect();
+        return { link: link.height, tile: tile.height };
+      });
+      expect(sizes.link, `${name}: the link's height`).toBeGreaterThan(
+        sizes.tile - 2.5,
+      );
+    }
     expect(await onTheRing(control), name).toEqual({ over: [], handles });
     await shot(page, testInfo, `tile-focus-${name.split(" ")[0]}`);
   };
@@ -1013,6 +1036,9 @@ test("Confirm a file tile with a picture and a folder tile in Large icons show a
     await check(`Folder ${mark}`, handles);
 
     await searchBox(page).fill(mark);
+    // Wait for the filtered list: the two files are all that's left.
+    await expect(entries(page, tallName, "icons")).toHaveCount(1);
+    await expect(entries(page, `Pictured ${mark}`, "icons")).toHaveCount(1);
     const picture = entries(page, `Pictured ${mark}`, "icons").locator("img");
     await expect
       .poll(() =>

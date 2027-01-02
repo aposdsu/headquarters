@@ -1,4 +1,4 @@
-import { plural } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { money } from "@/lib/money";
 import type { KeptAddress } from "@/server/members/addresses";
 import type { RemovalImpact } from "@/server/members/removal-impact";

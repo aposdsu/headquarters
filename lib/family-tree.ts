@@ -61,9 +61,6 @@ export const lineName = (root: TreePerson) => `${root.name}'s line`;
 export const familyName = (family: { name: string } | null | undefined) =>
   family ? `${family.name} family` : "No family";
 
-export const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
-
 /** In place of the PNM class of someone who's gone, whatever the reason. */
 export const NOT_IN_CHAPTER = "Not in the chapter";
 

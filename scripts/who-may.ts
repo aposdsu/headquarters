@@ -89,7 +89,10 @@ const slashes = (path: string) => path.replaceAll("\\", "/");
 function filesIn(dir: string): string[] {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile() && /\.tsx?$/.test(e.name))
+    .filter(
+      (e) =>
+        e.isFile() && /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name),
+    )
     .map((e) => join(e.parentPath, e.name))
     .sort();
 }

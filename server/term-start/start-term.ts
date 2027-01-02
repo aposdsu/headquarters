@@ -19,7 +19,8 @@ import { type Because, isDue, timeStart } from "./term-timing.ts";
 import { canCopy, whyAlone } from "./copy-eligibility.ts";
 import { loadChoices } from "./carry-choices.ts";
 import { carryStatuses, countStatuses } from "./carry-statuses.ts";
-import { carryRequirements, plural } from "./carry-requirements.ts";
+import { plural } from "../../lib/counted-words.ts";
+import { carryRequirements } from "./carry-requirements.ts";
 import { carryGrants, carryHolders } from "./carry-holders.ts";
 
 /**

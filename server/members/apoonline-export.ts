@@ -2,6 +2,8 @@
 // its columns the app keeps and how one row reads. Pure, so the import page uses
 // it in the browser and the import action on the server.
 
+import { SHORT_MONTH_NAMES } from "../../lib/month-names.ts";
+
 /** Written in place of any value a member chose to hide: read as empty. */
 const HIDDEN = "Hidden";
 
@@ -55,20 +57,7 @@ export const isApoonlineExport = (headings: readonly string[]) =>
 /** APOonline's own account: never a member, whatever it's matched to. */
 export const NEVER_IMPORTED = "System";
 
-const MONTHS = [
-  "jan",
-  "feb",
-  "mar",
-  "apr",
-  "may",
-  "jun",
-  "jul",
-  "aug",
-  "sep",
-  "oct",
-  "nov",
-  "dec",
-];
+const MONTHS = SHORT_MONTH_NAMES.map((m) => m.toLowerCase());
 
 /** A date as yyyy-mm-dd, or null when it isn't one. */
 export function exportDate(raw: string): string | null {

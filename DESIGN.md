@@ -5770,6 +5770,7 @@ Designed 2026-12-04 (ADR 0009). The minutes of a meeting are a Google Doc from t
 - **"New chapter chat"** is under New group for people who can make one (The chapter's chats).
 - **Above the button:** "Maya Chen can't be added to this group.", whatever the reason, so it never says who blocked whom; "A group can have 40 people, you included." when a limit is set, with the other rows off once it's reached. Someone you blocked is off, with "You blocked Maya. Unblock them to add them."
 - **More than 20 new chats in an hour:** "You've started a lot of chats. Wait an hour and try again."
+- **A refusal line stays in view** (this one, and "You blocked Jordan. Unblock them to message them." when choosing one person): it is pinned to the top of the dialog's scrolling body (sticky, on the dialog's own background, with the dialog's existing spacing and type), so the member list scrolls under it and it is always visible. Moving focus never scrolls it into view or moves the list to it, and the row with keyboard focus is kept clear of the line, never hidden under it (on a short screen too).
 - Nobody matches: "No members match "{search}"." The members don't load: "Couldn't load the members." with "Try again". Failed: the toast "Couldn't start the chat. Try again."
 
 **A chat's page** (from its header)

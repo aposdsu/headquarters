@@ -27,10 +27,16 @@ export type Device = ReturnType<typeof newDevice>;
 export async function stubPush(
   page: Page,
   answer: "granted" | "denied" = "granted",
+  /**
+   * Makes the push service reject subscribing with a DOMException of this
+   * name: `times` calls. The calls made are counted in
+   * localStorage under "test-subscribe-calls".
+   */
+  failure?: { name: string; times: number },
 ) {
   const device = newDevice();
   await page.addInitScript(
-    ({ answer, endpoint, p256dh, auth }) => {
+    ({ answer, endpoint, p256dh, auth, failure }) => {
       const store = window.localStorage;
       const permission = () => store.getItem("test-permission") ?? "default";
       Object.defineProperty(Notification, "permission", {
@@ -65,6 +71,13 @@ export async function stubPush(
       PushManager.prototype.getSubscription = async () =>
         store.getItem("test-subscribed") ? subscription() : null;
       PushManager.prototype.subscribe = async (options) => {
+        const calls = Number(store.getItem("test-subscribe-calls") ?? "0") + 1;
+        store.setItem("test-subscribe-calls", String(calls));
+        if (failure && calls <= failure.times)
+          throw new DOMException(
+            "Registration failed - push service error",
+            failure.name,
+          );
         store.setItem(
           "test-subscribed",
           JSON.stringify({
@@ -79,7 +92,7 @@ export async function stubPush(
           ? "prompt"
           : (permission() as PermissionState);
     },
-    { answer, ...device },
+    { answer, failure: failure ?? null, ...device },
   );
   return device;
 }

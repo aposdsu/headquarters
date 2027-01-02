@@ -13,7 +13,7 @@ import {
   requirementTerms,
   terms,
 } from "./db/schema.ts";
-import { termSlug } from "./dues.ts";
+import { listMoneyTerms } from "./dues.ts";
 import { isOn } from "./features/check.ts";
 import type { Feature } from "./features/list.ts";
 import { can, type Access } from "./permissions/check.ts";
@@ -99,6 +99,8 @@ export async function loadToDo(
       left: chosen?.on ? null : `Not chosen for ${term.name}`,
     });
   }
+  const slug = async () =>
+    (await listMoneyTerms(db)).find((t) => t.id === term.id)?.slug ?? term.id;
   if (await may("dues", "manage-dues-and-fees")) {
     const [set] = await db
       .select({ termId: duesTerms.termId })
@@ -106,14 +108,14 @@ export async function loadToDo(
       .where(eq(duesTerms.termId, term.id));
     rows.push({
       title: "Set dues",
-      href: `/money/dues/${termSlug(term.name)}`,
+      href: `/money/dues/${await slug()}`,
       left: set ? null : `Not set for ${term.name}`,
     });
   }
   if (await may("ledger", "manage-the-ledger")) {
     rows.push({
       title: "Set budgets",
-      href: `/money?term=${termSlug(term.name)}&tab=budgets`,
+      href: `/money?term=${await slug()}&tab=budgets`,
       left: none(await db.$count(budgets, eq(budgets.termId, term.id))),
     });
   }
