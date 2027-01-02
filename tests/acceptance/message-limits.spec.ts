@@ -157,6 +157,34 @@ test(
 );
 
 test(
+  "Confirm a one-person new message refused after tapping a name low in the list shows the line in view within the dialog",
+  { tag: "@both" },
+  async ({ page }, testInfo) => {
+    await openNewMessage(page);
+    const names = dialog(page)
+      .getByRole("list", { name: "Members" })
+      .getByRole("button");
+    // The last name is the furthest down, so the dialog has scrolled to reach it.
+    const last = names.last();
+    await last.scrollIntoViewIfNeeded();
+    await click(last);
+
+    const line = dialog(page).getByText(STARTED_TOO_MANY);
+    await expect(line).toBeVisible();
+    await expect(line).toBeInViewport({ ratio: 1 });
+    const inside = await line.boundingBox();
+    const around = await dialog(page).boundingBox();
+    expect(inside).not.toBeNull();
+    expect(around).not.toBeNull();
+    expect(inside!.y).toBeGreaterThanOrEqual(around!.y);
+    expect(inside!.y + inside!.height).toBeLessThanOrEqual(
+      around!.y + around!.height,
+    );
+    await shot(page, testInfo, "chats-hour-limit-one-low");
+  },
+);
+
+test(
   "Confirm the list and a chat refused for too many opens say when more can be opened, not that they failed to load or that messages are paused",
   { tag: "@both" },
   async ({ page }, testInfo) => {
