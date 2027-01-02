@@ -66,7 +66,7 @@
 //         "who-owes-<term slug>.csv", built with server/csv.ts. `filters` is what the screen has:
 //         { search?: string (part of a name, not case sensitive), accountTypeId?: string,
 //           overdueOnly?: boolean (the earliest unpaid charge is past its due date) }. Columns: Member,
-//         Account type, Owes, Next due, Dues, Fees, Late fees, Store (only while the store switch is on
+//         Account type, Balance due, Next due, Dues, Fees, Late fees, Store (only while the store switch is on
 //         for the downloader; dollars and cents, "85.00"; Next due "YYYY-MM-DD"), Payments (each payment toward each charge, as "<charge name>: <amount> ..."),
 //         and Changed dues ("Yes" or empty, not the amounts), the last column: the private reason for
 //         changed dues is not in the file, which can be forwarded to anyone.
@@ -1976,10 +1976,13 @@ describe("The Who owes what report", () => {
     expect(f.names).toEqual(["Al Active", "Dee Deep", "Ida Heir"]);
     expect(f.row("Ida Heir")).toMatchObject({
       "Account type": "Associates",
-      Owes: "65.00",
+      "Balance due": "65.00",
       Dues: "65.00",
     });
-    expect(f.row("Dee Deep")).toMatchObject({ Owes: "95.00", Dues: "95.00" });
+    expect(f.row("Dee Deep")).toMatchObject({
+      "Balance due": "95.00",
+      Dues: "95.00",
+    });
   });
 
   it("Confirm each row shows what is still owed in dues, fees and late fees, the next due date, and each charge with its amount, what is paid and what is left", async () => {
@@ -2317,7 +2320,7 @@ describe("The Who owes what file", () => {
   const HEADER = [
     "Member",
     "Account type",
-    "Owes",
+    "Balance due",
     "Next due",
     "Dues",
     "Fees",
@@ -2345,7 +2348,7 @@ describe("The Who owes what file", () => {
     ]);
     expect(f.row("Cal Lopez")).toMatchObject({
       "Account type": "Actives",
-      Owes: "110.00",
+      "Balance due": "110.00",
       "Next due": "2027-03-19",
       Dues: "85.00",
       Fees: "15.00",
@@ -2355,13 +2358,16 @@ describe("The Who owes what file", () => {
       "Changed dues": "",
     });
     expect(f.row("Sam Ruiz")).toMatchObject({
-      Owes: "10.00",
+      "Balance due": "10.00",
       "Next due": "2027-03-27",
       Dues: "0.00",
       Fees: "0.00",
       "Late fees": "10.00",
     });
-    expect(f.row("Ben Ito")).toMatchObject({ Owes: "15.00", Dues: "15.00" });
+    expect(f.row("Ben Ito")).toMatchObject({
+      "Balance due": "15.00",
+      Dues: "15.00",
+    });
   });
 
   it("Confirm the file has a Store column after Late fees while the store is on, with a member who owes only a store order in it", async () => {
@@ -2373,14 +2379,14 @@ describe("The Who owes what file", () => {
     expect(f.names).toEqual(["Cal Lopez", "Sia Shopper"]);
     expect(f.row("Sia Shopper")).toMatchObject({
       "Account type": "Alumni",
-      Owes: "35.00",
+      "Balance due": "35.00",
       Dues: "0.00",
       Fees: "0.00",
       "Late fees": "0.00",
       Store: "35.00",
     });
     expect(f.row("Cal Lopez")).toMatchObject({
-      Owes: "125.00",
+      "Balance due": "125.00",
       Dues: "85.00",
       Store: "40.00",
     });
@@ -2394,7 +2400,7 @@ describe("The Who owes what file", () => {
 
     expect(f.header).toEqual(HEADER.filter((h) => h !== "Store"));
     expect(f.names).toEqual(["Cal Lopez"]);
-    expect(f.row("Cal Lopez").Owes).toBe("85.00");
+    expect(f.row("Cal Lopez")["Balance due"]).toBe("85.00");
   });
 
   it("Confirm the Payments cell lists a payment under the charge it was recorded for, not the older dues, with its whole amount", async () => {
@@ -2437,7 +2443,7 @@ describe("The Who owes what file", () => {
     // The reason is private, and a file gets forwarded.
     expect(f.header.at(-1)).toBe("Changed dues");
     expect(f.csv).not.toContain("Hardship");
-    expect(jordan.Owes).toBe("45.00");
+    expect(jordan["Balance due"]).toBe("45.00");
   });
 
   it("Confirm the search and filters the screen has are applied to the file, every member they match and not a page of the list", async () => {
@@ -2527,7 +2533,7 @@ describe("The Who owes what file", () => {
     expect(owe.header).not.toContain("Store");
     expect(owe.names).toEqual(["Cal Lopez"]);
     expect(owe.row("Cal Lopez")).toMatchObject({
-      Owes: "95.00",
+      "Balance due": "95.00",
       Dues: "0.00",
       Fees: "95.00",
     });
@@ -2539,7 +2545,7 @@ describe("The Who owes what file", () => {
 
     // This term still counts everything: $85.00, $95.00 and a $40.00 order.
     const now = await x.file(x.quincy);
-    expect(now.row("Cal Lopez").Owes).toBe("220.00");
+    expect(now.row("Cal Lopez")["Balance due"]).toBe("220.00");
 
     const { copyMemberContacts } = await load(
       "@root/server/actions/reports.ts",

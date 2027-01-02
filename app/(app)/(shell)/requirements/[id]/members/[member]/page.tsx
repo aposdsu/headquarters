@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TYPE } from "@/components/ui/type";
@@ -32,8 +33,6 @@ type Props = {
   searchParams: Promise<{ term?: string }>;
 };
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 export default async function MemberRequirementPage({
   params,
   searchParams,
@@ -48,7 +47,7 @@ export default async function MemberRequirementPage({
     params,
     searchParams,
   ]);
-  if (!UUID.test(id) || !UUID.test(memberId)) notFound();
+  if (!isUuid(id) || !isUuid(memberId)) notFound();
   const db = getDb();
   const [terms, now] = await Promise.all([listTerms(db), currentTerm(db)]);
   const term = terms.find((t) => t.id === asked) ?? now;

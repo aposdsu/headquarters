@@ -30,7 +30,7 @@ import {
   type SharedEvent,
 } from "./fake-google-calendar-api.ts";
 import { createFakeQstash, qstashRequest } from "./fake-qstash.ts";
-import { readMessage } from "./mail-reading.ts";
+import { readMessage } from "../support/mail-reading.ts";
 import { acceptInvitation } from "./accept-invitation.ts";
 import { accountSetting } from "../support/google-accounts.ts";
 

@@ -11,13 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import {
-  useEffect,
-  useRef,
-  useState,
-  useTransition,
-  type CSSProperties,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
 import { startsAfresh } from "@/components/starts-afresh";
 import { useAskBeforeLeaving } from "@/components/ask-before-leaving";
@@ -55,7 +49,8 @@ import {
 } from "@/lib/report-chart";
 import { shortDate } from "@/lib/term-dates";
 import { TABLET_UP, useHydrated, useMedia } from "@/lib/use-media";
-import { cn, failedText, within15s } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { useActionCall } from "@/lib/use-action-call";
 import { CONDITIONS, rowIsOn } from "@/server/members/table-view";
 import { TablePanel } from "../../members/manage/table-panel";
 import { actionBar, actionBarButton } from "../../groups/parts";
@@ -148,8 +143,12 @@ function OpenBuilder({
     error?: string;
   } | null>(null);
   const [failed, setFailed] = useState(false);
-  const [loading, startLoading] = useTransition();
-  const [busy, startSaving] = useTransition();
+  const {
+    pending: loading,
+    start: startLoading,
+    call: callLoad,
+  } = useActionCall();
+  const { pending: busy, start: startSaving, call } = useActionCall();
   const leaving = useAskBeforeLeaving({
     // A ready-made report, or one that's someone else's, is there to look
     // around in: changing what it shows isn't work to lose.
@@ -180,23 +179,22 @@ function OpenBuilder({
     setFailed(false);
     setDefinition(next);
     startLoading(async () => {
-      try {
-        const result = await within15s(load(next.subject, next.term), {
-          read: true,
-        });
-        if (!result.ok) throw new Error(result.error);
-        setData(result.data);
-        setDefinition(
-          fresh
-            ? { ...next, columns: defaultsFor(next.subject, result.data) }
-            : offered(next, result.data),
-        );
-        if (fresh) {
-          setLeftOut(0);
-          setSort(null);
-        }
-      } catch {
+      const result = await callLoad(load(next.subject, next.term), {
+        read: true,
+      });
+      if (!result?.ok) {
         setFailed(true);
+        return;
+      }
+      setData(result.data);
+      setDefinition(
+        fresh
+          ? { ...next, columns: defaultsFor(next.subject, result.data) }
+          : offered(next, result.data),
+      );
+      if (fresh) {
+        setLeftOut(0);
+        setSort(null);
       }
     });
   }
@@ -354,31 +352,28 @@ function OpenBuilder({
   /** Saves the definition under a name; a saved report stays where it is. */
   function write(name: string, shared: boolean, id?: string) {
     startSaving(async () => {
-      try {
-        const result = await within15s(
-          save({ ...definition, id, name, shared }),
+      const result = await call(save({ ...definition, id, name, shared }), {
+        failed: "Couldn't save the report.",
+      });
+      if (!result) return;
+      if (result.ok) {
+        toast.success(
+          !id && shared
+            ? "Saved. Everyone with View reports can see it."
+            : "Saved.",
         );
-        if (result.ok) {
-          toast.success(
-            !id && shared
-              ? "Saved. Everyone with View reports can see it."
-              : "Saved.",
-          );
-          leaving.saved();
-          setSaving(null);
-          if (id) router.refresh();
-          else router.push(`/reports/${result.data.id}`);
-          return;
-        }
-        const error =
-          result.error === "invalid-input"
-            ? result.fieldErrors.name?.[0]
-            : undefined;
-        if (error && saving) setSaving({ ...saving, error });
-        else toast.error("Couldn't save the report. Try again.");
-      } catch (error) {
-        toast.error(failedText(error, "Couldn't save the report."));
+        leaving.saved();
+        setSaving(null);
+        if (id) router.refresh();
+        else router.push(`/reports/${result.data.id}`);
+        return;
       }
+      const error =
+        result.error === "invalid-input"
+          ? result.fieldErrors.name?.[0]
+          : undefined;
+      if (error && saving) setSaving({ ...saving, error });
+      else toast.error("Couldn't save the report. Try again.");
     });
   }
 

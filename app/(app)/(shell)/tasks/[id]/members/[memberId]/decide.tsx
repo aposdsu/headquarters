@@ -6,7 +6,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { Field, fieldClass } from "@/components/ui/field";
-import { cn, within15s, couldnt } from "@/lib/utils";
+import { RELOAD_TO_SEE, failedText } from "@/lib/failed-words";
+import { callAction } from "@/lib/use-action-call";
+import { cn } from "@/lib/utils";
 import {
   actionBar,
   actionBarButton,
@@ -34,21 +36,16 @@ async function run(
   action: Promise<Result>,
   done: string | ((data: Done) => string),
 ): Promise<Result | null> {
-  let result: Result | null = null;
-  let failure: unknown = null;
-  try {
-    result = await within15s(action);
-  } catch (error) {
-    // A dropped or slow request: told below.
-    failure = error;
-  }
+  const result = await callAction(action, {
+    failed: "Couldn't save the decision.",
+  });
   if (result?.ok) {
     toast.success(typeof done === "string" ? done : done(result.data));
-  } else if (!result || result.error !== "invalid-input") {
+  } else if (result && result.error !== "invalid-input") {
     toast.error(
-      result?.error === "closed"
-        ? "This has changed since you opened it. Reload the page to see it."
-        : couldnt("save the decision", failure),
+      result.error === "closed"
+        ? RELOAD_TO_SEE
+        : failedText(null, "Couldn't save the decision."),
     );
   }
   return result;

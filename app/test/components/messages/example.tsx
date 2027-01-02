@@ -116,6 +116,10 @@ async function load(
           ? []
           : EVERYONE.filter((person) => person !== me),
       chatIds,
+      startsRefused:
+        moment === "chats-hour-limit"
+          ? "You've started a lot of chats. Wait an hour and try again."
+          : undefined,
     });
   const service = serviceFor(PEOPLE.ak);
   const hannahs = serviceFor(PEOPLE.hp);

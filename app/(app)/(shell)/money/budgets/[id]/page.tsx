@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -30,7 +31,7 @@ export default async function BudgetPage({ params }: Props) {
   await requireFeature("ledger");
   const access = await getRequestAccess();
   const { id } = await params;
-  if (!access || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!access || !isUuid(id)) notFound();
   const db = getDb();
   // A budget this member may not see reads the same as one that isn't there.
   const budget = await getBudget(db, access, id);

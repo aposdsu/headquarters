@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { Pencil } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -45,7 +46,7 @@ export default async function WhosDonePage({
     </Page>
   );
   if (!access || (!manages && !approves)) return refused;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!isUuid(id)) notFound();
   const db = getDb();
   const task = await getTask(db, id);
   // A hand-over task shows who has ticked it on its own page.

@@ -1,3 +1,4 @@
+import { everyPage } from "./google/member-calendar.ts";
 import { TZDate } from "@date-fns/tz";
 import { and, asc, eq, isNotNull, like, lt, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -10,6 +11,7 @@ import { calendars, subscribedCalendarEvents } from "./db/schema.ts";
 import { isOn } from "./features/check.ts";
 import {
   GoogleRequestFailed,
+  googleFetch,
   googleRequest,
   type GoogleDeps,
 } from "./google/client.ts";
@@ -21,7 +23,6 @@ import {
   queueSideEffect,
   type Handler,
 } from "./jobs/outbox.ts";
-import { outsideFetch } from "./mocks/outside.ts";
 import { sendNotificationToMembers } from "./notifications/send.ts";
 import { holdersOf } from "./permissions/last-admin.ts";
 
@@ -90,34 +91,29 @@ export async function readTheirEvents(
   query: Record<string, string>,
   deps: GoogleDeps,
 ) {
-  const items: TheirEvent[] = [];
-  let pageToken: string | undefined;
-  for (;;) {
-    const params = new URLSearchParams({
-      ...query,
-      // Each date of a repeating event, as Google works them out.
-      singleEvents: "true",
-      maxResults: "2500",
-      ...(pageToken ? { pageToken } : {}),
-    });
-    const page: z.infer<typeof Page> = await googleRequest(
+  const params = new URLSearchParams({
+    ...query,
+    // Each date of a repeating event, as Google works them out.
+    singleEvents: "true",
+    maxResults: "2500",
+  });
+  let last: z.infer<typeof Page> | undefined;
+  const items: TheirEvent[] = await everyPage(async (next) => {
+    last = await googleRequest(
       {
         db,
         account: "calendar",
         url: googleUrl(
-          `${API}/calendars/${encodeURIComponent(googleId)}/events?${params}`,
+          `${API}/calendars/${encodeURIComponent(googleId)}/events?${params}${next}`,
           deps.env,
         ),
         schema: Page,
       },
       { timeoutMs: TIMEOUT_MS, ...deps },
     );
-    items.push(...page.items);
-    pageToken = page.nextPageToken;
-    if (!pageToken) {
-      return { name: page.summary, items, syncToken: page.nextSyncToken };
-    }
-  }
+    return last;
+  });
+  return { name: last?.summary, items, syncToken: last?.nextSyncToken };
 }
 
 /**
@@ -129,15 +125,14 @@ export async function isPublicCalendar(
   deps: GoogleDeps = {},
 ): Promise<boolean | null> {
   try {
-    const response = await (deps.fetch ?? outsideFetch)(
-      googleUrl(
-        `https://calendar.google.com/calendar/ical/${encodeURIComponent(googleId)}/public/basic.ics`,
-        deps.env,
-      ),
-      { signal: AbortSignal.timeout(deps.timeoutMs ?? TIMEOUT_MS) },
-    );
     // Only the status matters.
-    await response.body?.cancel();
+    const response = await googleFetch(
+      {
+        url: `https://calendar.google.com/calendar/ical/${encodeURIComponent(googleId)}/public/basic.ics`,
+        ignoreBody: true,
+      },
+      { timeoutMs: TIMEOUT_MS, ...deps },
+    );
     if (response.status === 200) return true;
     return response.status === 404 ? false : null;
   } catch {

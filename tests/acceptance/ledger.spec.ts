@@ -1116,6 +1116,37 @@ async function expectAmountInBox(row: Locator, amount: string, what: string) {
     .toBeLessThanOrEqual(0.5);
 }
 
+/**
+ * A list item that says this amount as plain text, checked to be all on screen:
+ * nothing of it, or its words, sticks out of the window or is clipped by it.
+ */
+async function expectAmountInListItem(
+  item: Locator,
+  amount: string,
+  what: string,
+) {
+  await expect(item, what).toContainText(amount);
+  await expect
+    .poll(
+      () =>
+        item.evaluate((el) => {
+          const words = document.createRange();
+          words.selectNodeContents(el);
+          const width = document.documentElement.clientWidth;
+          return Math.max(
+            0,
+            el.scrollWidth - el.clientWidth,
+            ...[
+              el.getBoundingClientRect(),
+              words.getBoundingClientRect(),
+            ].flatMap((part) => [0 - part.left, part.right - width]),
+          );
+        }),
+      { message: `${what} is cut off` },
+    )
+    .toBeLessThanOrEqual(0.5);
+}
+
 test("Confirm a 320px phone shows every amount on a budget's Spending, the ledger and Who owes what without scrolling, and a store order's Total whole once scrolled to", async ({
   context,
   page,
@@ -1209,8 +1240,8 @@ test("Confirm a 320px phone shows every amount on a budget's Spending, the ledge
     await signIn(context, treasurer.email);
     await page.goto("/money");
     await page.getByRole("searchbox", { name: /Search members/ }).fill(t);
-    await expectAmountInBox(
-      rows.filter({ hasText: last }),
+    await expectAmountInListItem(
+      main(page).getByRole("listitem").filter({ hasText: last }),
       "$2,500.00",
       "what the member owes",
     );

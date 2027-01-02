@@ -70,6 +70,8 @@
 //   current term 2027-01-19 .. 2027-05-14
 // "Today" is pinned to 2027-02-10 (20:00 UTC).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
+import { createPostgresDb, describeOnPostgres } from "../support/postgres.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function load(specifier: string): Promise<any> {
@@ -162,11 +164,11 @@ const BUILT_IN_STARTS: [
   ["registered-on-apoonline", "Registered", "officers", "chapter", false],
 ];
 
-async function world() {
+async function world(real?: Opened) {
   (await load("@root/server/clock.ts")).pinClock(PINNED);
   const { createTestDb } = await load("@root/tests/support/db.ts");
   const s = await load("@root/server/db/schema.ts");
-  const t: Opened = await createTestDb();
+  const t: Opened = real ?? (await createTestDb());
   open.push(t);
   const db = t.db;
 
@@ -631,6 +633,73 @@ describe("Managing the chapter's fields", () => {
     });
     expect((await w.list()).some((x) => x.id === f.id)).toBe(false);
     expect(await w.sees(m3.id, m1.id, "Major")).toBe(false);
+  });
+});
+
+describe("Moving the chapter's fields", () => {
+  it('Confirm moving the first of the chapter\'s fields up is refused with "It\'s already first.", and the last down with "It\'s already last.", changing nothing', async () => {
+    const w = await world();
+    const a = await w.add("Alpha");
+    const b = await w.add("Beta");
+    const before = (await w.list()).map((f) => f.name);
+
+    const up = await w.fieldActions.moveProfileField(w.db, w.adminActor, {
+      id: a.id,
+      direction: "up",
+    });
+    expect(up.ok).toBe(false);
+    expect(up.fieldErrors.direction).toContain("It's already first.");
+
+    const down = await w.fieldActions.moveProfileField(w.db, w.adminActor, {
+      id: b.id,
+      direction: "down",
+    });
+    expect(down.ok).toBe(false);
+    expect(down.fieldErrors.direction).toContain("It's already last.");
+    expect((await w.list()).map((f) => f.name)).toEqual(before);
+  });
+});
+
+describeOnPostgres("Moving fields at the same moment", () => {
+  it("Confirm two officers moving different fields at once on separate connections both land, and every field has its own place", async () => {
+    process.env.APP_SWITCHES = "on";
+    (await load("@root/server/features/check.ts")).clearSwitchCache();
+    const t = await createPostgresDb();
+    const w = await world(t as unknown as Opened);
+    const names = ["Alpha", "Beta", "Gamma", "Delta"];
+    const added = [];
+    for (const name of names) added.push(await w.add(name));
+    const [, beta, gamma, delta] = added;
+
+    // Hold Gamma's row so the second move is still running when the first starts.
+    const release = await t.hold({
+      text: "select 1 from profile_fields where id = $1 for update",
+      values: [gamma!.id],
+    });
+    const move = async (id: string) => {
+      try {
+        return await w.fieldActions.moveProfileField(w.db, w.adminActor, {
+          id,
+          direction: "up",
+        });
+      } catch (error) {
+        return { ok: false, threw: String(error) };
+      }
+    };
+    const first = move(delta!.id);
+    await t.heldUp(1).catch(() => {});
+    const second = move(beta!.id);
+    await t.heldUp(2).catch(() => {});
+    await release();
+    const results = await Promise.all([first, second]);
+
+    expect(results.map((r) => r.ok)).toEqual([true, true]);
+    const tail = (await w.list()).slice(14).map((f) => f.name);
+    expect(tail).toEqual(["Beta", "Alpha", "Delta", "Gamma"]);
+    const { rows } = await w.db.execute(
+      sql`select sort_order from profile_fields`,
+    );
+    expect(new Set(rows.map((r: any) => r.sort_order)).size).toBe(rows.length); // eslint-disable-line @typescript-eslint/no-explicit-any
   });
 });
 

@@ -1,4 +1,4 @@
-// A throwaway Postgres 17 in Docker for a local test run, so no shared
+// A throwaway Postgres 18 in Docker for a local test run, so no shared
 // database is ever touched. The caller removes it when the run ends, with
 // docker("rm", "--force", name) in a finally block.
 
@@ -59,7 +59,7 @@ export async function startPostgres(
       "--env",
       "POSTGRES_DB=app",
       ...dockerArgs,
-      "postgres:17",
+      "postgres:18",
     ],
     { stdio: ["ignore", "ignore", "inherit"] },
   );

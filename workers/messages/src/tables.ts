@@ -161,5 +161,7 @@ export const tables: StepsOf = {
     // When each kind of failure was last told of, so sleep doesn't start its
     // wait again.
     "told-failures": `ALTER TABLE settings ADD COLUMN told TEXT NOT NULL DEFAULT '{}'`,
+    // What a preview's sign-in wants to hear when the service calls the app.
+    "app-bypass": `ALTER TABLE settings ADD COLUMN app_bypass TEXT`,
   },
 };

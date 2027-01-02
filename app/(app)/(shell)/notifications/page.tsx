@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { connection } from "next/server";
 import { Flash } from "@/components/ui/flash";
 import { getChapterSettings } from "@/server/chapter-settings";
@@ -40,8 +41,7 @@ export default async function NotificationsPage({
   const db = getDb();
   const { timeZone } = await getChapterSettings(db);
   const { notification: asked } = await searchParams;
-  const openId =
-    typeof asked === "string" && /^[0-9a-f-]{36}$/i.test(asked) ? asked : null;
+  const openId = typeof asked === "string" && isUuid(asked) ? asked : null;
   const [list, counts, blog, opened] = await Promise.all([
     listNotifications(db, access.memberId, { filters: NO_FILTERS, timeZone }),
     countNotifications(db, access.memberId, NO_FILTERS, timeZone),

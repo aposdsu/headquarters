@@ -10,9 +10,7 @@ import { getLateFees, loadDuesAndFees, type MoneyTerm } from "@/server/dues";
 import { FeeMenu } from "./dialogs";
 import { MoneyBox, MoneyRow, MutedRow } from "./parts";
 import { DuesTotalsBoxes, TotalsLayout } from "./totals";
-
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n} ${n === 1 ? one : many}`;
+import { plural } from "@/lib/counted-words";
 
 /** The Dues and fees tab: the term's dues per account type, and its one-off fees. */
 export async function DuesAndFees({

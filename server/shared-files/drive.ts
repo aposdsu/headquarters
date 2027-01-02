@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { googleUrl } from "../google/urls.ts";
+import { googleFetch } from "../google/client.ts";
 import { EmailVerified } from "../google/verified.ts";
-import { outsideFetch } from "../mocks/outside.ts";
 
 // HQ's reads and one change in Google Drive for shared files. Each call is
 // one the member's own request waits for, made with the short-lived
@@ -9,7 +8,6 @@ import { outsideFetch } from "../mocks/outside.ts";
 // anyone can open, with the internal project's API key. Errors carry the
 // status only: Google's answers can quote an address.
 
-const TIMEOUT_MS = 8_000;
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
 const USERINFO = "https://openidconnect.googleapis.com/v1/userinfo";
 
@@ -71,27 +69,30 @@ export async function readDriveFile(
   id: string,
   access: DriveAccess,
   resourceKey?: string | null,
-  fetcher: typeof fetch = outsideFetch,
+  fetcher?: typeof fetch,
 ): Promise<DriveFile | "not-found" | "trashed" | "unavailable"> {
-  const url = new URL(googleUrl(`${DRIVE}/${encodeURIComponent(id)}`));
+  const url = new URL(`${DRIVE}/${encodeURIComponent(id)}`);
   url.searchParams.set(
     "fields",
     "name,mimeType,resourceKey,owners(emailAddress),driveId,createdTime,modifiedTime,trashed",
   );
   url.searchParams.set("supportsAllDrives", "true");
   const headers: Record<string, string> = {};
-  if ("token" in access) headers.Authorization = `Bearer ${access.token}`;
-  else url.searchParams.set("key", access.key);
+  if (!("token" in access)) url.searchParams.set("key", access.key);
   if (resourceKey)
     headers["X-Goog-Drive-Resource-Keys"] = `${id}/${resourceKey}`;
   try {
-    const response = await fetcher(url, {
-      headers,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const response = await googleFetch(
+      {
+        url: url.href,
+        token: "token" in access ? access.token : undefined,
+        headers,
+      },
+      { fetch: fetcher },
+    );
     if (response.status === 404) return "not-found";
     if (!response.ok) return "unavailable";
-    const parsed = File.safeParse(await response.json());
+    const parsed = File.safeParse(response.json);
     if (!parsed.success) return "unavailable";
     const file = parsed.data;
     if (file.trashed) return "trashed";
@@ -112,17 +113,17 @@ export async function readDriveFile(
 /** The address the token signs in, or null when Google doesn't say or vouch for it. */
 export async function readSignedInAddress(
   token: string,
-  fetcher: typeof fetch = outsideFetch,
+  fetcher?: typeof fetch,
 ): Promise<string | null> {
   try {
-    const response = await fetcher(googleUrl(USERINFO), {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const response = await googleFetch(
+      { url: USERINFO, token },
+      { fetch: fetcher },
+    );
     if (!response.ok) return null;
     const parsed = z
       .object({ email: z.string(), email_verified: EmailVerified })
-      .safeParse(await response.json());
+      .safeParse(response.json);
     return parsed.success ? parsed.data.email.toLowerCase() : null;
   } catch {
     return null;
@@ -133,22 +134,18 @@ export async function readSignedInAddress(
 export async function shareWithAnyone(
   id: string,
   token: string,
-  fetcher: typeof fetch = outsideFetch,
+  fetcher?: typeof fetch,
 ): Promise<boolean> {
   try {
-    const response = await fetcher(
-      googleUrl(
-        `${DRIVE}/${encodeURIComponent(id)}/permissions?supportsAllDrives=true`,
-      ),
+    const response = await googleFetch(
       {
+        url: `${DRIVE}/${encodeURIComponent(id)}/permissions?supportsAllDrives=true`,
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
+        token,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "anyone", role: "reader" }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
       },
+      { fetch: fetcher },
     );
     return response.ok;
   } catch {

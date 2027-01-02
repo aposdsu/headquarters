@@ -9,6 +9,7 @@ import {
   GoogleConnectionBroken,
   GoogleDailyLimit,
   GoogleNeedsPermission,
+  googleFetch,
   googleRequest,
   GoogleRequestFailed,
   GoogleStopped,
@@ -19,7 +20,6 @@ import { getGoogleConnection } from "../google/tokens.ts";
 import { googleUrl, mocksPlayGoogle } from "../google/urls.ts";
 import { appUrl } from "../jobs/qstash.ts";
 import { forBrowser, outsideAddress } from "../mocks/browser.ts";
-import { outsideFetch } from "../mocks/outside.ts";
 import { allIn } from "../in-turn.ts";
 
 // Uploading to the chapter's Google Drive as HQ's own files account. HQ's
@@ -389,18 +389,16 @@ const Finished = z.object({ id: z.string() });
  */
 async function endSession(session: URL): Promise<string | null> {
   const send = (method: string, headers: Record<string, string> = {}) =>
-    outsideFetch(session, {
-      method,
-      headers,
-      redirect: "manual",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    googleFetch(
+      { url: session.href, method, headers, redirect: "manual" },
+      { timeoutMs: TIMEOUT_MS },
+    );
   const finished = async () => {
     // Asks how far it got, sending nothing.
     const asked = await send("PUT", { "Content-Range": "bytes */*" });
     // Google's own trouble doesn't say whether the file is there.
     if (asked.status >= 500) return "unknown";
-    return asked.ok ? Finished.parse(await asked.json()) : null;
+    return asked.ok ? Finished.parse(asked.json) : null;
   };
   const before = await finished();
   if (before && before !== "unknown") return before.id;

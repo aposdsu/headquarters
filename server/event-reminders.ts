@@ -1,3 +1,4 @@
+import { UUID_SOURCE } from "../lib/uuid.ts";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { isEventReminder, reminderTime } from "../lib/event-reminder.ts";
@@ -148,7 +149,9 @@ export async function eventReminderNow(
   db: Database,
   { memberId, href }: About,
 ): Promise<Words | null> {
-  const eventId = /^\/events\/([0-9a-f-]{36})$/i.exec(href ?? "")?.[1];
+  const eventId = new RegExp(`^/events/(${UUID_SOURCE})$`, "i").exec(
+    href ?? "",
+  )?.[1];
   if (!eventId) return null;
   const [signedUp] = await db
     .select({ memberId: eventSignUps.memberId })

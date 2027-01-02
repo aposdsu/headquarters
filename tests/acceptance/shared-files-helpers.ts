@@ -657,8 +657,19 @@ export const viewChoice = (page: Page, view: View) =>
 
 /** Switches the view and waits for the switch to say so. */
 export async function showView(page: Page, view: View) {
-  await click(viewChoice(page, view));
-  await expect(viewChoice(page, view)).toBeChecked();
+  const target = viewChoice(page, view);
+  // A click before React attaches its handler does nothing, so wait for that.
+  await expect(target).toBeVisible();
+  await expect
+    .poll(() =>
+      target.evaluate((el) =>
+        Object.keys(el).some((key) => key.startsWith("__reactProps$")),
+      ),
+    )
+    .toBe(true);
+  await click(target);
+  // The choice is kept on the server before the page shows it, which can be slow.
+  await expect(target).toBeChecked({ timeout: 20_000 });
 }
 
 /** One choice in whatever list just opened: a select's option or a menu's radio item. */

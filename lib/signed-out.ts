@@ -1,5 +1,5 @@
 // Actions answer "not-signed-in" when the session ended while a page was
-// open. Every save goes through within15s (lib/utils.ts), which tells the page
+// open. Every save goes through within15s (lib/within-15s.ts), which tells the page
 // here, so no form has to recognise that answer itself.
 
 /** What was refused: a file, a copy to the clipboard, a code, or anything else. */

@@ -106,3 +106,33 @@ describe("what adding an admin needs", () => {
     expect(await w.adminsNeed(w.db)).toEqual(["invitations"]);
   });
 });
+
+describe("how many features are on", () => {
+  it("counts every switch as on outside production when none has been saved, so the step is done and nothing says all are off", async () => {
+    const w = await world({});
+    const s = await w.readGetStarted(w.db);
+    expect(s.switchesOn).toBe(s.switches);
+    expect(s.features).toBe(true);
+  });
+
+  it("counts one switch on and the rest off as some on", async () => {
+    const { FEATURES } = await load("@root/server/features/list.ts");
+    const states: Record<string, string> = {};
+    for (const f of FEATURES) states[f.name] = "off";
+    states[FEATURES[0].name] = "everyone";
+    const w = await world(states);
+    const s = await w.readGetStarted(w.db);
+    expect(s.switchesOn).toBe(1);
+    expect(s.features).toBe(true);
+  });
+
+  it("counts none on when every switch is off", async () => {
+    const { FEATURES } = await load("@root/server/features/list.ts");
+    const states: Record<string, string> = {};
+    for (const f of FEATURES) states[f.name] = "off";
+    const w = await world(states);
+    const s = await w.readGetStarted(w.db);
+    expect(s.switchesOn).toBe(0);
+    expect(s.features).toBe(false);
+  });
+});

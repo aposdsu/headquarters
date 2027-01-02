@@ -28,6 +28,7 @@ import type { SharedFolderRow } from "@/server/shared-files/folders";
 import type { FileKind } from "@/server/shared-files/kinds";
 import type { SharedFileRow } from "@/server/shared-files/list";
 import { removeFile, removeFolder, renameFile, renameFolder } from "./actions";
+import { plural } from "@/lib/counted-words";
 
 // What an officer does to a file or folder on Manage shared files: the "…"
 // menu on its row, tile and preview, and the dialogs for renaming and removing
@@ -320,8 +321,6 @@ function RenameDialog({
     </DialogContent>
   );
 }
-
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** "2 files and 1 folder", leaving out what there's none of. */
 const holds = ({ files, folders }: ManagedFolder) =>

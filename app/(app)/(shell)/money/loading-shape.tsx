@@ -53,6 +53,7 @@ export function BesideTotals({ children }: { children: ReactNode }) {
   return (
     <TotalsGrid
       hidden={lastSeen.get(tab) === "hidden"}
+      listFirst={tab === "who-owes"}
       boxes={<TotalsShapes />}
     >
       {children}

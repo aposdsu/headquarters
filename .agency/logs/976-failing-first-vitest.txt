@@ -1,6 +1,0 @@
-     × Confirm before deleting a closed event that gave credit, HQ says how many members lose the credit and what each loses, and says nothing of credit for an event not closed or one closed giving none 11888ms
-⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
-AssertionError: expected '{}' to contain '3'
-Expected: "3"
-Received: "{}"
-      Tests  1 failed | 109 skipped (110)

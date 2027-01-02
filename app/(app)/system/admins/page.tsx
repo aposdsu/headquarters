@@ -98,6 +98,7 @@ export default async function AdminsPage() {
   return (
     <Page
       title="Admins"
+      phoneActionsRow
       width="list"
       sub={<AdminsLine />}
       actions={
@@ -145,7 +146,7 @@ const NEEDS = {
   ],
   "roles-and-grants": [
     "Admins need Roles and grants turned on.",
-    "Until it’s on for everyone, the admin role can’t be given or removed.",
+    "Until it’s on for everyone, the admin role can’t be assigned or removed.",
   ],
   both: [
     "Admins need Invitations and Roles and grants turned on.",

@@ -9,9 +9,9 @@ import {
   familyName,
   indexTree,
   lineName,
-  plural,
   type TreePerson,
 } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { cn } from "@/lib/utils";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";

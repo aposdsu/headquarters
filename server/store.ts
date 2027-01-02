@@ -314,6 +314,42 @@ export async function unpaidOrderTotals(
   return new Map(rows.map((r) => [r.memberId, r.cents]));
 }
 
+/** One order not paid, as Who owes what's Description names it. */
+export type OrderLine = { name: string; cents: number };
+
+/**
+ * The orders not paid, by member, with what was ordered and what each costs.
+ * Empty wherever `unpaidOrderTotals` is.
+ */
+export async function unpaidOrderLines(
+  db: Database,
+  actor: Actor | null,
+): Promise<Map<string, OrderLine[]>> {
+  const access = await storeAccess(db, actor);
+  if (!access || !can(access, "manage-dues-and-fees")) return new Map();
+  const rows = await db
+    .select({
+      memberId: storeOrders.memberId,
+      itemName: storeOrders.itemName,
+      size: storeOrders.size,
+      quantity: storeOrders.quantity,
+      cents: storeOrders.totalCents,
+    })
+    .from(storeOrders)
+    .where(eq(storeOrders.status, "not-paid"))
+    .orderBy(storeOrders.number);
+  const lines = new Map<string, OrderLine[]>();
+  for (const r of rows) {
+    const size = r.size ? ` (${r.size})` : "";
+    const many = r.quantity > 1 ? ` × ${r.quantity}` : "";
+    lines.set(r.memberId, [
+      ...(lines.get(r.memberId) ?? []),
+      { name: `Store order: ${r.itemName}${size}${many}`, cents: r.cents },
+    ]);
+  }
+  return lines;
+}
+
 /**
  * One order with how to pay for it, for the member who placed it or the
  * store manager; null for anyone else.

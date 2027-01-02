@@ -1,4 +1,5 @@
-import { and, eq, gte, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { termIncludes } from "../terms.ts";
 import { getChapterSettings } from "../chapter-settings.ts";
 import { chapterToday } from "../chapter-time.ts";
 import type { Database } from "../db/index.ts";
@@ -15,7 +16,7 @@ import {
   terms,
 } from "../db/schema.ts";
 import { audiences, holderKey } from "../roles.ts";
-import { can, loadAccess } from "./check.ts";
+import { can, loadAccessOfMany } from "./check.ts";
 import type { Permission } from "./list.ts";
 import { allIn } from "../in-turn.ts";
 
@@ -37,7 +38,7 @@ export async function holdersOf(
   permission: Permission,
 ): Promise<Set<string>> {
   const today = chapterToday((await getChapterSettings(db)).timeZone);
-  const termToday = and(lte(terms.startsOn, today), gte(terms.endsOn, today));
+  const termToday = termIncludes(today);
   const [adminRows, granted, addedTo, handedTo] = await allIn(db, [
     async () => db.select({ memberId: admins.memberId }).from(admins),
     async () =>
@@ -119,9 +120,10 @@ export async function holdersOf(
     }
   }
   // The one place overrides are applied, so this never disagrees with it.
-  for (const id of people) {
-    if (adminIds.has(id)) continue;
-    if (!can(await loadAccess(db, id), permission)) people.delete(id);
+  const others = [...people].filter((id) => !adminIds.has(id));
+  const accessOf = await loadAccessOfMany(db, others);
+  for (const id of others) {
+    if (!can(accessOf(id), permission)) people.delete(id);
   }
   return people;
 }

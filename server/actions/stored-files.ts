@@ -1,3 +1,4 @@
+import { isUuid } from "../../lib/uuid.ts";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import { forgetImages } from "../blog/remove.ts";
@@ -70,7 +71,7 @@ const deleteRecords = defineSystemAction({
               .where(
                 inArray(
                   members.id,
-                  photoOwners.filter((id) => /^[0-9a-f-]{36}$/i.test(id)),
+                  photoOwners.filter((id) => isUuid(id)),
                 ),
               )
           ).map((m) => m.id)

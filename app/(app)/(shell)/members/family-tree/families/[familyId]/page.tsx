@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { indexTree, lineName, plural } from "@/lib/family-tree";
+import { indexTree, lineName } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { getDb } from "@/server/db";
 import { requireFeature } from "@/server/features/page";
 import { loadTree } from "@/server/family-tree";

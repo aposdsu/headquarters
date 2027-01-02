@@ -1,7 +1,7 @@
 import { after, connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { SkeletonRows } from "@/components/ui/skeleton";
-import { formatChapterTime } from "@/server/chapter-time";
+import { chapterToday, formatChapterTime } from "@/server/chapter-time";
 import { getDb } from "@/server/db";
 import { askForHeldWork } from "@/server/google/status";
 import { readFailedJobs, startSystemPage } from "@/server/system-page";
@@ -123,33 +123,53 @@ function LimitsBox({ children }: { children: ReactNode }) {
 }
 
 /**
- * The meters wait for every reading, since they're sorted by how close each is.
- * The box comes whole once they're read: with its header drawn first, the
- * header would be sent ahead and the meters after it, and without JavaScript
- * nothing puts them back together.
+ * The meters are sorted by how close each is, so they wait for every reading.
+ * Until then the last numbers stand in their place, or a skeleton when there
+ * are none yet, and the new ones replace them whole.
  */
 async function ReadLimits({ readings }: { readings: Readings }) {
-  const reading = await readings.all;
+  const last = await readings.last;
   return (
     <LimitsBox>
-      <Limits reading={reading} />
+      <Suspense fallback={last ? <Limits reading={last} /> : <Loading bare />}>
+        <FreshLimits readings={readings} />
+      </Suspense>
     </LimitsBox>
   );
 }
 
+async function FreshLimits({ readings }: { readings: Readings }) {
+  return <Limits reading={await readings.all} />;
+}
+
 /** "Checked at 9:41 AM." and what it says of the last backup. */
 async function Checked({ readings }: { readings: Readings }) {
+  // Waits for every reading, so "Checking now." stands here until they're in.
   const [timeZone, backups] = await Promise.all([
     readings.timeZone,
     readings.backups,
+    readings.all,
   ]);
   const at = (d: Date) => formatChapterTime(d, timeZone, "h:mm a");
+  // The day the first backup runs, in the chapter's time zone.
+  const firstDay = (d: Date) => {
+    const day = formatChapterTime(d, timeZone, "yyyy-MM-dd");
+    if (day === chapterToday(timeZone)) return "today";
+    const next = formatChapterTime(
+      new Date(d.getTime() - 24 * 60 * 60 * 1000),
+      timeZone,
+      "yyyy-MM-dd",
+    );
+    return next === chapterToday(timeZone)
+      ? "tomorrow"
+      : `on ${formatChapterTime(d, timeZone, "MMM d")}`;
+  };
   // While a backup is overdue, Problems says so and the line leaves it out.
   const backup = !backups.read
     ? null
     : !backups.newestAt
       ? backups.firstAt &&
-        `No backup yet: the first one runs tonight at ${at(backups.firstAt)}.`
+        `No backup yet: the first one runs ${firstDay(backups.firstAt)} at ${at(backups.firstAt)}.`
       : backups.overdue
         ? null
         : backups.hoursAgo === 0

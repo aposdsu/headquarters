@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../server/db/index.ts";
 import { pushSubscriptions, systemAdmins } from "../../server/db/schema.ts";
@@ -14,16 +14,24 @@ import {
 import { newDevice } from "./push-notifications-helpers";
 import { makeMember, tag } from "./roster-helpers";
 import {
+  ageKeptNeonAnswer,
   asSystemAdmin,
+  changeFakeNeonOnly,
   makeSystemAdmin,
+  neonReads,
   removeSystemAdminRow,
   setBackups,
+  setNeon,
   signInAsSystemAdmin,
   test,
   withDefaultNameAndLogo,
   withoutAdmins,
 } from "./system-page-helpers";
 import { signIn } from "../support/auth";
+import {
+  makeSignInAdmin,
+  signInAndSetUp,
+} from "./system-admin-passwords-helpers";
 import { SEEDED, click, shot } from "./shell-helpers";
 
 // The System page while HQ's Google accounts are disconnected or lack a
@@ -191,7 +199,8 @@ const STEPS = [
   },
   {
     name: /Turn features on/,
-    line: "Start with Invitations and Roles and grants, so the first admin can join.",
+    // Worded from what is on: "N of M are on." here, where every switch is.
+    line: "",
     opens: /\/system\/feature-switches$/,
   },
   {
@@ -239,6 +248,9 @@ test("Confirm a new copy's System page lists four Get started steps in order, ea
           await expect(links.nth(i)).toContainText(step.name);
           if (step.line) await expect(links.nth(i)).toContainText(step.line);
         }
+        // Every switch is on in this copy, so the step never says all are off.
+        await expect(links.nth(1)).toContainText(/\d+ of \d+ are on\./);
+        await expect(links.nth(1)).not.toContainText(/All \d+ are off/);
         expect(
           await stepsDone(page),
           "nothing is done but maybe features",
@@ -290,6 +302,36 @@ test("Confirm each Get started step done raises the count by one, a done step st
             before + 2,
           );
           await expect(getStarted(page).getByRole("link")).toHaveCount(4);
+          // A done step has the done icon and its name muted; a pending one has neither.
+          const looks = await getStarted(page)
+            .getByRole("link")
+            .evaluateAll((all) =>
+              all.map((a) => {
+                const walk = document.createTreeWalker(a, NodeFilter.SHOW_TEXT);
+                let name: Element | null = null;
+                for (let n = walk.nextNode(); n && !name; n = walk.nextNode())
+                  if (
+                    /^(\d+\. )?(Give the app|Turn features|Invite the first|Add a second)/.test(
+                      n.textContent ?? "",
+                    )
+                  )
+                    name = n.parentElement;
+                return {
+                  done: !!a.querySelector('[aria-label="Done"]'),
+                  color: getComputedStyle(name!).color,
+                };
+              }),
+            );
+          const done = looks.filter((l) => l.done);
+          const pending = looks.filter((l) => !l.done);
+          expect(done.length, "done steps show the done icon").toBe(before + 2);
+          expect(pending.length).toBeGreaterThan(0);
+          expect(new Set(done.map((l) => l.color)).size).toBe(1);
+          expect(new Set(pending.map((l) => l.color)).size).toBe(1);
+          expect(
+            done[0]!.color,
+            "a done step's name is muted, not styled like a pending one",
+          ).not.toBe(pending[0]!.color);
           await click(getStarted(page).getByRole("link").nth(2));
           await expect(page).toHaveURL(/\/system\/admins$/);
           await page.goBack();
@@ -314,5 +356,338 @@ test("Confirm each Get started step done raises the count by one, a done step st
     );
   } finally {
     await removeSystemAdminRow(second.id);
+  }
+});
+
+/** Runs `body` with the chapter's saved time zone as given (null: never saved), then puts it back. */
+async function withSavedTimeZone(
+  value: string | null,
+  body: () => Promise<void>,
+) {
+  const { $client } = getDb();
+  const kept = (
+    await $client.query(
+      "select value from chapter_settings where name = 'timeZone'",
+    )
+  ).rows as { value: string }[];
+  const clear = () =>
+    $client.query("delete from chapter_settings where name = 'timeZone'");
+  try {
+    await clear();
+    if (value)
+      await $client.query(
+        "insert into chapter_settings (name, value) values ('timeZone', $1)",
+        [value],
+      );
+    await body();
+  } finally {
+    await clear();
+    for (const row of kept)
+      await $client.query(
+        "insert into chapter_settings (name, value) values ('timeZone', $1)",
+        [row.value],
+      );
+  }
+}
+
+const savedTimeZone = async () =>
+  (
+    await getDb().$client.query(
+      "select value from chapter_settings where name = 'timeZone'",
+    )
+  ).rows[0]?.value as string | undefined;
+
+/** Finishes a new system admin's first sign-in from a browser set to Los Angeles time. */
+async function finishSignInFromLosAngeles(
+  browser: Browser,
+  baseURL: string | undefined,
+) {
+  const admin = await makeSignInAdmin();
+  const context = await browser.newContext({
+    baseURL,
+    timezoneId: "America/Los_Angeles",
+  });
+  try {
+    const page = await context.newPage();
+    await signInAndSetUp(page, admin);
+    return { page, context, admin };
+  } catch (e) {
+    await context.close();
+    await removeSystemAdminRow(admin.id);
+    throw e;
+  }
+}
+
+const TIME_ZONE_SUMMARY = "Set the chapter's time zone to the browser's";
+
+const timeZoneAudit = async () =>
+  (
+    await getDb().$client.query(
+      "select field, before, after from audit_log where summary = $1 order by at",
+      [TIME_ZONE_SUMMARY],
+    )
+  ).rows as { field: string; before: string; after: string }[];
+
+/** Runs `body` with setup marked finished or not as given, then puts the row back as it was. */
+async function withSetupFinished(finished: boolean, body: () => Promise<void>) {
+  const { $client } = getDb();
+  const kept = (
+    await $client.query(
+      "select value from chapter_settings where name = 'setupFinishedAt'",
+    )
+  ).rows as { value: string }[];
+  const clear = () =>
+    $client.query(
+      "delete from chapter_settings where name = 'setupFinishedAt'",
+    );
+  try {
+    await clear();
+    if (finished)
+      await $client.query(
+        "insert into chapter_settings (name, value) values ('setupFinishedAt', $1)",
+        [new Date().toISOString()],
+      );
+    await body();
+  } finally {
+    await clear();
+    for (const row of kept)
+      await $client.query(
+        "insert into chapter_settings (name, value) values ('setupFinishedAt', $1)",
+        [row.value],
+      );
+  }
+}
+
+test("Confirm finishing sign-in from a Los Angeles browser on a copy with no saved time zone saves America/Los_Angeles, records it in Logs, and times show in Pacific time", async ({
+  browser,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(120_000);
+  const logged = (await timeZoneAudit()).length;
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      withSavedTimeZone(null, () =>
+        withSetupFinished(false, async () => {
+          expect(await savedTimeZone()).toBeUndefined();
+          const { page, context, admin } = await finishSignInFromLosAngeles(
+            browser,
+            testInfo.project.use.baseURL,
+          );
+          try {
+            await expect.poll(savedTimeZone).toBe("America/Los_Angeles");
+            await expect
+              .poll(async () => (await timeZoneAudit()).slice(logged))
+              .toEqual([
+                {
+                  field: "Time zone",
+                  before: "UTC",
+                  after: "America/Los_Angeles",
+                },
+              ]);
+            await page.goto("/system/logs");
+            await expect(page.getByText(/Pacific time\.$/)).toBeVisible();
+            await shot(page, testInfo, "logs-time-zone");
+          } finally {
+            await context.close();
+            await removeSystemAdminRow(admin.id);
+          }
+        }),
+      ),
+    ),
+  );
+});
+
+test("Confirm after a first sign-in from a Los Angeles browser Get started ends with the saved time zone, with no link", async ({
+  browser,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(120_000);
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      withSavedTimeZone(null, () =>
+        withSetupFinished(false, async () => {
+          const { page, context, admin } = await finishSignInFromLosAngeles(
+            browser,
+            testInfo.project.use.baseURL,
+          );
+          try {
+            await expect.poll(savedTimeZone).toBe("America/Los_Angeles");
+            await page.goto("/system");
+            const line = getStarted(page).getByText(/^Time zone:/);
+            await expect(line).toHaveText(
+              "Time zone: Pacific time, from your browser. An admin can change it in Settings \u203a Chapter \u203a General.",
+            );
+            await expect(line.getByRole("link")).toHaveCount(0);
+            await shot(page, testInfo, "get-started-time-zone");
+          } finally {
+            await context.close();
+            await removeSystemAdminRow(admin.id);
+          }
+        }),
+      ),
+    ),
+  );
+});
+
+test("Confirm finishing sign-in from a Los Angeles browser never overwrites a time zone already saved", async ({
+  browser,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(120_000);
+  const logged = (await timeZoneAudit()).length;
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      withSavedTimeZone("America/New_York", () =>
+        withSetupFinished(false, async () => {
+          const { page, context, admin } = await finishSignInFromLosAngeles(
+            browser,
+            testInfo.project.use.baseURL,
+          );
+          try {
+            await page.goto("/system");
+            await expect(getStarted(page)).toBeVisible();
+            expect(await savedTimeZone()).toBe("America/New_York");
+            expect(await timeZoneAudit()).toHaveLength(logged);
+            await page.goto("/system/logs");
+            await expect(page.getByText(/Eastern time\.$/)).toBeVisible();
+          } finally {
+            await context.close();
+            await removeSystemAdminRow(admin.id);
+          }
+        }),
+      ),
+    ),
+  );
+});
+
+test("Confirm finishing sign-in from a Los Angeles browser never sets the time zone of a chapter whose setup is finished", async ({
+  browser,
+  shared,
+}, testInfo) => {
+  void shared;
+  test.setTimeout(120_000);
+  const logged = (await timeZoneAudit()).length;
+  await withDefaultNameAndLogo(() =>
+    withoutAdmins(() =>
+      withSavedTimeZone(null, () =>
+        withSetupFinished(true, async () => {
+          const { context, admin } = await finishSignInFromLosAngeles(
+            browser,
+            testInfo.project.use.baseURL,
+          );
+          try {
+            expect(await savedTimeZone()).toBeUndefined();
+            expect(await timeZoneAudit()).toHaveLength(logged);
+          } finally {
+            await context.close();
+            await removeSystemAdminRow(admin.id);
+          }
+        }),
+      ),
+    ),
+  );
+});
+
+// Reading again (Services › Rules): the System page reads its services when it's
+// opened and when someone comes back after more than a minute, shows the last
+// numbers with "Checking now." until the new ones arrive, and reads nothing on
+// a timer. A service read in the last 30 seconds isn't read again, so these run alone.
+
+const databaseHours = (page: Page) =>
+  page.getByRole("meter", { name: /Database hours/ });
+
+async function neonBack() {
+  await setNeon({ hours: 10, transferBytes: 0, periodDaysAgo: 10, mode: "ok" });
+}
+
+test("Confirm opening System reads its services again by itself and shows the last numbers with Checking now. until the new ones arrive", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(180_000);
+  try {
+    await setNeon({ hours: 71.3, periodDaysAgo: 10 });
+    await setBackups([6]);
+    await asSystemAdmin(page, async () => {
+      await expect(databaseHours(page)).toHaveAttribute(
+        "aria-valuetext",
+        /71\.3 of 100 used/,
+      );
+      await expect(page.getByText("Checking now.")).toHaveCount(0);
+
+      // Neon now says something else and is slow: once 30 seconds have passed,
+      // opening the page asks again and shows the last numbers meanwhile.
+      await changeFakeNeonOnly({ mode: "hang", hours: 80 });
+      await ageKeptNeonAnswer();
+      const before = await neonReads();
+      await expect(async () => {
+        // The load event waits for the whole stream, so look while it streams.
+        await page.goto("/system", { waitUntil: "commit" });
+        await expect(page.getByText("Checking now.")).toBeVisible({
+          timeout: 3_000,
+        });
+        // The last numbers are there at the same time, not after the read.
+        await expect(databaseHours(page)).toHaveAttribute(
+          "aria-valuetext",
+          /71\.3 of 100 used/,
+          { timeout: 1_000 },
+        );
+      }).toPass({ timeout: 60_000, intervals: [2_000] });
+      expect(await neonReads()).toBeGreaterThan(before);
+
+      await setNeon({ mode: "ok" });
+      await page.goto("/system");
+      await expect(page.getByText("Checking now.")).toHaveCount(0, {
+        timeout: 30_000,
+      });
+      await expect(databaseHours(page)).toHaveAttribute(
+        "aria-valuetext",
+        /80 of 100 used/,
+      );
+    });
+  } finally {
+    await neonBack();
+  }
+});
+
+test("Confirm coming back to System after more than a minute away reads its services again", async ({
+  page,
+  shared,
+}) => {
+  void shared;
+  test.setTimeout(180_000);
+  try {
+    await setBackups([6]);
+    await page.clock.install();
+    await asSystemAdmin(page, async () => {
+      await expect(page.getByText("Checking now.")).toHaveCount(0, {
+        timeout: 30_000,
+      });
+      const before = await neonReads();
+      await expect(async () => {
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "hidden",
+            configurable: true,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        await page.clock.fastForward(61_000);
+        await page.evaluate(() => {
+          Object.defineProperty(document, "visibilityState", {
+            value: "visible",
+            configurable: true,
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+        expect(await neonReads()).toBeGreaterThan(before);
+      }).toPass({ timeout: 90_000, intervals: [3_000] });
+    });
+  } finally {
+    await neonBack();
   }
 });
