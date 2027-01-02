@@ -289,10 +289,6 @@ it("refuses to cancel a suggestion or put people on its list", async () => {
   expect(await w.db.select().from(s.eventSignUps)).toEqual([]);
 });
 
-/**
- * Whoever creates a requirement edits its calendar, and the one member set
- * both up, so they're taken off the first.
- */
 /** Lets Jordan's account type suggest on a requirement's calendar too. */
 async function suggestOn(
   w: Awaited<ReturnType<typeof world>>,
@@ -307,6 +303,10 @@ async function suggestOn(
     .values({ calendarId: calendar!.id, accountTypeId: w.typeId });
 }
 
+/**
+ * Whoever creates a requirement edits its calendar, and the one member set
+ * both up, so they're taken off the first.
+ */
 async function editsOnlySocial(w: Awaited<ReturnType<typeof world>>) {
   const [service] = await w.db
     .select({ id: s.calendars.id })
