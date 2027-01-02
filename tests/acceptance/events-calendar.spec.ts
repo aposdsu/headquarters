@@ -5817,21 +5817,29 @@ test("Confirm in a narrow window with the Filters column drawn at its most, Ente
 
     const askLess = async () => {
       await edge.focus();
-      await page.keyboard.press("ArrowLeft");
       await expect
         .poll(
           async () =>
             (await widthOf(edge)) ===
             Number(await edge.getAttribute("aria-valuemax")),
-          {
-            message:
-              "the asked width is below 296 yet the drawn width is the most the row can hold",
-          },
+          { message: "the drawn width is the most the row can hold" },
         )
         .toBe(true);
+      const before = await widthOf(edge);
+      expect(before, "the most the row can hold is under 296").toBeLessThan(
+        296,
+      );
+      await page.keyboard.press("ArrowLeft");
       await expect
-        .poll(savedWidth, { message: "the asked width is saved below 296" })
-        .toBeLessThan(296);
+        .poll(() => widthOf(edge), {
+          message: "one arrow narrows the drawing by 16px at once",
+        })
+        .toBe(before - 16);
+      await expect
+        .poll(savedWidth, {
+          message: "the width saved is the width drawn, below 296",
+        })
+        .toBe(before - 16);
     };
 
     await hydrated(edge);
@@ -5938,7 +5946,7 @@ for (const windowWidth of [1432, 1472]) {
           request.method() === "POST"
         ) {
           const body = request.postData() ?? "";
-          for (const found of body.matchAll(/"[a-zA-Z]*[wW]idth"\s*:\s*(\d+)/g))
+          for (const found of body.matchAll(/"filtersWidth"\s*:\s*(\d+)/g))
             sent.push(Number(found[1]));
         }
       });
@@ -5953,13 +5961,18 @@ for (const windowWidth of [1432, 1472]) {
       let drawn = await drawnWidth();
       for (let press = 1; press <= 3; press += 1) {
         await page.keyboard.press("ArrowLeft");
-        await expect
-          .poll(drawnWidth, {
-            timeout: 2_000,
-            message: `ArrowLeft press ${press} narrows the drawing by 16px at once`,
-          })
-          .toBe(drawn - 16);
-        drawn -= 16;
+        const expected = Math.max(240, drawn - 16);
+        if (drawn > 240) {
+          await expect
+            .poll(drawnWidth, {
+              timeout: 2_000,
+              message: `ArrowLeft press ${press} narrows the drawing by 16px, down to 240px at least, at once`,
+            })
+            .toBe(expected);
+        } else {
+          expect(await drawnWidth(), "already at the 240px minimum").toBe(240);
+        }
+        drawn = expected;
         expect(await widthOf(edge), "the reported width is the drawn one").toBe(
           drawn,
         );
@@ -5989,9 +6002,23 @@ test("Confirm switching the view and reloading at once draws the view just picke
   test.skip(onPhone(), "Computers only");
   const { context, page } = await asNewMember(browser, "QuickView");
   try {
+    // The server answers at once and the answer is held back on its way to the
+    // page: a slow response, so the page is reloaded while the save is still
+    // in flight from its point of view.
+    const answered: string[] = [];
+    let reachedServer = () => {};
+    const saved = new Promise<void>((done) => {
+      reachedServer = done;
+    });
     await page.route("**/*", async (route) => {
       if (new URL(route.request().url()).pathname === "/api/events/view") {
-        await new Promise((done) => setTimeout(done, 5_000));
+        const response = await route.fetch().catch(() => undefined);
+        if (!response) return;
+        answered.push(`${response.status()} ${await response.text()}`);
+        reachedServer();
+        await new Promise((done) => setTimeout(done, 4_000));
+        await route.fulfill({ response }).catch(() => undefined);
+        return;
       }
       await route.continue().catch(() => undefined);
     });
@@ -6004,8 +6031,20 @@ test("Confirm switching the view and reloading at once draws the view just picke
         .getByRole("radiogroup", { name: "View" })
         .getByRole("radio", { name: "List", exact: true }),
     );
+    await Promise.race([
+      saved,
+      new Promise((_, fail) =>
+        setTimeout(
+          () => fail(new Error("the view was never sent to the server")),
+          3_000,
+        ),
+      ),
+    ]);
     await page.reload();
     await page.unroute("**/*");
+    expect(answered, "the server saved the view").toEqual([
+      expect.stringMatching(/^200 /),
+    ]);
     expect(
       await currentView(page),
       "the page draws the view picked just before the reload",
