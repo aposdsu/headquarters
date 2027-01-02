@@ -134,12 +134,35 @@ test("Confirm each service says Working, Problem or Didn't answer", async ({
   }
 });
 
+async function recordNeonAccount(account: string, others = "") {
+  const db = getDb().$client;
+  const { rows } = await db.query(
+    "select account, others from service_accounts where service = 'neon'",
+  );
+  await db.query("delete from service_accounts where service = 'neon'");
+  await db.query(
+    "insert into service_accounts (service, account, others) values ('neon', $1, $2)",
+    [account, others],
+  );
+  return async () => {
+    await db.query("delete from service_accounts where service = 'neon'");
+    if (rows[0])
+      await db.query(
+        "insert into service_accounts (service, account, others) values ('neon', $1, $2)",
+        [rows[0].account, rows[0].others],
+      );
+  };
+}
+
 test("Confirm a service's page shows its numbers against their limits, what it did lately, what stops without it, its account and who else has access, and links to its dashboard, status page and guide", async ({
   page,
   shared,
 }, testInfo) => {
   void shared;
   test.skip(isPhone(page), "Two columns on a computer");
+  const restoreAccount = await recordNeonAccount(
+    `ops-${Date.now()}@example.test`,
+  );
   try {
     await setNeon({ hours: 71.3 });
     await asSystemAdmin(page, async () => {
@@ -171,6 +194,7 @@ test("Confirm a service's page shows its numbers against their limits, what it d
       await shot(page, testInfo, "service-page");
     });
   } finally {
+    await restoreAccount();
     await putBack();
   }
 });
@@ -448,6 +472,9 @@ test("Confirm editing a service's account saves it and records the change in the
   const account = `ops-${Date.now()}@example.test`;
   const others = `second-${Date.now()}@example.test`;
   const startedAt = new Date();
+  const restoreAccount = await recordNeonAccount(
+    `first-${Date.now()}@example.test`,
+  );
   await asSystemAdmin(page, async (admin) => {
     await page.goto("/system/services/neon");
     await page.getByRole("button", { name: "Edit" }).click();
@@ -486,6 +513,7 @@ test("Confirm editing a service's account saves it and records the change in the
       await again.getByLabel("Others with access").fill(was.others);
       await again.getByRole("button", { name: "Save" }).click();
       await expect(again).toBeHidden();
+      await restoreAccount();
     }
   });
 });
