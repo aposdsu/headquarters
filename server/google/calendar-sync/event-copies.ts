@@ -1,3 +1,4 @@
+import { everyPage } from "../member-calendar.ts";
 import { createHash } from "node:crypto";
 import { TZDate } from "@date-fns/tz";
 import {
@@ -420,24 +421,20 @@ export async function listGoogleEvents(
   googleCalendarId: string,
   from?: Date,
 ): Promise<{ copies: GoogleEvent[]; isOwner: boolean }> {
-  const copies: GoogleEvent[] = [];
+  const query = new URLSearchParams({
+    ...(from ? { timeMin: from.toISOString() } : {}),
+    maxResults: "2500",
+  });
   let isOwner = false;
-  let pageToken: string | undefined;
-  do {
-    const query = new URLSearchParams({
-      ...(from ? { timeMin: from.toISOString() } : {}),
-      maxResults: "2500",
-      ...(pageToken ? { pageToken } : {}),
-    });
+  const copies = await everyPage(async (next) => {
     const page = await request(
       db,
       deps,
-      calendarUrl(googleCalendarId, `/events?${query}`),
+      calendarUrl(googleCalendarId, `/events?${query}${next}`),
       EventPage,
     );
-    copies.push(...page.items);
     isOwner = page.accessRole === "owner";
-    pageToken = page.nextPageToken;
-  } while (pageToken);
+    return page;
+  });
   return { copies, isOwner };
 }
