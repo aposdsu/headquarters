@@ -480,18 +480,16 @@
 /* On a phone, a page that covers the screen covers these bars too, so they
    can't be reached behind it. The same goes for a tablet's bars and rail while
    its Messages show one thing at a time. */
-@media (width < 64rem) {
+@media (width < 48rem) {
   body:has([data-covers-page])
     :is([data-app-bar], [data-bottom-bar]):not([data-covers-page] *) {
     visibility: hidden;
   }
 }
-@media (width >= 99rem) {
+@media (width >= 48rem) and (width < 64rem) {
   html[data-one-message-pane]
     body:has([data-covers-page])
-    :is([data-app-bar], [data-rail], [data-bottom-bar]):not(
-      [data-covers-page] *
-    ) {
+    :is([data-app-bar], [data-bottom-bar]):not([data-covers-page] *) {
     visibility: hidden;
   }
 }

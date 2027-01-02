@@ -106,7 +106,14 @@ export function ShellProvider({
   shell: Shell;
   children: ReactNode;
 }) {
+  const pathname = usePathname();
   const [tapped, setTapped] = useState<Tapped | null>(null);
+  const [seen, setSeen] = useState(pathname);
+  // Any change of address ends the mark, so going Back never revives it.
+  if (seen !== pathname) {
+    setSeen(pathname);
+    setTapped(null);
+  }
   return (
     <ShellContext value={shell}>
       <TappedContext value={{ tapped, setTapped }}>{children}</TappedContext>
@@ -117,7 +124,7 @@ export function ShellProvider({
 /**
  * A nav item's onClick that marks its page as current at once, without waiting
  * for the new page to render on the server. The mark ends when the address
- * changes, or when the tap never leads anywhere and the address stays.
+ * changes.
  */
 export function useMarkTapped(href: string) {
   const pathname = usePathname();
