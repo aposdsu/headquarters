@@ -602,7 +602,28 @@ export async function listMoneyTerms(db: Database) {
     })
     .from(terms)
     .orderBy(terms.startsOn);
-  return rows.map((t) => ({ ...t, slug: termSlug(t.name) }));
+  return withUniqueSlugs(rows);
+}
+
+/**
+ * Each term with its own address. The oldest term of a name keeps the plain
+ * slug, so addresses already shared or saved still open it; a later one whose
+ * name reads the same ("Spring 2027" and "Spring-2027") gets the start of its
+ * id added.
+ */
+export function withUniqueSlugs<T extends { id: string; name: string }>(
+  oldestFirst: readonly T[],
+): (T & { slug: string })[] {
+  const taken = new Set<string>();
+  return oldestFirst.map((t) => {
+    const plain = termSlug(t.name);
+    let slug = plain;
+    for (let length = 8; taken.has(slug); length += 4) {
+      slug = `${plain}-${t.id.replaceAll("-", "").slice(0, length)}`;
+    }
+    taken.add(slug);
+    return { ...t, slug };
+  });
 }
 
 export type MoneyTerm = Awaited<ReturnType<typeof listMoneyTerms>>[number];

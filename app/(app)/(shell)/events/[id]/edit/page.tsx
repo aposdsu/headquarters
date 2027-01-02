@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { notFound } from "next/navigation";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { now } from "@/server/clock";
@@ -20,7 +21,7 @@ export default async function EditEventPage({
 }: PageProps<"/events/[id]/edit">) {
   await requireFeature("events");
   const [{ id }, access] = await Promise.all([params, getRequestAccess()]);
-  if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
+  if (!isUuid(id)) notFound();
   const db = getDb();
   const event = await getEvent(db, id);
   if (!event) notFound();

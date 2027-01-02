@@ -19,7 +19,7 @@ import { DetailsPanel } from "@/components/ui/details-panel";
 import { cn } from "@/lib/utils";
 import { Flash } from "@/components/ui/flash";
 import { SkeletonRows } from "@/components/ui/skeleton";
-import { plural } from "@/lib/family-tree";
+import { plural } from "@/lib/counted-words";
 import { saved, within15s } from "@/lib/utils";
 import type { NotTickable } from "@/server/actions/tasks";
 import {

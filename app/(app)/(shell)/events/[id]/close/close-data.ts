@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { creditWords } from "@/lib/closing-words";
 import { getChapterSettings } from "@/server/chapter-settings";
 import { formatChapterTime } from "@/server/chapter-time";
@@ -20,7 +21,7 @@ export async function closingPage(
 ): Promise<{ data: ClosingData; key: string } | { forbidden: string } | null> {
   await requireFeature("events");
   const access = await getRequestAccess();
-  if (!/^[0-9a-f-]{36}$/i.test(id) || !access) return null;
+  if (!isUuid(id) || !access) return null;
   const db = getDb();
   const list = await getClosingList(db, access, id);
   if (!list) return null;

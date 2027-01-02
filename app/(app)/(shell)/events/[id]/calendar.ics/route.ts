@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { eventIcs } from "@/server/add-to-calendar";
 import { getDb } from "@/server/db";
 import { canSeeEvent, getEvent } from "@/server/events";
@@ -9,8 +10,6 @@ import { loadAccess } from "@/server/permissions/check";
 // one-event file the member's calendar app opens. Only for members who can see
 // the event, while events are on for them.
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 export async function GET(
   request: Request,
   { params }: RouteContext<"/events/[id]/calendar.ics">,
@@ -20,7 +19,7 @@ export async function GET(
   const actor = await getActor(request.headers, db);
   const access = actor && (await loadAccess(db, actor.memberId));
   const event =
-    access && UUID.test(id) && (await isOn(db, "events", access))
+    access && isUuid(id) && (await isOn(db, "events", access))
       ? await getEvent(db, id)
       : null;
   const file =

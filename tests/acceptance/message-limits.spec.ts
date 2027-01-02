@@ -185,6 +185,68 @@ test(
 );
 
 test(
+  "Confirm a one-person new message refused from the keyboard keeps the line pinned at the top of the dialog and the focused name in view beneath it, while the list scrolls",
+  { tag: "@both" },
+  async ({ page }, testInfo) => {
+    const wide = page.viewportSize()!.width;
+    await page.setViewportSize({ width: wide, height: 420 });
+    await openNewMessage(page);
+    const names = dialog(page)
+      .getByRole("list", { name: "Members" })
+      .getByRole("button");
+    const last = names.last();
+    await last.scrollIntoViewIfNeeded();
+    await last.focus();
+    await expect(last).toBeFocused();
+    await page.keyboard.press("Enter");
+
+    const line = dialog(page).getByText(STARTED_TOO_MANY);
+    await expect(line).toBeVisible();
+    const around = (await dialog(page).boundingBox())!;
+    const lineBox = async () => (await line.boundingBox())!;
+    const rowBox = async () => (await last.boundingBox())!;
+    const inside = (b: { y: number; height: number }) =>
+      b.y >= around.y && b.y + b.height <= around.y + around.height;
+
+    await expect(last).toBeFocused();
+    await expect(line).toBeInViewport({ ratio: 1 });
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const first = await lineBox();
+    const row = await rowBox();
+    expect(inside(first), "the line is inside the dialog").toBe(true);
+    expect(inside(row), "the focused name is inside the dialog").toBe(true);
+    expect(
+      row.y >= first.y + first.height - 1 || row.y + row.height <= first.y + 1,
+      "the focused name isn't covered by the line",
+    ).toBe(true);
+    await shot(page, testInfo, "chats-hour-limit-one-keyboard");
+
+    // Scrolling the list up and down leaves the line where it is.
+    for (const to of ["top", "bottom"] as const) {
+      await last.evaluate((el, to) => {
+        let at: HTMLElement | null = el.parentElement;
+        while (
+          at &&
+          !(
+            at.scrollHeight > at.clientHeight + 1 &&
+            /auto|scroll/.test(getComputedStyle(at).overflowY)
+          )
+        ) {
+          at = at.parentElement;
+        }
+        if (at) at.scrollTop = to === "top" ? 0 : at.scrollHeight;
+      }, to);
+      const now = await lineBox();
+      expect(
+        Math.abs(now.y - first.y),
+        `the line with the list at ${to}`,
+      ).toBeLessThan(1);
+      await expect(line).toBeInViewport({ ratio: 1 });
+    }
+  },
+);
+
+test(
   "Confirm the list and a chat refused for too many opens say when more can be opened, not that they failed to load or that messages are paused",
   { tag: "@both" },
   async ({ page }, testInfo) => {

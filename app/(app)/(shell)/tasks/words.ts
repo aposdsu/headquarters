@@ -2,6 +2,9 @@ import { formatChapterTime } from "@/server/chapter-time";
 import type { OwnTask, Submission } from "@/server/tasks";
 import { taskDay } from "./state-label";
 
+/** What a task says when it closed before the change was made. */
+export const CLOSED = "This task has closed, so it can't be changed.";
+
 // How a task's dates and state are written: "Due Fri, Mar 19".
 /** "Tue, Feb 2", the chapter's day a moment fell on. */
 export function doneDay(at: Date, timeZone: string): string {

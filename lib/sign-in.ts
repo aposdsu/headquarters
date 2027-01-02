@@ -1,3 +1,4 @@
+import { isEmailAddress } from "./email-address.ts";
 import { reportSignedOut } from "./signed-out.ts";
 
 // Helpers for the sign-in, forgot-password and reset-password screens, which
@@ -57,9 +58,8 @@ export function maskEmail(email: string): string {
   return `${email.slice(0, 1)}•••••${email.slice(at)}`;
 }
 
-/** A loose check before sending: Better Auth checks the address itself. */
-export const looksLikeEmail = (email: string) =>
-  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+/** The check before sending: the same one the server makes. */
+export const looksLikeEmail = isEmailAddress;
 
 /** Where members' Better Auth answers. */
 export const MEMBER_AUTH_PATH = "/api/auth";

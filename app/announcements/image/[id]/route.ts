@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { announcementImageUrl } from "@/server/announcements";
 import { getDb } from "@/server/db";
 import { getRequestActor } from "@/server/request";
@@ -12,7 +13,7 @@ export async function GET(
   const actor = await getRequestActor();
   if (!actor) return new Response("Not signed in", { status: 401 });
   const { id } = await params;
-  const url = /^[0-9a-f-]{36}$/i.test(id)
+  const url = isUuid(id)
     ? await announcementImageUrl(getDb(), actor.memberId, id)
     : null;
   if (!url) return new Response("Not found", { status: 404 });

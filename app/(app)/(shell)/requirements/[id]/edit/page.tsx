@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/uuid";
 import { and, eq } from "drizzle-orm";
 import { KeptPage } from "@/components/kept-page";
 import { getDb } from "@/server/db";
@@ -39,10 +40,7 @@ export default async function EditRequirementPage({ params }: Props) {
   const { id } = await params;
   const db = getDb();
   const term = await currentTerm(db);
-  const r =
-    term && /^[0-9a-f-]{36}$/i.test(id)
-      ? await getRequirement(db, id, term.id)
-      : null;
+  const r = term && isUuid(id) ? await getRequirement(db, id, term.id) : null;
   if (!r) return notFoundOrKept();
   const [types, own, handCredits] = await Promise.all([
     chapterTypes(db),

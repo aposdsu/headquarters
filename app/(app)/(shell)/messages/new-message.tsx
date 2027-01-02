@@ -48,10 +48,22 @@ export function NewMessage() {
   const [blocked, setBlocked] = useState<string | null>(null);
   const isBlocked = useBlocked();
   const search = useDeferredValue(typed.trim());
-  /** The line above the list, which a tap low in the list scrolls out of view. */
+  /** The line pinned above the list, which the row in focus is kept clear of. */
   const problemAbove = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (failed) problemAbove.current?.scrollIntoView({ block: "nearest" });
+    const line = problemAbove.current;
+    const body = line?.parentElement;
+    if (!line || !body) return;
+    const keepClear = () => {
+      body.style.scrollPaddingTop = `${line.offsetHeight}px`;
+    };
+    keepClear();
+    const watch = new ResizeObserver(keepClear);
+    watch.observe(line);
+    return () => {
+      watch.disconnect();
+      body.style.scrollPaddingTop = "";
+    };
   }, [failed]);
 
   // The main chat, for the people in it, and not one that was deleted.
@@ -127,7 +139,11 @@ export function NewMessage() {
       }
     >
       <Chosen people={picked} onRemove={toggle} />
-      {!group && failed && <div ref={problemAbove}>{problem}</div>}
+      {!group && failed && (
+        <div ref={problemAbove} className="sticky top-0 z-10 bg-canvas">
+          {problem}
+        </div>
+      )}
       <SearchField
         label="Search members"
         className="mb-2 shrink-0"

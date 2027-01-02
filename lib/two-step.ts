@@ -1,4 +1,4 @@
-import { plural } from "./family-tree.ts";
+import { plural } from "./counted-words.ts";
 
 // The system admin's two-step sign-in rules, shared by the server and the
 // settings form. Each of "For everyone" and "For admins" is Off (nobody is
