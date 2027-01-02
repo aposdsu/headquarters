@@ -51,6 +51,10 @@ The app, shared code and config sit at the root. Keep the root short: a file goe
 - **Abbreviations** are written as words (`csv-export.ts`).
 - **Folders group by feature,** not by type: no `components/`, `hooks/` or `services/` folder inside a feature. Keep folders shallow.
 - **Next.js reserved names** (`page`, `layout`, `route`, `loading`, `error`) stay as they are.
+- **One feature, one name** in every layer; no two names one letter apart (`calendar` and `calendars`, `event` and `events`) for different things.
+- **No `<folder>/read.ts`.** Name a file for what it reads (`event-rows.ts`), not the verb alone.
+- **Server Action files:** one file per feature in `server/actions/`, or one folder per feature when it is split, with a file per action or group named for the verb (`create-event.ts`, `cancel-and-delete.ts`). Each file keeps one prefix for its audit entries and permissions.
+- **Cookie and storage keys** are kebab-case (`events-show`), written once as a named constant beside the code that reads and writes them.
 - A stand-in service is called a "fake" everywhere (`fake-push-services.ts`), never "mock", "stub" or "dummy".
 
 ## Tests
