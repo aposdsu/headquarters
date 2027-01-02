@@ -5799,26 +5799,26 @@ test("Confirm in a narrow window with the Filters column drawn at its most, Ente
     const askLess = async () => {
       await edge.focus();
       await page.keyboard.press("ArrowLeft");
-      await page.keyboard.press("ArrowLeft");
-      // Widen until the drawn width stops growing: it is drawn at its most.
-      for (let press = 0; press < 8; press++) {
-        const before = await widthOf(edge);
-        await page.keyboard.press("ArrowRight");
-        const grew = await expect
-          .poll(() => widthOf(edge), { timeout: 1500 })
-          .toBeGreaterThan(before)
-          .then(
-            () => true,
-            () => false,
-          );
-        if (!grew) break;
-      }
+      await expect
+        .poll(
+          async () =>
+            (await widthOf(edge)) ===
+            Number(await edge.getAttribute("aria-valuemax")),
+          {
+            message:
+              "the asked width is below 296 yet the drawn width is the most the row can hold",
+          },
+        )
+        .toBe(true);
       await expect
         .poll(savedWidth, { message: "the asked width is saved below 296" })
         .toBeLessThan(296);
     };
 
     await hydrated(edge);
+    // The right column asks for its narrowest, leaving the Filters column room.
+    await rightEdge(page).focus();
+    await page.keyboard.press("Home");
     await askLess();
     await edge.focus();
     await page.keyboard.press("Enter");
@@ -5829,7 +5829,9 @@ test("Confirm in a narrow window with the Filters column drawn at its most, Ente
     await askLess();
     await edge.dblclick();
     await expect
-      .poll(savedWidth, { message: "double-click saves the normal 296px width" })
+      .poll(savedWidth, {
+        message: "double-click saves the normal 296px width",
+      })
       .toBe(296);
   } finally {
     await closeContext(context);
