@@ -326,3 +326,55 @@ test(
     await shot(page, testInfo, "account-menu-motion");
   },
 );
+
+test.describe("tablet width", () => {
+  test.use({ viewport: { width: 820, height: 1180 } });
+
+  test("Confirm a tablet shows the same floating tab bar, capped at 480px wide and centred, with no left rail", async ({
+    context,
+    page,
+  }, testInfo) => {
+    await signedIn(page, context);
+    await page.goto("/");
+    await expect(bar(page)).toBeVisible();
+    await expect(bar(page)).toHaveCSS("position", "fixed");
+    const box = (await bar(page).boundingBox())!;
+    const view = page.viewportSize()!;
+    expect(box.width, "no wider than 480px").toBeLessThanOrEqual(480);
+    expect(
+      box.x,
+      "left and right edges are the same distance from the sides",
+    ).toBeCloseTo(view.width - (box.x + box.width), 0);
+    expect(
+      view.height - (box.y + box.height),
+      "12px above the bottom",
+    ).toBeCloseTo(12, 0);
+    await expect(page.locator("nav[data-rail]")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Open menu" }),
+    ).toBeVisible();
+    await shot(page, testInfo, "tablet-tab-bar");
+  });
+
+  test("Confirm on a tablet a form's fixed action bar spans the full width and sits above the tab bar", async ({
+    context,
+    page,
+  }) => {
+    await signIn(context, SEEDED.admin);
+    await page.goto("/settings/chapter/general");
+    await expect(bar(page)).toBeVisible();
+    const nav = (await bar(page).boundingBox())!;
+    const actions = page.locator("div[data-bottom-bar]").first();
+    await expect(actions).toBeVisible();
+    await expect(actions).toHaveCSS("position", "fixed");
+    const a = (await actions.boundingBox())!;
+    expect(a.x, "starts at the left edge").toBeCloseTo(0, 0);
+    expect(a.width, "spans the full width").toBeCloseTo(
+      page.viewportSize()!.width,
+      0,
+    );
+    expect(a.y + a.height, "bottom at the tab bar's top or above").toBeLessThanOrEqual(
+      nav.y + 1,
+    );
+  });
+});
